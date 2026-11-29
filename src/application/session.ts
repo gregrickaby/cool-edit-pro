@@ -1,0 +1,615 @@
+// The open file and the use cases that act on it: create, open, import, export,
+// delete, rename, record and run an effect. Edits autosave to the open file.
+
+import { silentAudio, type Audio, type Channels, type SampleFormat } from '../domain/audio.ts'
+import { convertAudio, type ConvertOptions } from '../domain/convert.ts'
+import { safeFileName } from '../domain/file-name.ts'
+import { concat } from '../domain/edits.ts'
+import { Editor } from '../domain/editor.ts'
+import { chainHeadFrames, chainTailFrames } from '../domain/dsp.ts'
+import { CROSSFADED_EFFECTS, crossfadeEdges, crossfadeFrames } from '../domain/edge-crossfade.ts'
+import { matchInputs, multiInputCount, multiOutputCount, processMulti, type MultiStep } from '../domain/multi.ts'
+import { isGeneratorChain, type EffectStep } from '../domain/settings.ts'
+import { DEFAULT_TEMPO, clampTempo, type Tempo } from '../domain/tempo.ts'
+import type { ActionState } from './actions.ts'
+import {
+  abortable,
+  isAbortError,
+  type AbortSignalLike,
+  type AudioFiles,
+  type ChainRunner,
+  type MultiRunner,
+  type Timers,
+} from './ports.ts'
+import { autosaver, type FileMeta, type Store } from './store.ts'
+
+export interface SessionDeps {
+  store: Store
+  files: AudioFiles
+  runChain: ChainRunner
+  /** Runs multitrack effects. Without it they run on the page, in `processMulti`. */
+  runMulti?: MultiRunner
+  timers: Timers
+  /** Milliseconds, used to time effects. */
+  clock: () => number
+  /** Format of new files, recordings and imports. */
+  defaultFormat: SampleFormat
+  autosaveDelayMs?: number
+}
+
+export type RecordMode = 'new' | 'insert'
+
+export type RecordResult =
+  | { kind: 'empty' }
+  | { kind: 'inserted'; lengthSamples: number }
+  | { kind: 'filled'; name: string; lengthSamples: number }
+  | { kind: 'created'; name: string }
+
+/** The format to record at: into an open file it matches the file, as in Cool Edit. A new take uses the default. */
+export function recordFormatFor(
+  mode: RecordMode,
+  openFormat: SampleFormat | null,
+  defaultFormat: SampleFormat,
+): SampleFormat {
+  return mode === 'insert' && openFormat ? openFormat : defaultFormat
+}
+
+/** The first free "Take N" name. */
+export function nextTakeName(files: readonly Pick<FileMeta, 'name'>[]): string {
+  let n = files.length + 1
+  while (files.some((f) => f.name === `Take ${n}`)) n++
+  return `Take ${n}`
+}
+
+/** The first free "Untitled N" name. */
+export function nextUntitledName(files: readonly Pick<FileMeta, 'name'>[]): string {
+  let n = 1
+  while (files.some((f) => f.name === `Untitled ${n}`)) n++
+  return `Untitled ${n}`
+}
+
+/** A WAV file name safe on every common file system. */
+export function exportFileName(name: string, raw: boolean): string {
+  return `${safeFileName(name)}${raw ? '-raw' : ''}.wav`
+}
+
+/** A file a multitrack effect can read. */
+export interface WaveSource {
+  id: string
+  name: string
+  format: SampleFormat
+}
+
+/** `c` cut or padded with silence to `frames`. */
+function fit(c: Float32Array, frames: number): Float32Array {
+  const out = new Float32Array(frames)
+  out.set(c.subarray(0, frames))
+  return out
+}
+
+export class Session {
+  readonly editor: Editor
+  files: FileMeta[] = []
+  openId: string | null = null
+  busy = false
+  /** Called after the file list is reloaded. */
+  onFilesChanged: (() => void) | null = null
+  #d: SessionDeps
+  #previewAbort: ReturnType<typeof abortable> | null = null
+  #work: Promise<void> = Promise.resolve()
+  // Counts the editor loads, so an effect that finishes after another file opened drops its result.
+  #loads = 0
+  #saver: ReturnType<typeof autosaver<{ id: string; audio: Audio }>>
+
+  constructor(deps: SessionDeps) {
+    this.#d = { ...deps }
+    this.editor = new Editor(silentAudio(deps.defaultFormat, 0))
+    this.#saver = autosaver(
+      async (v) => {
+        await deps.store.save(v)
+        await this.refresh()
+      },
+      deps.autosaveDelayMs ?? 800,
+      deps.timers,
+    )
+    this.editor.onChange = () => {
+      if (this.openId) this.#saver.schedule({ id: this.openId, audio: this.editor.audio })
+    }
+  }
+
+  /** The format a recording starts at now. */
+  recordFormat(mode: RecordMode): SampleFormat {
+    return recordFormatFor(this.#recordMode(mode), this.openId ? this.editor.format : null, this.#d.defaultFormat)
+  }
+
+  /** An open empty file, such as one from File > New, takes the recording, as in Cool Edit. */
+  #recordMode(mode: RecordMode): RecordMode {
+    return this.openId && this.editor.length === 0 ? 'insert' : mode
+  }
+
+  get openFile(): FileMeta | undefined {
+    return this.files.find((f) => f.id === this.openId)
+  }
+
+  get savePending(): boolean {
+    return this.#saver.pending
+  }
+
+  /** Saves the pending edit now. */
+  flush(): Promise<void> {
+    return this.#saver.flush()
+  }
+
+  async refresh(): Promise<void> {
+    this.files = await this.#d.store.list()
+    this.onFilesChanged?.()
+  }
+
+  /** Sets `busy` and returns the function that clears it. Opening or deleting a file waits until it is called. */
+  #begin(): () => void {
+    this.busy = true
+    let end: (() => void) | undefined
+    this.#work = new Promise((r) => (end = r))
+    return () => {
+      this.busy = false
+      end?.()
+    }
+  }
+
+  #load(audio: Audio): void {
+    this.#loads++
+    this.editor.load(audio)
+  }
+
+  /** Opens a saved file, after any effect still running. Returns false if it no longer exists. */
+  async open(id: string): Promise<boolean> {
+    await this.#work
+    await this.flush()
+    const rec = await this.#d.store.get(id)
+    if (!rec) return false
+    this.openId = id
+    this.#load(rec.audio)
+    if (!this.files.some((f) => f.id === id)) await this.refresh()
+    return true
+  }
+
+  /** Saves new audio as a file and opens it. */
+  async create(name: string, audio: Audio): Promise<FileMeta> {
+    const rec = await this.#d.store.create(name, audio)
+    await this.open(rec.id)
+    return rec
+  }
+
+  /** Saves audio as a new file and lists it, leaving the open file open. Returns the new file's id. */
+  async addFile(name: string, audio: Audio): Promise<string> {
+    const rec = await this.#d.store.create(name, audio)
+    await this.refresh()
+    return rec.id
+  }
+
+  /** Creates an empty file in `format` and opens it. */
+  async newFile(format: SampleFormat): Promise<FileMeta> {
+    return this.create(nextUntitledName(this.files), silentAudio(format, 0))
+  }
+
+  /** Sets the format of new files, recordings and imports. */
+  setDefaultFormat(format: SampleFormat): void {
+    this.#d.defaultFormat = format
+  }
+
+  /** The format New Waveform starts with. */
+  get defaultFormat(): SampleFormat {
+    return this.#d.defaultFormat
+  }
+
+  /** Decodes a picked audio file and opens it. Returns the new file's name. */
+  async importFile(fileName: string, bytes: ArrayBuffer): Promise<string> {
+    const audio = await this.#d.files.decode(bytes, this.#d.defaultFormat.sampleRate)
+    const name = fileName.replace(/\.[^.]+$/, '')
+    await this.create(name, audio)
+    return name
+  }
+
+  /** Downloads a file as WAV: the edited audio, or the raw recording. */
+  async exportFile(id: string, raw: boolean): Promise<void> {
+    if (id === this.openId) await this.flush()
+    const rec = await this.#d.store.get(id)
+    if (!rec) return
+    this.#d.files.download(exportFileName(rec.name, raw), raw ? rec.raw : rec.audio)
+  }
+
+  /** The saved name and edited audio of a file, after flushing the open one's pending edit. Null when it's gone. */
+  async savedAudio(id: string): Promise<{ name: string; audio: Audio } | null> {
+    if (id === this.openId) await this.flush()
+    const rec = await this.#d.store.get(id)
+    return rec ? { name: rec.name, audio: rec.audio } : null
+  }
+
+  /** Deletes the open file and drops its unsaved edit, then opens the first file left. Returns whether one opened. The caller confirms first. */
+  async deleteOpen(): Promise<boolean> {
+    await this.#work
+    const id = this.openId
+    if (!id) return false
+    await this.#saver.cancel()
+    this.openId = null
+    this.#load(silentAudio(this.#d.defaultFormat, 0))
+    await this.#d.store.remove(id)
+    await this.refresh()
+    const next = this.files[0]
+    return next ? this.open(next.id) : false
+  }
+
+  /** Deletes a file without opening another. When it is the open one, nothing is open after. */
+  async removeFile(id: string): Promise<void> {
+    await this.#work
+    if (id === this.openId) {
+      await this.#saver.cancel()
+      this.openId = null
+      this.#load(silentAudio(this.#d.defaultFormat, 0))
+    }
+    await this.#d.store.remove(id)
+    await this.refresh()
+  }
+
+  async rename(id: string, name: string): Promise<void> {
+    await this.#d.store.rename(id, name)
+    await this.refresh()
+  }
+
+  /** The open file's tempo, or the default with no file open. */
+  get tempo(): Tempo {
+    return this.openFile?.tempo ?? DEFAULT_TEMPO
+  }
+
+  /** Sets the open file's tempo, held to Edit Tempo's limits, and saves it with the file. */
+  async setTempo(tempo: Tempo): Promise<void> {
+    const id = this.openId
+    if (!id) return
+    const held = clampTempo(tempo)
+    const meta = this.openFile
+    if (meta) meta.tempo = held
+    await this.#d.store.setTempo(id, held)
+    await this.refresh()
+  }
+
+  /** Inserts recorded blocks (one array per channel each) into the open file, or saves them as a new take. */
+  async finishRecording(chunks: readonly Channels[], mode: RecordMode): Promise<RecordResult> {
+    const format = this.recordFormat(mode)
+    const data = concat(chunks)
+    const lengthSamples = data[0]?.length ?? 0
+    if (lengthSamples === 0) return { kind: 'empty' }
+    if (this.#recordMode(mode) === 'insert' && this.openId) {
+      const wasEmpty = this.editor.length === 0
+      this.editor.insert(data)
+      if (wasEmpty) return { kind: 'filled', name: this.openFile?.name ?? '', lengthSamples }
+      return { kind: 'inserted', lengthSamples }
+    }
+    const name = nextTakeName(this.files)
+    await this.create(name, { format, data })
+    return { kind: 'created', name }
+  }
+
+  /**
+   * Runs effect steps, each with its own settings, on the selection or the whole file. A chain that starts with a
+   * generator puts its output at the cursor or in place of the selection instead, and runs on an empty open file.
+   * Returns the time taken in ms, or null if it couldn't start or was cancelled through `signal`. A cancelled run
+   * leaves the audio and undo history as they were. `onProgress` gets the fraction done, 0..1. `busy` is set before the first await.
+   * `viewEnd` is the frame after the last one on screen: a lone Echo step with Continue Beyond Selection also runs
+   * over the frames from the selection's end up to it, as Cool Edit does, without changing the length.
+   * `crossfadeMs` crossfades the output's edges into the audio around it when every step is one Cool Edit crossfades
+   * and the length stays the same. An edge at the file's start or end isn't faded.
+   */
+  async runEffect(
+    steps: readonly EffectStep[],
+    opts: {
+      signal?: AbortSignalLike
+      onProgress?: (fraction: number) => void
+      viewEnd?: number
+      crossfadeMs?: number
+    } = {},
+  ): Promise<number | null> {
+    const generate = isGeneratorChain(steps)
+    if (this.busy || (generate ? !this.openId : !this.editor.length)) return null
+    const { signal, onProgress } = opts
+    if (signal?.aborted) return null
+    const end = this.#begin()
+    let stale = false
+    try {
+      const start = this.#d.clock()
+      const { runChain } = this.#d
+      const { sampleRate } = this.editor.format
+      const { chain, after } = this.#continueEcho(
+        this.#withEdges(
+          this.#withStart(steps, this.editor.target().start),
+          this.editor.target().start,
+          this.editor.target().end,
+        ),
+        opts.viewEnd,
+      )
+      const run = (fn: (clip: Float32Array[]) => Promise<Float32Array[]>) =>
+        generate ? this.editor.generate(fn) : this.editor.process(fn, after)
+      const { start: from, end: to } = this.editor.target()
+      const fade =
+        generate ||
+        opts.crossfadeMs === undefined ||
+        !steps.length ||
+        !steps.every((s) => CROSSFADED_EFFECTS.has(s.effect))
+          ? 0
+          : crossfadeFrames(opts.crossfadeMs, sampleRate, to - from)
+      const atStart = from > 0
+      const atEnd = to < this.editor.length
+      const loads = this.#loads
+      await run(async (clip) => {
+        const out = await runChain(clip, sampleRate, chain, signal, onProgress)
+        if (signal?.aborted) throw cancelled()
+        if (this.#loads !== loads) {
+          stale = true
+          throw cancelled()
+        }
+        if (!fade || out.some((c, i) => c.length !== clip[i].length)) return out
+        return out.map((c, i) => crossfadeEdges(clip[i], c, fade, atStart, atEnd))
+      })
+      return this.#d.clock() - start
+    } catch (e) {
+      if (isAbortError(e) && (signal?.aborted || stale)) return null
+      throw e
+    } finally {
+      end()
+    }
+  }
+
+  #continueEcho(steps: readonly EffectStep[], viewEnd = 0): { chain: readonly EffectStep[]; after: number } {
+    const [step] = steps
+    const sel = this.editor.selection
+    if (steps.length !== 1 || step.effect !== 'echo' || !step.params.continueBeyondSelection || !sel)
+      return { chain: steps, after: 0 }
+    const after = Math.max(0, Math.min(this.editor.length, viewEnd) - sel.end)
+    return { chain: [{ ...step, selectionFrames: sel.end - sel.start }], after }
+  }
+
+  /**
+   * Gives each FFT Filter, Dynamics and Dynamic Delay step the edited channels' frames from `end`, as many as the chain
+   * reads past the selection, and each Dynamic Delay step the frames before `start` it reads, so they see the file
+   * around the selection, as in Cool Edit.
+   */
+  #withEdges(steps: readonly EffectStep[], start: number, end: number): readonly EffectStep[] {
+    const frames = chainTailFrames(steps, this.editor.format.sampleRate)
+    if (!frames) return steps
+    const { data, lanes } = this.editor
+    const tail = lanes.map((i) => data[i].slice(end, end + frames))
+    const before = chainHeadFrames(steps)
+    const head = lanes.map((i) => data[i].slice(Math.max(0, start - before), start))
+    return steps.map((s) => {
+      if (s.effect === 'dynamic-delay') return { ...s, head, tail }
+      return s.effect === 'fft-filter' || s.effect === 'dynamics' ? { ...s, tail } : s
+    })
+  }
+
+  /** Gives each Stretch step the first frame of what it runs on, which Pitch Shift's rounding reads. */
+  #withStart(steps: readonly EffectStep[], startFrame: number): readonly EffectStep[] {
+    return steps.map((s) => (s.effect === 'stretch' ? { ...s, startFrame } : s))
+  }
+
+  /**
+   * Runs effect steps on a copy of the selection, or the whole file, cut to its first `maxSeconds`, for Preview. Every
+   * channel comes back, with the ones not being edited left dry. The file, undo, and `busy` are left alone. Returns
+   * null when there's no audio, or when a newer preview started before this one finished (that aborts this one).
+   */
+  async preview(steps: readonly EffectStep[], maxSeconds: number): Promise<Channels | null> {
+    const { editor } = this
+    if (!editor.length) return null
+    const { sampleRate } = editor.format
+    const { start, end } = editor.target()
+    const stop = Math.min(end, start + Math.max(1, Math.round(maxSeconds * sampleRate)))
+    const all: Float32Array[] = editor.data.map((c) => c.slice(start, stop))
+    const { lanes } = editor
+    this.#previewAbort?.abort()
+    const abort = abortable()
+    this.#previewAbort = abort
+    let out: Float32Array[] | null = null
+    try {
+      out = steps.length
+        ? await this.#d.runChain(
+            lanes.map((i) => all[i]),
+            sampleRate,
+            this.#withEdges(this.#withStart(steps, start), start, stop),
+            abort.signal,
+          )
+        : null
+    } catch (e) {
+      if (isAbortError(e)) return null
+      throw e
+    } finally {
+      if (this.#previewAbort === abort) this.#previewAbort = null
+    }
+    if (abort.signal.aborted) return null
+    if (out) lanes.forEach((ch, k) => (all[ch] = out[k]))
+    const frames = Math.max(...all.map((c) => c.length))
+    return all.map((c) => (c.length === frames ? c : fit(c, frames)))
+  }
+
+  /** A copy of every channel over the selection, or the whole file when nothing is selected. Empty with no audio. */
+  targetAudio(): Channels {
+    const { start, end } = this.editor.target()
+    return this.editor.data.map((c) => c.slice(start, end))
+  }
+
+  /** Stops the preview still rendering, if any. It resolves to null. */
+  cancelPreview(): void {
+    this.#previewAbort?.abort()
+    this.#previewAbort = null
+  }
+
+  /** Every file, for the wave lists of the multitrack effects. The open file shows its current format. */
+  waveSources(): WaveSource[] {
+    return this.files.map(({ id, name, format }) => ({
+      id,
+      name,
+      format: id === this.openId ? this.editor.format : format,
+    }))
+  }
+
+  /**
+   * Runs a multitrack effect on whole files, the open one with its unsaved edits, and saves each output wave as a new
+   * file named from `outputNames`, in the first source's rate and resolution. The sources are matched by
+   * `matchInputs`: the first source's length, stereo when any source is stereo. The open file stays open. Returns the
+   * time taken and the new files, or null when the sources or names don't fit the effect, a file is missing, the first
+   * source is empty, an effect is running, or the run was cancelled. Throws when the sample rates differ.
+   */
+  async runMulti(
+    step: MultiStep,
+    sourceIds: readonly string[],
+    outputNames: readonly string[],
+    opts: { signal?: AbortSignalLike } = {},
+  ): Promise<{ elapsedMs: number; files: FileMeta[] } | null> {
+    const { signal } = opts
+    if (this.busy || signal?.aborted || sourceIds.length !== multiInputCount(step)) return null
+    const end = this.#begin()
+    try {
+      const start = this.#d.clock()
+      const sources = await this.#loadSources(sourceIds)
+      if (!sources) return null
+      const [first] = sources
+      const { sampleRate, bits } = first.format
+      if (outputNames.length !== multiOutputCount(step, sampleRate)) return null
+      const waves = await this.#runMulti(step, sources, Infinity, signal)
+      if (signal?.aborted) return null
+      const format: SampleFormat = { sampleRate, bits, channels: waves[0]?.length === 2 ? 2 : 1 }
+      const files: FileMeta[] = []
+      for (const [k, data] of waves.entries()) files.push(await this.#d.store.create(outputNames[k], { format, data }))
+      await this.refresh()
+      return { elapsedMs: this.#d.clock() - start, files }
+    } catch (e) {
+      if (isAbortError(e) && signal?.aborted) return null
+      throw e
+    } finally {
+      end()
+    }
+  }
+
+  /**
+   * Runs a multitrack effect on the first `maxSeconds` of the sources, for Preview, and returns every output wave.
+   * Files and `busy` are left alone. Returns null when `runMulti` would, or when a newer preview started first.
+   */
+  async previewMulti(step: MultiStep, sourceIds: readonly string[], maxSeconds: number): Promise<Channels[] | null> {
+    if (sourceIds.length !== multiInputCount(step)) return null
+    this.#previewAbort?.abort()
+    const abort = abortable()
+    this.#previewAbort = abort
+    try {
+      const sources = await this.#loadSources(sourceIds)
+      if (!sources || abort.signal.aborted) return null
+      const frames = Math.max(1, Math.round(maxSeconds * sources[0].format.sampleRate))
+      const waves = await this.#runMulti(step, sources, frames, abort.signal)
+      return abort.signal.aborted ? null : waves
+    } catch (e) {
+      if (isAbortError(e)) return null
+      throw e
+    } finally {
+      if (this.#previewAbort === abort) this.#previewAbort = null
+    }
+  }
+
+  /**
+   * The source at `index`, dry, matched to the others as `previewMulti` matches them, over the first `maxSeconds`:
+   * what Bypass plays. Null when a file is missing or the first source is empty.
+   */
+  async previewSource(sourceIds: readonly string[], index: number, maxSeconds: number): Promise<Channels | null> {
+    const sources = await this.#loadSources(sourceIds)
+    if (!sources || index < 0 || index >= sources.length) return null
+    const frames = Math.max(1, Math.round(maxSeconds * sources[0].format.sampleRate))
+    const cut = sources.map((a) => ({
+      sampleRate: a.format.sampleRate,
+      data: a.data.map((c) => (c.length > frames ? c.subarray(0, frames) : c)),
+    }))
+    return matchInputs(cut)[index]
+  }
+
+  /** The audio of each id, the open file from the editor and the others from the store. Null when one is missing or
+   * the first is empty. */
+  async #loadSources(ids: readonly string[]): Promise<Audio[] | null> {
+    const loaded = new Map<string, Audio | undefined>()
+    for (const id of ids) {
+      if (loaded.has(id)) continue
+      loaded.set(id, id === this.openId ? this.editor.audio : (await this.#d.store.get(id))?.audio)
+    }
+    const sources = ids.map((id) => loaded.get(id))
+    if (sources.some((a) => !a) || !sources[0]?.data[0]?.length) return null
+    return sources as Audio[]
+  }
+
+  async #runMulti(
+    step: MultiStep,
+    sources: readonly Audio[],
+    maxFrames: number,
+    signal?: AbortSignalLike,
+  ): Promise<Float32Array[][]> {
+    const cut = sources.map((a) => ({
+      sampleRate: a.format.sampleRate,
+      data: a.data.map((c) => (c.length > maxFrames ? c.subarray(0, maxFrames) : c)),
+    }))
+    const inputs = matchInputs(cut)
+    const { sampleRate } = cut[0]
+    if (signal?.aborted) throw cancelled()
+    const run = this.#d.runMulti ?? (async (i, sr, s) => processMulti(i, sr, s))
+    const waves = await run(inputs, sampleRate, step, signal)
+    if (signal?.aborted) throw cancelled()
+    return waves
+  }
+
+  /**
+   * Converts the whole open file's rate, channels and resolution as one undo step, then autosaves it like an edit.
+   * Returns false when no file is open or an effect is running.
+   */
+  convertSampleType(opts: ConvertOptions): boolean {
+    if (this.busy || !this.openId) return false
+    this.editor.replaceAudio(convertAudio(this.editor.audio, opts))
+    return true
+  }
+
+  /**
+   * Edit > Adjust Sample Rate: changes the open file's rate without resampling, so it plays faster or slower, as one
+   * undo step, then autosaves it like an edit. Returns false when no file is open, an effect is running, or the rate
+   * is the same.
+   */
+  adjustSampleRate(sampleRate: number): boolean {
+    if (this.busy || !this.openId) return false
+    return this.editor.setSampleRate(sampleRate)
+  }
+
+  /** Starts a Draw stroke from the phase plot on the open stereo file. False when none is open or an effect runs. */
+  beginDraw(): boolean {
+    if (this.busy || !this.openId) return false
+    return this.editor.beginDraw()
+  }
+
+  /** Writes one (left, right) frame of the stroke. False at the file end. */
+  drawFrame(left: number, right: number): boolean {
+    return this.editor.drawFrame(left, right)
+  }
+
+  /** Ends the stroke as one undo step, selects what it wrote, and returns the frame count. */
+  endDraw(): number {
+    return this.editor.endDraw()
+  }
+
+  actionState(): ActionState {
+    const e = this.editor
+    return {
+      busy: this.busy,
+      hasAudio: e.length > 0,
+      hasSelection: !!e.selection,
+      fileOpen: !!this.openId,
+      hasClipboard: !!e.clipboard?.length,
+      canUndo: e.canUndo,
+      canRedo: e.canRedo,
+      stereo: e.format.channels === 2,
+    }
+  }
+}
+
+function cancelled(): Error {
+  const e = new Error('The effect was cancelled.')
+  e.name = 'AbortError'
+  return e
+}

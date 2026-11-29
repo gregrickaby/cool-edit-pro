@@ -1,0 +1,24 @@
+# Recording
+
+The app records from your mic as uncompressed audio.
+
+## Record a take
+
+1. Pick the mic in **Options > Device Order**.
+2. Press **Record**, or `R`. The browser asks for the mic the first time.
+3. Press **Stop**, or `Space`, to end the take.
+
+A take makes a new file. New recordings are 48 kHz stereo 32-bit float.
+
+## Record into a file
+
+- If the open file is empty, such as one from **File > New**, the take fills it and keeps its name and format.
+- Pick **Insert at cursor** to drop the take into the open file at the cursor. With a selection, the take replaces it.
+
+## The raw recording
+
+Each file keeps the take as it came from the mic. **File > Export Raw Recording** saves it, whatever edits you made since.
+
+## Levels
+
+The level meters show the input while the mic is on. Keep the peaks below 0 dB, or the take clips.

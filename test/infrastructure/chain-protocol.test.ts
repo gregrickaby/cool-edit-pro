@@ -1,0 +1,233 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { abortable } from '../../src/application/ports.ts'
+import { processChain, type Convolver } from '../../src/domain/dsp.ts'
+import { fftCurve, type EffectStep } from '../../src/domain/settings.ts'
+import { processMulti, type MultiStep } from '../../src/domain/multi.ts'
+import { bandSplitterDefaults } from '../../src/domain/effects/band-splitter.ts'
+import { stretchDefaults } from '../../src/domain/effects/stretch.ts'
+import { envelopeFollowerDefaults } from '../../src/domain/effects/envelope-follower.ts'
+import {
+  chainClient,
+  serveChain,
+  type ChainConnection,
+  type ChainPort,
+} from '../../src/infrastructure/chain-protocol.ts'
+
+const fft: EffectStep = { effect: 'fft-filter', params: fftCurve }
+
+function channel() {
+  const { port1, port2 } = new MessageChannel()
+  const close = () => {
+    port1.close()
+    port2.close()
+  }
+  return { page: port1 as unknown as ChainPort, worker: port2 as unknown as ChainPort, close }
+}
+
+const direct: Convolver = async (samples, coeffs, latency) => {
+  const out = new Float32Array(samples.length)
+  for (let n = 0; n < samples.length; n++) {
+    let acc = 0
+    for (let k = 0; k < coeffs.length; k++) {
+      const i = n + latency - k
+      if (i >= 0 && i < samples.length) acc += samples[i] * coeffs[k]
+    }
+    out[n] = acc
+  }
+  return out
+}
+
+// A client whose every connection is a fresh MessageChannel served by `serve`, counting connects and stops.
+function client(convolve: Convolver, serve: (port: ChainPort) => void = (p) => serveChain(p)) {
+  const counts = { connects: 0, stops: 0 }
+  const closers: (() => void)[] = []
+  const crashes: ((message: string) => void)[] = []
+  const run = chainClient((crash): ChainConnection => {
+    counts.connects++
+    crashes.push(crash)
+    const { page, worker, close } = channel()
+    closers.push(close)
+    serve(worker)
+    return { port: page, stop: () => (counts.stops++, close()) }
+  }, convolve)
+  return { run, counts, crashes, close: () => closers.forEach((c) => c()) }
+}
+
+const job = (steps: EffectStep[], data = [new Float32Array(64)]) => ({ data, sampleRate: 48000, steps })
+
+test('a job runs in the worker with convolution proxied to the page, and keeps the input attached', async () => {
+  const input = [Float32Array.from({ length: 64 }, (_, i) => Math.sin(i / 3))]
+  let convolves = 0
+  const c = client((s, k, l) => (convolves++, direct(s, k, l)))
+  const out = await c.run(job([fft], input))
+  const expected = await processChain(input, 48000, [fft], direct)
+  assert.equal(convolves, 1)
+  assert.equal(input[0].length, 64)
+  assert.deepEqual(Array.from(out[0]), Array.from(expected[0]))
+  c.close()
+})
+
+test('a Stretch step start frame reaches the worker', async () => {
+  let seen: readonly EffectStep[] = []
+  const c = client(direct, (p) =>
+    serveChain(p, async (data, sr, steps, conv) => ((seen = steps), processChain(data, sr, steps, conv))),
+  )
+  const step: EffectStep = { effect: 'stretch', params: structuredClone(stretchDefaults), startFrame: 4000 }
+  await c.run(job([step]))
+  assert.deepEqual(seen, [step])
+  c.close()
+})
+
+test('the worker is kept between runs', async () => {
+  const c = client(direct)
+  await c.run(job([fft]))
+  await c.run(job([fft]))
+  assert.deepEqual(c.counts, { connects: 1, stops: 0 })
+  c.close()
+})
+
+test('an error in the worker rejects with its message, and the worker is kept', async () => {
+  const c = client(direct, (p) =>
+    serveChain(p, async () => {
+      throw new Error('boom')
+    }),
+  )
+  await assert.rejects(c.run(job([])), /boom/)
+  await assert.rejects(c.run(job([])), /boom/)
+  assert.deepEqual(c.counts, { connects: 1, stops: 0 })
+  c.close()
+})
+
+test('a crashed worker rejects the running job and the next job gets a new worker', async () => {
+  let calls = 0
+  const c = client(direct, (p) =>
+    serveChain(p, (data) => (++calls === 1 ? new Promise(() => {}) : Promise.resolve(data.map((d) => d)))),
+  )
+  const first = c.run(job([]))
+  await new Promise((r) => setTimeout(r, 10))
+  c.crashes[0]('worker died')
+  await assert.rejects(first, /worker died/)
+  await c.run(job([]))
+  assert.equal(c.counts.connects, 2)
+  c.close()
+})
+
+test('progress is posted only when asked for, at most every 50 ms', async () => {
+  let t = 0
+  const c = client(direct, (p) =>
+    serveChain(
+      p,
+      async (data, _sr, _steps, _conv, _rand, onProgress) => {
+        for (const f of [0.1, 0.2, 0.3]) {
+          onProgress?.(f)
+          t += 30
+        }
+        return data.map((d) => Float32Array.from(d))
+      },
+      () => t,
+    ),
+  )
+  const seen: number[] = []
+  await c.run(job([]), undefined, (f) => seen.push(f))
+  assert.deepEqual(seen, [0.1, 0.3])
+  c.close()
+})
+
+test('aborting the running job stops its worker, and the next job runs on a new one', async () => {
+  const abort = abortable()
+  const c = client((s, k, l) => {
+    if (!abort.signal.aborted) {
+      abort.abort()
+      return new Promise(() => {})
+    }
+    return direct(s, k, l)
+  })
+  const first = c.run(job([fft]), abort.signal)
+  const second = c.run(job([fft]))
+  await assert.rejects(first, (e: Error) => e.name === 'AbortError')
+  const out = await second
+  assert.equal(out[0].length, 64)
+  assert.deepEqual(c.counts, { connects: 2, stops: 1 })
+  c.close()
+})
+
+test('overlapping jobs each get their own result', async () => {
+  const c = client(direct)
+  const a = [Float32Array.from({ length: 64 }, (_, i) => Math.sin(i / 3))]
+  const b = [Float32Array.from({ length: 64 }, (_, i) => Math.cos(i / 5))]
+  const [outA, outB] = await Promise.all([c.run(job([fft], a)), c.run(job([fft], b))])
+  assert.deepEqual(Array.from(outA[0]), Array.from((await processChain(a, 48000, [fft], direct))[0]))
+  assert.deepEqual(Array.from(outB[0]), Array.from((await processChain(b, 48000, [fft], direct))[0]))
+  assert.equal(c.counts.connects, 1)
+  c.close()
+})
+
+test('aborting a waiting job drops it without stopping the running one', async () => {
+  const c = client(direct)
+  const abort = abortable()
+  const first = c.run(job([fft]))
+  const second = c.run(job([fft]), abort.signal)
+  abort.abort()
+  await assert.rejects(second, (e: Error) => e.name === 'AbortError')
+  assert.equal((await first)[0].length, 64)
+  assert.deepEqual(c.counts, { connects: 1, stops: 0 })
+  c.close()
+})
+
+test('an already aborted signal rejects without connecting', async () => {
+  const c = client(direct)
+  const abort = abortable()
+  abort.abort()
+  await assert.rejects(c.run(job([]), abort.signal), (e: Error) => e.name === 'AbortError')
+  assert.equal(c.counts.connects, 0)
+})
+
+const bander: MultiStep = { effect: 'band-splitter', params: bandSplitterDefaults }
+const wave = () => [Float32Array.from({ length: 256 }, (_, i) => Math.sin(i / 5))]
+
+test('a multitrack job runs in the worker and returns every output wave', async () => {
+  const c = client(direct)
+  const expected = processMulti([wave()], 48000, bander)
+  const out = await c.run.multi({ inputs: [wave()], sampleRate: 48000, step: bander })
+  assert.equal(out.length, 3)
+  assert.deepEqual(
+    out.map((w) => w.map((ch) => Array.from(ch))),
+    expected.map((w) => w.map((ch) => Array.from(ch))),
+  )
+  c.close()
+})
+
+test('multitrack and chain jobs share one worker', async () => {
+  const c = client(direct)
+  await c.run(job([fft]))
+  await c.run.multi({ inputs: [wave()], sampleRate: 48000, step: bander })
+  await c.run(job([fft]))
+  assert.deepEqual(c.counts, { connects: 1, stops: 0 })
+  c.close()
+})
+
+test('a multitrack error rejects with its message', async () => {
+  const c = client(direct)
+  const step: MultiStep = { effect: 'vocoder', params: {} as never }
+  await assert.rejects(c.run.multi({ inputs: [wave()], sampleRate: 48000, step }), /2 input/)
+  c.close()
+})
+
+test('an aborted multitrack job rejects with an AbortError', async () => {
+  const c = client(direct)
+  const { signal, abort } = abortable()
+  const run = c.run.multi({ inputs: [wave()], sampleRate: 48000, step: bander }, signal)
+  abort()
+  await assert.rejects(run, { name: 'AbortError' })
+  c.close()
+})
+
+test('a job can name the same input arrays twice', async () => {
+  const c = client(direct)
+  const step: MultiStep = { effect: 'envelope-follower', params: envelopeFollowerDefaults }
+  const w = wave()
+  const out = await c.run.multi({ inputs: [w, w], sampleRate: 48000, step })
+  assert.equal(out[0][0].length, 256)
+  c.close()
+})

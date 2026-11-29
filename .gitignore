@@ -1,0 +1,9 @@
+.DS_Store
+node_modules/
+dist/
+.claude/settings.local.json
+help/*.html
+help/*.json
+sw.js
+/reference
+/CLAUDE.local.md

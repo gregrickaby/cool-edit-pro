@@ -1,0 +1,1272 @@
+{
+  "source": "Cool Edit's Frequency Analysis",
+  "signals": "sine: fround(amp * sin(2 pi hz i / rate)) in double; noise: xorshift32 from seed, each value ((x >>> 16) - 32768) / 32768 * amp, fround; silence: zeros",
+  "windows": ["Triangular", "Hanning", "Hamming", "Blackmann", "Welch (Gaussian)", "Blackmann-Harris"],
+  "cases": [
+    {
+      "name": "sine 128 w0",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 192,
+      "fftSize": 128,
+      "window": 0,
+      "reference": 0.0,
+      "start": 96,
+      "end": 96,
+      "out": [
+        "lPo1wmRUL8LJhajBgaPRwOIFHcHlZB/C2qQEwlh5a8IhUCvCotiUws63Q8IN0ozCvDlVwkNTisLNpWLCpmGKwjhlbcIoTIvCHkl2wlmOjMLL1X3C/fWNwugxgsIpbo/CjhiFwqztkMI8tYfCunCSwocYisJg9pPCS0+MwlZ/lcIoY47C0wyXwk5ckMIkoZjChkCSwpg+msK2FZTC4eibwn/flcLpop3CaaGXwntxn8IeXpnC3lmhwt4Wm8KeYqPCZMycwkmTpcIZfZ7CbvWnwhYloMJtlKrCOr2hws17rcLXOKPCcbKwwvWGpMIzK7TCZpClwkmNt8LUPKbCsuW5wg=="
+      ]
+    },
+    {
+      "name": "sine 128 w1",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 192,
+      "fftSize": 128,
+      "window": 1,
+      "reference": 0.0,
+      "start": 96,
+      "end": 96,
+      "out": [
+        "5n5fwoBmI8IbBITBfeDXwOxQEcGedtfB4Y8swvKrQ8LcmmrC69Vuwi/BiMJBQ4bCVXSXwo/UkcKDv6PCyH2bwmzNrsKT7aPCG2G5wqGIq8IZGcTCgo2ywj97z8KkIrnCmCzawqZgv8IPYd3C0U3Fwj2g2sIq4MrCuh3YwhMF0MLYrtbCZoXUwvUP1sJIMdjCa+/Vwu722sLNJ9bC8ADdwh6n1sJfdt7CQV7Xwgyo38JeNNjCULHgwnM12cLu1+HCxEvawkr64sKMddvCiC3kwpy03MJ9a+XCTOPdwlq35sLi/97CqfjnwtcK4MItEunCDd3gwlju6cI4auHCIWjqwg=="
+      ]
+    },
+    {
+      "name": "sine 128 w2",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 192,
+      "fftSize": 128,
+      "window": 2,
+      "reference": 0.0,
+      "start": 96,
+      "end": 96,
+      "out": [
+        "Mgh9womAQcIghpXBOQHcwDjRGsHTYf/BRGRLwrepQsJlwDvCQrpBwpo1QsKNS0fCI8VIwhfzTMKwnE7C4yRSwtPPU8Iq4lbCXoJYwhA/W8I50lzCbE9fwpLWYMIAJGPCL6FkwrDKZsJgQGjC4k5qwpi/a8KMum3CuihvwiAWccJohHLCkml0wl/adcIZvHfCKjJ5wlwVe8I8k3zCT3x+woICgMJo/IDCyceBwmzJgsKbnYPC4qmEwrKIhcKmoobCB46Hwhq5iMLSsonCYPKKwvX7i8IEU43CmWuOwrDbj8LI/ZDChYKSwiiek8JpJZXCzRWWwthxl8IF95fCVNuYwg=="
+      ]
+    },
+    {
+      "name": "sine 128 w3",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 192,
+      "fftSize": 128,
+      "window": 3,
+      "reference": 0.0,
+      "start": 96,
+      "end": 96,
+      "out": [
+        "jZR2wnRMA8J3T1vB/XHWwH+SB8GtxJ3BHzU3wmZhW8LrfpPCcxR8woZ5osIKBIvC5gOqwsJKlcKdvK/Cbsudwk6BtMKSDaXCDZu4wmNjq8I5MLzCdP6wwp9bv8JwA7bCUTDCwr6FusI1vMTCIJi+wi4Lx8LgRMLC6SPJwl2RxcJ9C8vCXonIwo3PzMKuMcvC1XjOwjWPzcKX9c/Cl5/Pwtda0cL/ctHCEaDSwqYL08KXz9PCPXHUwsnh1MJMpdXCaN7Vwteq1sK7wNbCLoLXwsyG18LpNtjCDC3YwkXM2ML7uNjCYz3Zwmkk2cIRmdnCmXrZwg7T2cKGqtnCOujZwg=="
+      ]
+    },
+    {
+      "name": "sine 128 w4",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 192,
+      "fftSize": 128,
+      "window": 4,
+      "reference": 0.0,
+      "start": 96,
+      "end": 96,
+      "out": [
+        "GdhKwryMH8KuZOjBqyTYwCPjK8G7NuTB+UEVwhmQLsLZmEDCK8FQwm/yXMKQDmnCZzhywiH+e8LyoYHC0r6FwuW5iMJRSIzCvsaOwsbokcI8BpTCX9KWwsuhmMLOJ5vCcracwusBn8JsWaDCI3OiwnObo8J2iqXCzYimwgFRqMJ4K6nCjtGqwruLq8LnEa3CSq+two0br8L9nK/Cn++wwglYscKLlLLC4eSywp8KtMJnRrTCi1i1wid/tcI9frbCdZK2whN/t8KXgLfCPly4wklNuMKEF7nCrPe4wtSxucK1gLnC/Cq6wufrucKuhrrC8ze6wgnCusIkZLrCTOG6wg=="
+      ]
+    },
+    {
+      "name": "sine 128 w5",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 192,
+      "fftSize": 128,
+      "window": 5,
+      "reference": 0.0,
+      "start": 96,
+      "end": 96,
+      "out": [
+        "u1pawvwrw8GuJjvBrZHRwKj8+8D3pX7B9k4BwnazYcIYt4DC3lyJwsV7kcKDmpXC2vKcwhhJn8JNl6XCTlKnws6GrMJDLK7CkkyywhEftMKVOLfCOFm5wgF/u8I4+r3CgT2/wvgWwsKtkcLCe8HFwviGxcJKB8nCjTrIwirzy8Lsp8rCR4nOwijbzMLv2NDC9N3Owjzn0sJvr9DCFbfUwvFf0sJCTtbCQ+PTwg+s18JzRdXCkObYwnmF1sLP+dnCh5jXwrXe2sJRltjCQqbbwp132cIZUtzCdDPawqfa3MIOzNrCO0PdwvdD28LfkN3CdJnbwvm63cJqxdvC+9jdwg=="
+      ]
+    },
+    {
+      "name": "sine 256 w0",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 320,
+      "fftSize": 256,
+      "window": 0,
+      "reference": 0.0,
+      "start": 160,
+      "end": 160,
+      "out": [
+        "DdM8wuu5VsKQVi7CipA3wjBKCMJ3UPjB8SEIwfhq58Cs2sHBShcVwmGYH8LdED3CEglBwjUyVcJtF1jCbFFmws6cacIcfXPCN5V3wmYhfsLmgoHCtoKDwldFhsK5UIfCjUaKwvOhisJjrY3CSpGNwpaXkMIaMpDC9hyTwqaSksJ+UJXCDb6UwpxBl8KDvJbCi/yYwgSVmMIqi5rCCk2awg/1m8Ir6ZvCf0CdwiFtncJDcp7CEdyewpCOn8LQOKDCgJigwoWFocKrkqHCNcSiwkF/osKw9qPCtl+jwtUepcKuNaTCxTymwmECpcLqU6fCqMalwnpjqMJ/g6bCaG2pwjo5p8KacqrCueinwlhzq8InkqjC4HCswnY2qcIRba3CPNWpwjplrsJUb6rCw12vwtwEq8IZVrDC25Wrwo5OscKZIqzC/UeywgmrrMLhQrPCNi+twjlBtMKHrq3CN0K1wkEqrsJaR7bC+qGuwvxQt8JcFK/Co2C4wrmCr8J3dbnC/OuvwiaSusJGUbDC77a7wvmwsMK35bzCYQyxwscevsISYbHCS1+/wpqwscJtrcDCSPqxwtgFwsIcPrLCHWnDwk17ssLR1sTCcLGywj9HxsJQ4bLCM7jHwmcKs8KWHMnCJCyzwu9qysIXRbPCsIHLwn1Zs8JOUczCEmWzwtPCzMI="
+      ]
+    },
+    {
+      "name": "sine 256 w1",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 320,
+      "fftSize": 256,
+      "window": 1,
+      "reference": 0.0,
+      "start": 160,
+      "end": 160,
+      "out": [
+        "vmaAwoIGbcLUBmLCG/g/wlJMIMJiVbvBiAUBwbqF48BP4JjBIWQZwusPPMIlw1/CWSdtwgFwhcLW54bCSZaVwm06k8JD36LCqyydwu9yrsLGjaXC7ey4whTTrML5kMLCTUSzwqc2y8JCD7nCFSjSwn5XvsKLgtbCLCvDwq5/2MJYncfCNETZwpKty8IfndnCbWLPwmzs2cIWuNLCpkrawk221cJOvtrCpVrYwj9K28KvndrC0OTbwviM3MIhh9zCxzPewlY13cKslN/CFOndwnTE4MIWlt7CkMbhwldW38I3qeLCuRDgwp9x48JuyeDCdCHkwm2R4cL7ueTC1UbiwkdS5cL2BOPCZPblwqjF48Izb+bCU4rkwtz85sJ/TuXCJnjnwjIM5sJ2AujC4snmwmJ86MKviefCVPXowvtQ6MItbenCExDpwtnt6cKH1enC7F3qwsiN6sJ91OrC/mnrwgRP68IcLuzC/Kvrwu717MI+LuzCZ6ztwrKY7MJCfe7C3Artwupd78KIdu3CthDwwu7a7cIR3vDC6yzuwgq48cL7qe7Cz27ywvzw7sKpK/PCAlPvwlzs88LQme/CXrb0woH278LXSvXCkiLwwo4F9sIMX/DC6ZX2wmqa8MKPAPfCdrjwwlYq98KSC/HCHr73wlgG8cKu+ffCzf3wwlc7+MI="
+      ]
+    },
+    {
+      "name": "sine 256 w2",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 320,
+      "fftSize": 256,
+      "window": 2,
+      "reference": 0.0,
+      "start": 160,
+      "end": 160,
+      "out": [
+        "rrg+woJNQMKVqz3CClBEwk/qVcKsDdrBJiEIwbQz6sCdDLHBgXZewm/WRsIIED/ChbJDwoEvRcL87UnCFw1MwkQFUMIXDVLCRmBVwow6V8JeEVrC7cBbwrw5XsIpxV/CafVhwtpiY8L/WWXCla5mwuR3aMK2t2nCoVtrwvKJbMLyDm7CbC5vwoOZcMJhrHHCjgFzwokJdML1S3XCoUp2wiR9d8LAc3jCW5h5wgyIesKtoHvCZYp8wqqYfcJBfX7CYYJ/wlwxgML7r4DCSh6BwoOZgcJOBoLCl36Cwi3qgsLQX4PCmsqDwvo9hMIFqITCrBmFwjiDhcJe84XCw1yGwpXLhsIZNYfC7aKHwrYMiMLWeYjCJ+SIwuFQicLJu4nCQCiKwm2UisK7AIvCJ26LwrXai8KgSYzCnraMwk4njcLnlI3C1AeOwjF2jsJ9647C/FqPwgjTj8LIQ5DCz76QwjMxkcLCr5HCjyOSwhmmksL5G5PCrKKTwqwalMIeppTCZCCVwjSxlcKnLZbCUMSWwmNDl8JW4JfCymGYwrgFmcJdiZnCxDSawnO6msKzbZvCd/SbwuivnMIFN53CjPqdwhOAnsJUS5/Ca8yfwr+doMLYFqHCkuuhwk9XosIKK6PCQoKjwp5NpMLuh6TC/EKlwpxXpcKo9aXCWd2lwl5UpsI="
+      ]
+    },
+    {
+      "name": "sine 256 w3",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 320,
+      "fftSize": 256,
+      "window": 3,
+      "reference": 0.0,
+      "start": 160,
+      "end": 160,
+      "out": [
+        "GH+zwtZXgMJvVaDCAZ5lwmUxL8IbjY7BGqD0wGZR3cBC83TBGo4WwkhRZcKFzKPCtLuAwlqgs8KTA47CuOi2wmdHmMJ+mrbCPYCgwhYRuMKzTqfCFDq6wl8VrcIVlLzCDBOywj3vvsJXdbbCkzrBwpRXusJda8PC4NG9wo19xcLV9sDCL3THwuzQw8KpT8nCzmvGwvcSy8KJzcjCGLnMwrUCy8LgT87CLgvNwpfOz8Kh687CfTTRwuiq0MLPkNLCiU3Swq3Z08IF1NPCyQ7Vwn091cLeO9bCWJLWwnRX18JB0NfCJFbYwnAH2cKvadnCqx3awsZc2sJYK9vCAkfbwjQi3MK8LNzChRjdwiH93MIV7t3C0srdwvG43sJXjN7CuobfwiFA38JPQuDC9/Lfwozu4MIRqeDCM6XhwhtQ4cIJQeLCHePhwu/K4sJDbeLCRGPjwp7z4sIT3ePCIITjwvxf5MINCOTClNXkwjNm5MKvQeXCyNrkwsCj5cLzR+XC7gbmwkys5cLMUObCpPzlwoCp5sKRWebCH/LmwoOw5sJHOOfChvjmwl1z58IxMOfC3bnnwohr58JB7OfC9qbnwnIb6MK/0ufCX0nowgH658KcZejCBRfowj136MLHKujCIJTowrQj6MJGpOjCv1Powpu36MKTa+jCIbbowmZs6MI="
+      ]
+    },
+    {
+      "name": "sine 256 w4",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 320,
+      "fftSize": 256,
+      "window": 4,
+      "reference": 0.0,
+      "start": 160,
+      "end": 160,
+      "out": [
+        "GVJjwpZMX8IgrlHCDsk/wnkJJcJopfrBTNMRwUfK8cASBkPCwttFwterU8IvI2PCF7RtwpFHecKNgYDChhaFwqgMiMJF2YvCmDKOwgp0kcIYXZPCwziWwrjNl8ItXJrC66+bwogBnsI5IZ/CQUKhwhM4osKLMKTCRgOlwn/apsLCj6fCOkqpwhXmqcKKiKvChA6swtubrcICD67Cw4ivws/qr8L5VLHCZ6exwikDs8LCSLPCYJa0wuHPtMJhEbbC9D+2wpt2t8IZmrfCase4wjviuMLdBbrCXBe6wuIxu8JHPbvCI1C8wrpTvMKCXr3CvVq9wpRfvsL/VL7CCVO/wk1Bv8JnOcDCJSPAwn8UwcJR+cDCvOXBwvzBwcJfrMLCwYXCwudow8IBPMPCjxnEwknrw8LEwsTCGpHEwpRkxcI8LcXC2PrFwi7AxcJHjMbCQkzGwj8Vx8L60MbCkZPHwqlMx8JPDsjCv8PHws1/yMJCMcjCqOvIwvaXyMKKUMnCJfrIwjWsycIaU8nC8gTKwsSoycJgVMrCgvXJwsKdysJTPsrCHubKwgJ9ysK1IsvCOLrKwjlZy8K38MrCwYvLwpIgy8IGusvCQUnLwv/hy8L8bsvChwLMwoqLy8IXHczCSKXLwvM1zMI5ucvCbkXMwkzGy8JsUczCJ87LwvFUzMI="
+      ]
+    },
+    {
+      "name": "sine 256 w5",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 320,
+      "fftSize": 256,
+      "window": 5,
+      "reference": 0.0,
+      "start": 160,
+      "end": 160,
+      "out": [
+        "g1CUwszej8Km+ojClBlmwpSD8sFo+WjBBOvnwApy1sD6BU3BU3HXwQ7cUcKogofCPk6QwnwZmMLeIJvCfa2iwgTBo8JtIqrCzdGqwrb1r8Jfu7DC68a0wsHFtcK65rjCWSS6wliDvMKq+r3CEbe/wtBiwcINm8LCVnDEwkM8xcKCL8fCO6XHwiixycJr4cnC0vjLwuPxy8LgEM7C5tPNwsD5z8INp8/CDcLRwiNb0cI2a9PCcO/Swivz1MIscNTC7GPWwkrZ1cKtvdfCTzPXwuP52MJ3etjCvCfawnWv2cKMPtvCEd3awhFX3MLO7dvC9lHdwl0E3cKZRN7CnQDewpca38Ju897C/unfwg/g38JlvODCE7fgwiaB4cIPruHCtC7iwi1l4sK2zeLCSSrjwmV248JH4+PCDh3kwsad5MLXq+TCKVPlwnso5cIb7OXClKnlwuiF5sLZHObCDw3nwh6f5sL0nufCQh7nwsgk6MIsYefCCqTowuvL58JXIunCVSbowgSM6cIycujCafHpwsq96MLQYurChAzpwuys6sIwVenC/wPrwsiD6cL8TOvCVsfpwvmd68Kx8+nCiOXrwoIf6sJwGuzCcEPqwqlN7MI6ZurC+23swpyB6sKnjOzCYKbqwvu77MIttOrC2cvswkmw6sIAxOzCacTqwjrR7MI="
+      ]
+    },
+    {
+      "name": "sine 512 w0",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 576,
+      "fftSize": 512,
+      "window": 0,
+      "reference": 0.0,
+      "start": 288,
+      "end": 288,
+      "out": [
+        "hgRrwv+NmsKJSWXC0XmWwgKXV8LEoY/CU0ZFwkNrhsINfS3ChxRzwoDGCsIgv0fCogWKwdg5xsBexzTBUEFCwggtAsLuxHnCNjonwgYKjsIpPz/Cr1+bwlYLUcIL+6bCeixfwnWtscLa32rCFSS7wsLXdMKWKcHCqYJ9wtdwwsL0lILCf4rBwmEAhsITcsDCMhaJwuWlv8Jw5IvCmCe/wgJ2jsLg5L7CW9OQwgLPvsJYA5PCIte+wrULlcK/+b7CzfCWwqMqv8K2tpjCrmi/wo5gmsJMrb/CKPGbwkL4v8Loap3CZEfAwv7PnsIjmcDCFiKgwmHtwML5YqHCFELBwrKTosI7lsHC/rWjwoHqwcIlyqTCYz/CwjzSpcIyksLCAs6mwu/jwsILv6fCPzbDwp2lqMLjg8PCHIOpwpjTw8LuVqrCYiDEwq4iq8Jea8TCcuarwka2xMKZoqzC/f3EwqxXrcIPRMXCJgauwnqIxcLSra7CcczFwulPr8KaD8bC/euvwtdPxsJtgrDC9I7GwpkTscJYzMbCLqCxws8Hx8LQJ7LCB0THwkyrssLKfMfC+ymzwj61x8KMpLPCrurHwh0btMLnHsjCyo20wvFRyMKn/LTCSofIwu1otcKJt8jCSNG1wsfnyMKgNrbCQRbJwsSYtsIeRMnCUve2wrFxycJ1U7fCGJ3Jwqyst8LnxsnCUQO4wv7wycLSVrjCcxjKwrWouMJBPsrC8fe4wrJmysJtRLnCxYrKwtCNucKcrsrCWta5wjLTysJDHLrC6vXKwthfusI7FsvCtKG6wpc3y8J04brCKFfLwg0fu8J+dcvCzlu7wgKUy8LplLvCc7HLwgzOu8J0zMvCKAW8whXqy8IfObzCigTMwhltvMJuHczCbJ+8wlg1zMLBz7zCVU7Mwsn9vMI0aszCxiq9wqx9zMKoVr3C1pPMwi2BvcJ0qczC36m9woO+zMKv0b3C3tLMwiD4vcIu5czC0hy+wmP5zMIeQL7COwvNwqtivsJOHc3CvIO+woMtzcLlo77CVEDNwkXCvsKSTs3C09++wnhdzcJ6/L7CPWzNwkoXv8Ldes3CBDK/wgKGzcJcTL/C6ZXNwohiv8Inos3CvXi/wparzcKTj7/CebfNwlWjv8L6w83CiLe/wq7OzcJpyb/CFtjNwt7bv8L+383C6eu/wgjpzcLl+7/CPfDNwuYKwMLA+M3CvxfAwrYAzsKPJMDCVQXOwtkwwMIaDM7C+jrAwhcRzsJrRMDCvBbOwhpNwMJKG87CL1XAwvgfzsLkW8DCwiTOwvFhwMIBJM7C72fAwkEozsKPa8DCISrOwppuwMK3K87C0nDAwpcszsK4csDCVCzOwg=="
+      ]
+    },
+    {
+      "name": "sine 512 w1",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 576,
+      "fftSize": 512,
+      "window": 1,
+      "reference": 0.0,
+      "start": 288,
+      "end": 288,
+      "out": [
+        "f9awwlzpv8IAJ6vCA0mxwhMGoMKo8KHCk2uSwtNIkMIBwoDC4PtxwksETMIIrSPCj2BnwYyUx8BYtSHBXb0HwoP7P8IN4VvCNUF7wo5ig8JMX5DC6PqRwgBMnsLyD53CdX6pwnACpsK99LLCtoetwtQ+u8L8B7TCPrfCwu3GucKxncnC3PC+wggd0MLHpcPCAGbWwhL8x8KVmNzCcQTMwnbc4sIgzs/Cw2Hpwn9i08JMdvDC38bWwji8+MJYCNrCoOcAw/Mt3cL7dQXDNCfgwt6fBcNNHOPCKs0CwyD85cJqrADDUcnowspF/sIxhuvCRDD8wvYu7sL/jfrCbdvwwmWE+cKXfvPCDan4wuUT9sI2C/jCAoj4wtCH98KdBvvC4DX3woRT/cJH6/bCin//wmqo9sJXuQDDjpX2wkC1AcMFhPbCb3sCw4CF9sJeEQPDVYP2wlunA8N3hvbCJwIEwxKj9sImKwTDerz2wngkBMPPtPbCRUMEw9/U9sLMQgTDJeX2wusQBMPIGPfCSfgDw8Yq98JnzwPDGVL3wqOuA8NSaPfCyJIDw/mK98JkWgPDXZr3wuAjA8MhxvfCEyUDw/jp98Iy9gLDGDH4wgUNA8OnLfjCnNYCw51P+MIxuwLDCXf4wo2oAsPio/jC1YUCw3nH+MKCfQLDuNj4wjyEAsOE7fjCCnYCw4EK+cLnYQLDNTL5wn9VAsO1WPnCaUsCw5N/+cLZRgLDAp/5wpJCAsO/pfnCgxwCwyDQ+cLSMALDye35wic2AsPgBvrC9xwCw74w+sJZKwLDUkX6wicXAsMQZPrC/h0Cw8dt+sI3JQLD35H6wswWAsOHnvrCzQsCwwzN+sKXHwLDx+f6wmwdAsP0//rCJwMCwwsH+8JlAwLDtS77wmAAAsPgRfvCdAUCw01M+8JBHwLD/n77wkYWAsOsf/vC+RQCwztp+8JoCgLD4Jr7wvUDAsPl0PvC2woCw3/O+8IjGQLDq9H7wvAaAsP72/vC0BsCwyQD/MJN+AHDfiP8wrENAsMXHvzCVx0Cw6ct/MJTFALD6Ub8wn4PAsMIW/zCpxACwx9f/MKvJgLDNGX8whIWAsOznPzCUQ4CwxeA/MLnFQLDVmj8wv4JAsPtiPzCDy4Cwx6T/MLFNALDgJL8wkYuAsM/sfzCPC4Cw1+9/MLUKQLD0MT8wkEqAsOc1PzCRgoCwzjG/ML1IgLDA9b8wjgXAsP75PzCgyICw7jt/MIYMwLD8+f8wv8lAsOx1fzC0zoCw5/h/MK1FALDB/P8wlYwAsPx6vzCKiMCwxPl/MLXLALDkfv8wu02AsOjAv3CMh0Cw5gF/cIjJgLDwwP9wmNFAsNo7vzCiDQCww=="
+      ]
+    },
+    {
+      "name": "sine 512 w2",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 576,
+      "fftSize": 512,
+      "window": 2,
+      "reference": 0.0,
+      "start": 288,
+      "end": 288,
+      "out": [
+        "G9d2wqp2dcJvBXXC08Rxwgv+b8KqI2vCFbtowv6lYsLLF2HC/qtbwub6a8JuXlDC4jaDwcOfyMC6ljDBVZEewmAUbsKoPFvCe61WwmMpW8Jkh1zCCeRgwh+5YsItZGbCoiBowhw3a8IWyGzCVGxvwiXUcMJgIHPC6GR0wvxrdsKwknfCh2J5wiNwesLWEnzCMQt9wnCIfsKDbn/CJWaAwj/RgMKycoHC6taBwsdsgsLYyoLCo1aDwkqvg8JCMoTC/4WEwh0BhcJyUIXCnMSFwuwPhsLRfYbCecWGwqIth8ICcofCB9WHwkoWiMKqdIjCBbOIwhINicLKSInC7J6Jwi7YicKcKorCm2GKwpywisJ05YrCWjGLwiFki8IRrYvC6d2LwiYkjMIsU4zC3JaMwivEjMKEBY3CMzGNwi1wjcJLmo3CN9eNwtH/jcKgOo7C9mGOwuOajsLMwI7C5/eOwpMcj8LtUY/CdnWPwhypj8Jdy4/CiP2PwqkekMJyT5DCbW+QwriekMLDvZDCo+uQwqYJkcJFNpHCSFORwqd+kcLJmpHC98SRwirgkcIbCZLCeCOSwmJLksLwZJLCvIuSwnWkksJFypLCM+KSwvYGk8IUHpPCEkKTwmVYk8Jne5PCGpGTwiOzk8ItyJPCRemTwrP9k8IFHpTCvjGUwj5RlMJWZJTCG4OUwoGVlMKJs5TCX8WUwpXilMLh85TCbRCVwh4hlcL1PJXCE02VwlVolcLfd5XCapKVwnmhlcJHu5XC3MmVwhvjlcIa8ZXCqAmWwl0XlsJ8L5bCgDyWwvZTlsKQYJbChneWwqWDlsIMmpbCv6WWwpW7lsLWxpbCJ9yWwvrmlsK4+5bCMQaXwokal8J4JJfCOziXwuxBl8I5VZfChF6Xwk1xl8I6epfCfIyXwuaUl8IIp5fCEK+XwpnAl8IyyJfCUtmXwojgl8I78ZfCQ/iXwowImMIOD5jC8x6YwkMlmMK5NJjCojqYwrtJmMJBT5jC912Ywj9jmMKIcZjCenaYwmuEmMIFiZjCgJaYwtGamMIbqJjCCKyYwty4mMKQvJjCC8mYwmXMmMKs2JjCmduYwpPnmMIv6pjCxPWYwjP4mMJLA5nCiQWZwkoQmcIsEpnCshyZwmAemcJ4KJnCwSmZwsYzmcKqNJnCQz6Zwgk/mcI9SJnCrkiZwqlRmcLgUZnChlqZwmVamcLMYpnCXGKZwoRqmcLOaZnCmHGZwqlwmcIreJnC6HaZwk1+mcKhfJnCjYOZwt6BmcKEiJnCfIaZwuuMmcKXipnCqZCZwhKOmcL9k5nCApGZwrqWmcJ5k5nCx5iZwl+VmcJumpnCxpaZwo6bmcKMl5nCEpyZwg=="
+      ]
+    },
+    {
+      "name": "sine 512 w3",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 576,
+      "fftSize": 512,
+      "window": 3,
+      "reference": 0.0,
+      "start": 288,
+      "end": 288,
+      "out": [
+        "BKuxwrU1w8Jws63CgkvDwsHnpMIrkMbCxpuZwqaRycJ3WIvCtLy3wkz2f8LkFfTB9OhDwYTTxsD7TRLB14uzwfLrZsKOS37C6SalwnnnjcIqlLfCMiiawsdezsIbuaPC4rjewtR5q8I9+dnCp/axwkkx2MK2h7fC13XYwqRlvMIUlNnCc7fAwsYM28KImcTCO6/cwtkcyMJqWd7Cw1LLwrMB4MKZSM7CLqbhwtAC0cKON+PC9I3Twme35MLE7NXCyDzmwmwq2MI9qufCPD7awq336MKIOdzC3kzqwuYV3sK/juvCENrfwlC97MLShOHCreDtwkUb48KPDu/Cz6PkwmId8MItHubCTxTxwvWF58LeKvLCttTowvgd88IbH+rCnAH0wqFa68Jn5/TCZoDswjvC9cI/lO3CyIb2wke87sINbffCP83vwlRM+MJ73/DCpP/4wnfN8cIytfnCHsfywjiA+sIBv/PCcUf7whuY9MKCs/vCKnX1woV6/MKUQPbCawb9wtIO98Jjhv3CI+D3wkJS/sJZsvjC3M3+wr9x+cKkTf/CvxH6wmcCAMPw8PrCYEcAw69/+8IYcADDRi/8wlm5AMPWvPzCA/MAw3ZO/cIMQwHD8/n9wvVyAcN5nf7COqgBw/0d/8Kv6wHDU8f/whshAsOiOwDD32QCwzR+AMOgjwLDu64Aw3i4AsMD+QDDdfcCw48pAcMLIQPDxHABw6tMA8M7rAHDH3oDw+HyAcOOkAPDrUsCw9uzA8MgWQLD3wkEw5mSAsNv/QPDZrkCwy81BMMH8QLD8nYEw6E3A8OFiwTD+VgDw47GBMOVpgPDl9YEwyq+A8NA5ATDb+UDw5EjBcNzDQTDjEYFwyEnBMNqTwXD03cEw8yJBcPApQTDyK4FwzTXBMNgxgXDetkEw/62BcOu6QTDGMIFw+E4BcPqFAbD7E4Fw3kkBsM0qQXDoWcGwzCcBcNJXAbDE74Fw/drBsPS3wXDlH0Gww76BcORlAbD2xwGw9OpBsN9JwbD3bwGwyRYBsMKnwbDL3UGw4rQBsNcgwbDAP4Gw9u9BsOiHQfDObEGw3wzB8PLzwbD/R0Hw+TxBsPXRwfDlwcHw306B8N/KgfDPUQHw7htB8MzOQfDUz0Hw4tfB8PULgfDjW8Hw9BjB8MwYQfDI2wHwxqbB8PUhgfD0qAHw5JzB8O2sQfDlnYHw23NB8MiogfDv7QHw5LRB8NsswfDQbkHw3rZB8Nh2gfDG7UHw8i9B8P0xQfDNakHw/HNB8OO0gfDV+EHw53SB8NRrgfDC5cHw2GHB8My5QfDVN0Hw97XB8Py2wfDZQUIw935B8O/FwjDxt4Hw2ztB8MqwAfDfw4Iww=="
+      ]
+    },
+    {
+      "name": "sine 512 w4",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 576,
+      "fftSize": 512,
+      "window": 4,
+      "reference": 0.0,
+      "start": 288,
+      "end": 288,
+      "out": [
+        "QaV2wohYdcIOInHCsFFrwp7UY8KPlFvCgu9Rwh5VR8KCsjrCqu0rwkb/GMIDWv/ByqmuwdieyMDgI0vBZ+TawWXHDMINliLC4voywgyIQMICpkvCsodVwkjwXcI4vWXClH5swk/zcsKjlnjC8xl+wjN3gcJJ34PCEPuFwvAdiMIF/InCtOeLwgKUjcJ5Uo/CotWQwoVuksIzz5PCS0iVwmmLlsI56ZfC/xKZwhpZmsKqbJvCJ56cwkCencKCvZ7COKyfwga7oMJymqHCAJuiwmtso8K9X6TCyySlwgQMpsLrxabCgaKnwvBRqMKpJKnCzMqpwrKUqsIiMqvCofOrwtSIrMLJQq3CDdGtwq2DrsL5Cq/CN7evwkY4sMIB3rDCRFmxwkD5scI/b7LCbgqzwqJ6s8IOELTC9Hu0wlgNtcJtdLXCfAG2wuxjtsIx7LbCJ0u3wtzQt8KiKrjCNay4wvYCucJqgLnCANW5wk1OusK+nrrCrBW7wilju8Iu17vCiCG8wnOSvMLw2rzCZEi9wj6NvcKU+L3CLDu+wuejvsIb477CaEq/wm2Hv8Lo6r/CbybAwsOJwMI9wsDC5CHBwn5YwcLztcHCw+rBwhFHwsI7ecLCiNTCwhQDw8IEXMPC0IrDwj7hw8KaDcTCn2LEwgWOxMLS38TC1wnFwgtbxcKhg8XCS9PFwmP5xcLXSMbChGzGwo+6xsKY3MbCSCfHwhRKx8LxkcfC+bPHwmD7x8JZG8jCRl/IwmaByMK+xcjCbuLIwqknycIbQMnCVYXJwoSeycKi4cnCIvnJwiQ6ysIqUsrC05HKwp6nysJ+5crCV/zKwio4y8IXTcvCronLwhudy8Iz18vCC+rLwrcjzMJINMzCYWzMwkZ9zMLLtMzCmMTMwjv6zMKSCM3C/TzNwqxKzcKHgM3CzozNwvHAzcL6ys3C6f3NwtEJzsI3Ns7C2ETOwiZ1zsLDfM7CE63Owga1zsKR5s7CRurOwhIZz8JuHs/Cm0nPwvxQz8Lafs/CfoLPwsisz8JpsM/C2dvPwrzez8IUCNDCywrQwq4w0MJXNdDCql7QwnVc0MIwhdDCgoTQwn+p0MK7qNDC0M7QwqLM0MJO8tDCW+3QwiAT0cIzDtHCyDHRwnEu0cKnUdHC3EvRwm1u0cJfZ9HCDonRwmKC0cLLotHCEZvRwru60cJQtNHCJtPRwi3J0cJj59HCTN3RwsP80cIh8tHCHAzSwqAE0sKzH9LCbBHSwjcv0sJXIdLCHzjSwlov0sJkS9LClDrSwiBW0sIwRtLC7F7SwhZP0sLAZtLCXlfSwkBv0sIWXNLC7XTSwjpj0sL5eNLC0GTSwrp60sJJaNLChHzSwg=="
+      ]
+    },
+    {
+      "name": "sine 512 w5",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 576,
+      "fftSize": 512,
+      "window": 5,
+      "reference": 0.0,
+      "start": 288,
+      "end": 288,
+      "out": [
+        "zcC6wvR+u8LMlLfCWKe2wq46sMIPla7CssCmws/zosKxDZvCpNWRwuYcOMJbbrXByOApwfRmxcDhsQXBNxiNwd3rEcIWJ4nCFXqXwrbZnsKdYqfCfe2owkGNscL1ObHCeOO4wt4vuMJGsb7CYia+woyGw8KYW8PC/KzHwmX4x8LaUcvCFh/Mws6SzsLF5M/ChX/RwlhX08JSJNTCvYLWwt6Q1sKUetnC3czYwls63MJQ2drCjd7ewo++3MIzOuHCQJHewpiN48JcPuDCPLDlwlXA4cJrvufCSkXjwsC66cKZquTCCJnrwj725cJyYe3CZSznwnol78I6W+jCAMvwwsB/6cKpafLC1JTqwtnw88KplevCIoP1wkyK7MKR6vbCf3TtwlZA+MKPUO7Cz5r5wpcm78KF+/rCAefvwmEg/MJjrvDCj2b9woGI8cJ1rv7COzLywtOa/8L84/LCBmwAwxWN88JfAAHDoUD0wnOSAcPK0/TCuw4Cw2VI9cLhmALDrOr1wvsnA8NNevbC6LsDwyIW98ItHgTDQoT3wnJ5BMNYAPjCIgYFwxF9+MJXmQXDSd74wjfcBcPqR/nCrm8GwwLU+cIhywbDWiL6woC2BsNeiPrCMpYHw9/z+sIULwjDhVr7ws5rCMOHw/vCfsMIw5E3/MIZNwnDe3j8wlGfCcNUwfzCsQwKw8Ac/cKKhwrDmnf9wiHiCsOKqf3CQTgLw9wF/sKkZgvDM0/+wsXbC8NCuP7CkzoMwzYe/8KahQzDlQv/wuP9DMO8Jf/C54ENw7V9/8Jpgg3Dz7n/wsayDcM0+P/Cu2EOw2giAMMjAA/DPz8AwyzeDsMFVADDEC4Pw7RuAMMfeg/D9owAw/scEMO6kgDDDGwQw8a0AMMIrBDDkNkAw5ZLEcPg4wDD76URwzjwAMMW9BHDTicBw8KoEcNmJQHDWs8RwwM4AcOMZhLDYkcBw5T0EcMKUQHDQTcSw5N7AcNI2xLDV4MBw8ssE8NFmQHDUF4TwzCtAcMAvBPDorIBw/YiE8NaswHDS6cSwyXHAcNz3hLDlNEBw51KFMNW+QHDUoMUw7H5AcPUyxPDbRMCw0umEsMbFwLDeZAUw04eAsP5DhXD3CICw6jEE8MSAwLDZR0Vw4RIAsMs8hTD4z8Cw3rIFcNEUgLDdFgWw3pJAsN9cxXDhl4CwweHFcOLYQLD9ZIVw4pwAsNHZBXDd3MCwyrBFcPbawLD6uoVw8F+AsNBFxbD4WoCwzHCFsOSVALD5Y0Xw8NmAsPUFhbDyYECw/IIFsPggALDzekWw7SbAsNf1BTDp44CwzIkFsMxewLDUxYXww1yAsO5URbDb4ICw9ocFsMZigLDTHcWww=="
+      ]
+    },
+    {
+      "name": "sine 1024 w0",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 1088,
+      "fftSize": 1024,
+      "window": 0,
+      "reference": 0.0,
+      "start": 544,
+      "end": 544,
+      "out": [
+        "aQXHwrp3sMKbI7bCMxCgwtqIqsJnppbCQ7aiwiWXj8IjXJzCa3OJwiKVlsI+loPCB+WQwgEwe8IT8IrC7j5uwulZhMJDi1/CIVJ5wnbkTcIvKmbCHhs3wjz+S8Ih+RXCAG4hwpULrME1aNrA/LQUwdZBC8IWhwXCWwxDwmJQLMIwZ2LCWAZFwmWkeMK6NVfCrQ6FwkydZcLSVozCa4xxwianksJivXvCvkiYwi9RgsJNa53CLUOGwoMvosKqzonCma2mwlcGjcJq+KrCLPiPwnUfr8LUrpLCgjCzwpwylcIxOLfCRYqXwgxFu8JEu5nC3mG/wt3Jm8JWpMPC3rmdwt8fyMJXjp/CrfLMwilKocLiS9LCCe+iwn9u2MIAgKTC78zfwsr9pcLAnujCMGqnwgQ/78K6xqjCZZ3rwoAUqsIeleXCblSrwpAI4cK/h6zCf8DdwjevrcI0TtvCQ8uuwlVr2cLA3K/CGvPXwmzksMJlxdbCteOxwoTU1cKV2bLCWg/VwnbHs8IobtTCA660wpPo08KijbXC5oXTwuRjtsK2KNPCtzW3wvTf0sI9ALjCAafSwj/GuMJEe9LCrIW5wsFX0sJWQLrCUTvSwn/1usJ3K9LCG6a7wgEg0sK3UbzCqRrSwm75vMJGGdLC8Zy9wkkf0sKaO77CgyfSwsfWvsLzM9LCam6/wulD0sJKAsDCi1bSwgmTwMIAb9LCHSHBwkKE0sJxq8HCUZvSwsoywsIAudLC9rfCwpTU0sKxOsPCt/bSwrK4w8IRFtPC4zXEwuI208IVsMTCKljTwlcnxcLKftPCsp3Fwtmf08ItFMbCesTTwjqExsKR79PCc/PGwqgT1MIgYcfCgT3UwvnMx8IhZdTCgzfIwhqR1MKSnsjC87fUwkYFycK04dTCsGrJwrIL1cIUzsnCWDbVwiYwysInY9XC85DKwhOQ1cJj8MrCBrvVwtpNy8L75NXC/qrLwh8U1sIuBszCkD/WwkFgzMKrbNbCG7nMwgKb1sKkEM3CssfWwl5ozcJ59dbCZ73Nwikj18LLEs7CoErXwslmzsI8gNfCWbnOwqSu18KuC8/CTd3XwuNcz8KMCtjC4a3PwnQ52MKl/M/CumfYwnBL0MJxl9jCt5nQwhnF2MLN5tDCh/TYwgoz0cLJJ9nCO37RwrJT2cKWytHCpYXZwpkU0sLdtNnCeF/SwgHj2cJYptLCehLawrDx0sLuPdrC+zzTwkpy2sLKgNPCyKXawkTI08KR0trCcRDUwu0E28IKVtTCrTLbwpGc1MIFY9vCLOPUwlOV28IGJ9XCqMXbwt9q1cIg9tvCr7DVwp0s3MKl9tXC+ljcwtw31sJ/idzCL3vWwsi53MJjvdbCae3cwrkA18LaHd3CIEPXwj9T3cJJhtfCooLdwoLH18LBuN3C1wnYwpzo3cKlS9jCMxvewmGN2MJRSt7CC8/Ywrp/3sImD9nCsLHewlNN2cI7597CrpLZwpoT38K10dnCR0jfwnIV2sL4gt/CYlDawjKx38JUktrClObfwuXS2sKqG+DCJBLbwilR4MIbVNvCbYfgwmGU28IquODCp9TbwtDx4MKGEtzCMyThwppU3MLtWOHCdpHcwheP4cLC09zCQcnhwkoT3cKz/eHCx1Pdwq404sLzlN3CSmziwjfU3cLjo+LCnhXewoDa4sKuVt7C1hHjwkSY3sLISOPCa9jewl+E48LxGN/CGMDjwkRX38LX7+PCFZzfwm0t5MJX4d/Ck2vkwjQg4MI9puTCQ2Lgwpjd5MJcouDCIR3lwtvl4MIkWeXCcCzhwrKU5cIia+HCB9Dlwr6v4cLFD+bCMvXhwgpF5sJENOLCRozmwpV64sLuyebCXr/iwiUK58LIBePCO0nnwgdO48LQiefCoo/jwmPO58KV1+PCfQ/owtcf5MKmT+jCOmfkwsWV6MLfreTC0tvowjb05MLiHOnC2T7lwgZh6cK9g+XC+KnpwurN5cKt7unCHxvmwtk56sLWaubCKoLqwhu35sLhzOrCLQDnwi0S68JlTefCHF/rwhOd58IyrOvCLuvnwoT268LuPejC6kLswtyI6MLmmOzCYODowvju7MLBMOnC7DftwguA6cI3h+3Cytbpwurj7cJ1K+rCQzLuwiOF6sIQju7Cb9zqwmPq7sL1K+vC4EbvwgKM68I4n+/C0+LrwnPx78KTSOzCtFjwwiSg7MK7r/DCFPvswggU8cIgZO3CRHfxwk6z7cKr2vHCbSHuwnxH8sJNiu7CsLLywoz77sLUGvPC+FvvwuaK88KEwO/CO/rzwmMx8MJMePTCCKLwwm7o9MKXEPHC0Fb1wumD8cJQ4vXCzvDxwiVi9sJhe/LCy+P2wlTr8sJoYvfCl2Xzwprx98I+5PPCw4P4wqNg9MIeEvnCB+H0wn2++cLjafXC20X6wgT29cJo2frCVIj2wl+a+8KDHffCKT38wpiz98K27/zC+UL4wmOy/cIt0/jCP2/+wld5+cLqMf/CrSL6wn4SAMOpvvrCzngAw8tx+8JZ8gDDnhb8wppxAcOfxvzCOeoBw+Bv/cKqbwLDWC7+wqQJA8P0Bv/CmTMDw66M/8JRUgTD4SIAw6QWBcOcfwDDc7oFw1XgAMNghQbDKDcBw4h4B8OSiQHDWEsIw/zgAcO0gwnDNiECwyOPCsOSbALD3cALw8ykAsO66gzDddECw7VTDsP95ALDVT0Pw9n3AsM="
+      ]
+    },
+    {
+      "name": "sine 1024 w1",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 1088,
+      "fftSize": 1024,
+      "window": 1,
+      "reference": 0.0,
+      "start": 544,
+      "end": 544,
+      "out": [
+        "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"
+      ]
+    },
+    {
+      "name": "sine 1024 w2",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 1088,
+      "fftSize": 1024,
+      "window": 2,
+      "reference": 0.0,
+      "start": 544,
+      "end": 544,
+      "out": [
+        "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"
+      ]
+    },
+    {
+      "name": "sine 1024 w3",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 1088,
+      "fftSize": 1024,
+      "window": 3,
+      "reference": 0.0,
+      "start": 544,
+      "end": 544,
+      "out": [
+        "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"
+      ]
+    },
+    {
+      "name": "sine 1024 w4",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 1088,
+      "fftSize": 1024,
+      "window": 4,
+      "reference": 0.0,
+      "start": 544,
+      "end": 544,
+      "out": [
+        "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"
+      ]
+    },
+    {
+      "name": "sine 1024 w5",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 1088,
+      "fftSize": 1024,
+      "window": 5,
+      "reference": 0.0,
+      "start": 544,
+      "end": 544,
+      "out": [
+        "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"
+      ]
+    },
+    {
+      "name": "sine 2048 w0",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 2112,
+      "fftSize": 2048,
+      "window": 0,
+      "reference": 0.0,
+      "start": 1056,
+      "end": 1056,
+      "bins": [
+        0, 21, 42, 50, 51, 52, 53, 54, 55, 56, 64, 85, 106, 128, 149, 170, 192, 213, 234, 256, 277, 298, 320, 341, 362,
+        384, 405, 426, 448, 469, 490, 512, 533, 554, 576, 597, 618, 640, 661, 682, 704, 725, 746, 768, 789, 810, 832,
+        853, 874, 896, 917, 938, 960, 981, 1002
+      ],
+      "out": [
+        "bKifwtW8rsI61GTCA0sFwta5DMJiChbBdV7ZwEDsqcEe+SLC2+cUwh9YasKAUKrCHvyqwvKetsJHfszCQfHEwpE6ysJn89vCBvPRwhEj1cLwKubCnRvawplG3MKr0O3Clsjfwm5a4cJW6/PCi/Tjwu0m5cI+FvnC5ibnwrQR6MLOaP3CH6fpwrlh6sIVrgDDSp3rwkk37MJfawLD6y3twgKi7cIN8QPDX2fuwvK67sKKOwXDUlHvwnaU78IBWAbDQf3vws8m8MKbdgfDZ2PwwtV28MJ4vAfDc5Pwwg=="
+      ]
+    },
+    {
+      "name": "sine 2048 w1",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 2112,
+      "fftSize": 2048,
+      "window": 1,
+      "reference": 0.0,
+      "start": 1056,
+      "end": 1056,
+      "bins": [
+        0, 21, 42, 50, 51, 52, 53, 54, 55, 56, 64, 85, 106, 128, 149, 170, 192, 213, 234, 256, 277, 298, 320, 341, 362,
+        384, 405, 426, 448, 469, 490, 512, 533, 554, 576, 597, 618, 640, 661, 682, 704, 725, 746, 768, 789, 810, 832,
+        853, 874, 896, 917, 938, 960, 981, 1002
+      ],
+      "out": [
+        "chD/wmM03MK5BJ/CCZ8mwmkp1sFwGQrBN07UwGIti8GRqhbCFCY/wmh3ocIgPuXCAqwAw/gJAcMnUv/CsOABwya1AsPsCwPDZGwEw20fBcNaqQXD0Y0Gw9QjB8NypAfD6DcIw+25CMN+UAnDo4sJw4bhCcN2uQrDpJEKw+b1CsMjlQvDin4LwwHHC8M1dAzD5EsMw3ylDMMkIA3DWQUNw38MDcNYnQ3D45kNw92pDcP4DA7DBwQOwww+DsPEsA7DDiMOwxRiDsP0GA/DP2UOw2ZHDsO9Kg/DDFMOww=="
+      ]
+    },
+    {
+      "name": "sine 2048 w2",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 2112,
+      "fftSize": 2048,
+      "window": 2,
+      "reference": 0.0,
+      "start": 1056,
+      "end": 1056,
+      "bins": [
+        0, 21, 42, 50, 51, 52, 53, 54, 55, 56, 64, 85, 106, 128, 149, 170, 192, 213, 234, 256, 277, 298, 320, 341, 362,
+        384, 405, 426, 448, 469, 490, 512, 533, 554, 576, 597, 618, 640, 661, 682, 704, 725, 746, 768, 789, 810, 832,
+        853, 874, 896, 917, 938, 960, 981, 1002
+      ],
+      "out": [
+        "Xal9wln7dsKTNVnCaux+wtc9+8EDqhPBj83YwN0VoMFfBE/CSD1QwtlTX8IoLoLCFWyLwuy3kcLDG5bCapKZwl+HnMIY557CufWgwuXYosIAc6TCqOSlwr1Dp8IDdqjCH5Cpwt6gqsJ2kqvCT3OswkBPrcJNE67CGcuuwqZ/r8K8IbDCLbmwwpJOscLs1LHCz1GywvPMssKGO7PCi6GzwqIFtMJhXrTCILC0wvH+tMItRLXCiYK1wtO9tcJE8LXCYRy2wm5EtsKfZbbCF3+2womUtsIGpLbCIqy2wg=="
+      ]
+    },
+    {
+      "name": "sine 2048 w3",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 2112,
+      "fftSize": 2048,
+      "window": 3,
+      "reference": 0.0,
+      "start": 1056,
+      "end": 1056,
+      "bins": [
+        0, 21, 42, 50, 51, 52, 53, 54, 55, 56, 64, 85, 106, 128, 149, 170, 192, 213, 234, 256, 277, 298, 320, 341, 362,
+        384, 405, 426, 448, 469, 490, 512, 533, 554, 576, 597, 618, 640, 661, 682, 704, 725, 746, 768, 789, 810, 832,
+        853, 874, 896, 917, 938, 960, 981, 1002
+      ],
+      "out": [
+        "dr0Iw8Gt3MLii7DCSzxNwnzOm8GzXQDBoP/PwEzFYsFjoQ/CgsaCwqejrcIy2PbC63P2whiqAsM0RA7D88YLw6XcDsMFLhTDgwoUw7IcFsMRZBjDg1kYw3fGGsPyshvDpF4dw1EXHsOh6x7DQ7kgw12iIMN0tyHDxBkiw54uI8PBvyDD6c8kw2/zIsPCpCLDZbAkw9tkJMP+PCPDXAsmw6/zJMMmRifDTwwmw/oaKMM1syXDpVklwyNTK8N11yvDPs0pw771KsPqWifDUSsmwzsgKcPjdCTD6Y4rww=="
+      ]
+    },
+    {
+      "name": "sine 2048 w4",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 2112,
+      "fftSize": 2048,
+      "window": 4,
+      "reference": 0.0,
+      "start": 1056,
+      "end": 1056,
+      "bins": [
+        0, 21, 42, 50, 51, 52, 53, 54, 55, 56, 64, 85, 106, 128, 149, 170, 192, 213, 234, 256, 277, 298, 320, 341, 362,
+        384, 405, 426, 448, 469, 490, 512, 533, 554, 576, 597, 618, 640, 661, 682, 704, 725, 746, 768, 789, 810, 832,
+        853, 874, 896, 917, 938, 960, 981, 1002
+      ],
+      "out": [
+        "eL+swiuRosISL3vClYcWwuF15cHz1iLBhKnewM/Z+8GISxzCLhYywrVagcKD6KTCzKW1wtwFwcKUBMnCRUnPws211MISIdnC0ObcwiNq4MIvaePCEBPmwkCh6MI37erCYufswpPf7sLFpvDCKzjywtvM88KqMvXCm4H2wnTN98KNBPnCUgH6wmwC+8LD9/vCus38wmmj/cJ4hf7CXRf/wn+9/8JdNgDDtXUAw4S3AMNF5QDDvigBw2pVAcNiggHDxKkBw73PAcPQ2AHDE/4Bwx0KAsMkJwLD7CECww=="
+      ]
+    },
+    {
+      "name": "sine 2048 w5",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 2112,
+      "fftSize": 2048,
+      "window": 5,
+      "reference": 0.0,
+      "start": 1056,
+      "end": 1056,
+      "bins": [
+        0, 21, 42, 50, 51, 52, 53, 54, 55, 56, 64, 85, 106, 128, 149, 170, 192, 213, 234, 256, 277, 298, 320, 341, 362,
+        384, 405, 426, 448, 469, 490, 512, 533, 554, 576, 597, 618, 640, 661, 682, 704, 725, 746, 768, 789, 810, 832,
+        853, 874, 896, 917, 938, 960, 981, 1002
+      ],
+      "out": [
+        "KSXuwknZAMNskd7CrJsDwm1KesENqvDAXznMwP7AP8ESNc3By61SwiHtx8JxUO7CYzkHw4PnB8O/jwPDEYMJw3lmCsMqNQnDkwIMw4t7DMMtkQzD1tkNwzdxDsMesA7DiYIPwy72D8MyzhDDV7UQw9AUEcPq3RLDt9QRwzzJEcN9xBPDjnoSw8TtEsMxuhTDR5ITwzHBE8Pe3BXD0msUw2HbE8Or5BTDsrYUw3/IFMNCJxfDKgoVw81xFcNWuBbDpzoVwxowFcNaFRfDlosVw2hXFcNSyBbDL5IVww=="
+      ]
+    },
+    {
+      "name": "sine 4096 w0",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 4160,
+      "fftSize": 4096,
+      "window": 0,
+      "reference": 0.0,
+      "start": 2080,
+      "end": 2080,
+      "bins": [
+        0, 42, 85, 102, 103, 104, 105, 106, 107, 108, 128, 170, 213, 256, 298, 341, 384, 426, 469, 512, 554, 597, 640,
+        682, 725, 768, 810, 853, 896, 938, 981, 1024, 1066, 1109, 1152, 1194, 1237, 1280, 1322, 1365, 1408, 1450, 1493,
+        1536, 1578, 1621, 1664, 1706, 1749, 1792, 1834, 1877, 1920, 1962, 2005
+      ],
+      "out": [
+        "2Jv0wst9tcJb6prCqSsWwgOsIMLsha3BIv3bwAZuE8FH4QjCMvgFwvtEjcKMn7HCecHgwtH3zsIJWtfCpxIHw1+O48LUB+jCGjABwydP78KNMvLCLasBw91J98KrWPnCEPECwyVV/cK0EP/CW1MEwwQlAcM/2QHDQc8Fw7pUA8O4AwTDqWYHw5tbBcP3DgbDiAQJw0RvB8OBLgjDc94Kw3F3CcNdPwrDeNYMw/LbC8OazAzDi1YPw3eJDsMAyg/D5acSw2ciEsPvExTDtpMXw56hF8PsixrD84Ujww=="
+      ]
+    },
+    {
+      "name": "sine 4096 w1",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 4160,
+      "fftSize": 4096,
+      "window": 1,
+      "reference": 0.0,
+      "start": 2080,
+      "end": 2080,
+      "bins": [
+        0, 42, 85, 102, 103, 104, 105, 106, 107, 108, 128, 170, 213, 256, 298, 341, 384, 426, 469, 512, 554, 597, 640,
+        682, 725, 768, 810, 853, 896, 938, 981, 1024, 1066, 1109, 1152, 1194, 1237, 1280, 1322, 1365, 1408, 1450, 1493,
+        1536, 1578, 1621, 1664, 1706, 1749, 1792, 1834, 1877, 1920, 1962, 2005
+      ],
+      "out": [
+        "t6AYw6nLFcNr9MLCU8k+wvhDFsJD5I3BRwPWwC//B8EywdHB0dskwsqPycINgfnCpFX6wgmS/MKOhv/COloBw4BlAsNKbAPDiHkEwzNOBcPMFAbD+vUGw/qbB8NjJgjDMf8Iw+eaCcNDOQrDk8wKw2NzC8PW8QvD0aUMwycvDcPHug3D6lcOw6nKDsPYYw/Dzg8Qw6W9EMNoeRHDQvkRwybCEsMCFxPDTRkUwwvrFMM60hXDupQWw2p4F8NC+RfDFf0Zw4gCG8PLox3DSnoew2PAIcN2nSPDIOopww=="
+      ]
+    },
+    {
+      "name": "sine 4096 w2",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 4160,
+      "fftSize": 4096,
+      "window": 2,
+      "reference": 0.0,
+      "start": 2080,
+      "end": 2080,
+      "bins": [
+        0, 42, 85, 102, 103, 104, 105, 106, 107, 108, 128, 170, 213, 256, 298, 341, 384, 426, 469, 512, 554, 597, 640,
+        682, 725, 768, 810, 853, 896, 938, 981, 1024, 1066, 1109, 1152, 1194, 1237, 1280, 1322, 1365, 1408, 1450, 1493,
+        1536, 1578, 1621, 1664, 1706, 1749, 1792, 1834, 1877, 1920, 1962, 2005
+      ],
+      "out": [
+        "gg7FwkQPlcKwmnPC9sxOwjL+T8J9aKPBSP3awPcaEcFQBfbBc7yDwnQbcMLJGojC35yPwq+FlMIqJZjC4Cibwg63ncIP55/ChuihwrW7o8I6YaXCFvSmwopvqMKlz6nCFymrwoB1rMI+sK3CRequwrkdsMJSRbHCAHGywsyas8LjvLTCjua1wqsSt8LdOrjCmW+5wvuqusLF5rvC3zS9wk+PvsJ38L/CU2zBwsH+wsLRocTCJG/GwgpmyMINg8rCte3MwoCwz8KE1dLC3LrWwnCp28IIOOLCNnTswg=="
+      ]
+    },
+    {
+      "name": "sine 4096 w3",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 4160,
+      "fftSize": 4096,
+      "window": 3,
+      "reference": 0.0,
+      "start": 2080,
+      "end": 2080,
+      "bins": [
+        0, 42, 85, 102, 103, 104, 105, 106, 107, 108, 128, 170, 213, 256, 298, 341, 384, 426, 469, 512, 554, 597, 640,
+        682, 725, 768, 810, 853, 896, 938, 981, 1024, 1066, 1109, 1152, 1194, 1237, 1280, 1322, 1365, 1408, 1450, 1493,
+        1536, 1578, 1621, 1664, 1706, 1749, 1792, 1834, 1877, 1920, 1962, 2005
+      ],
+      "out": [
+        "ehMkw4ZyAsPrctHCH72DwmdAEsJcMGbBOTTRwCRz/cCToJnBz+BKwvSh1sLg7AnD2P0MwyokKsPOVjLD8cYewxNRMMPity7DI2kow2g2OsPh9irDyI4twwBpNcP39CvD+y0xw9OFM8O6EirDWng9w7MEPMPfPizDEbs0ww6vOcPSWS7DIa8+wwlWNcO2aS3DEcc2w0ryMMM5SS/DNzgwwyeFNcPFJy/D7QI0wxZHNsP34yzDh4o1w8hVL8NbZSzDF4Y7w3eaM8PJQy7Dmj4+wwh7MsN3JDLDkLtIww=="
+      ]
+    },
+    {
+      "name": "sine 4096 w4",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 4160,
+      "fftSize": 4096,
+      "window": 4,
+      "reference": 0.0,
+      "start": 2080,
+      "end": 2080,
+      "bins": [
+        0, 42, 85, 102, 103, 104, 105, 106, 107, 108, 128, 170, 213, 256, 298, 341, 384, 426, 469, 512, 554, 597, 640,
+        682, 725, 768, 810, 853, 896, 938, 981, 1024, 1066, 1109, 1152, 1194, 1237, 1280, 1322, 1365, 1408, 1450, 1493,
+        1536, 1578, 1621, 1664, 1706, 1749, 1792, 1834, 1877, 1920, 1962, 2005
+      ],
+      "out": [
+        "R77/wsGswcLcOZfCpFY2wicRIcKciQTC7KzhwOF2H8GOCOjBtncYwi7vmcJ0eL/CYmLSwjlF38Iw/ejCKDbxwnIg+MKaDv7CIL4Bw7MmBMMsYwbDM2QIw09BCsPz4gvDUKsNw+wwD8OvbhDDb/MRwx9JE8OWfBTDdZwVww/cFsPd7xfDRuwYw3IdGsOsPR3DAFMcw6r/HMPLiB7DGXQewyVdH8NTLSLD05Ahw0OKIsMAOiLDj7Ekwx1aJcOlvSjDvekmw0koJ8NHXSjDTpAow5abKMOLxCbDU8Urww=="
+      ]
+    },
+    {
+      "name": "sine 4096 w5",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 4160,
+      "fftSize": 4096,
+      "window": 5,
+      "reference": 0.0,
+      "start": 2080,
+      "end": 2080,
+      "bins": [
+        0, 42, 85, 102, 103, 104, 105, 106, 107, 108, 128, 170, 213, 256, 298, 341, 384, 426, 469, 512, 554, 597, 640,
+        682, 725, 768, 810, 853, 896, 938, 981, 1024, 1066, 1109, 1152, 1194, 1237, 1280, 1322, 1365, 1408, 1450, 1493,
+        1536, 1578, 1621, 1664, 1706, 1749, 1792, 1834, 1877, 1920, 1962, 2005
+      ],
+      "out": [
+        "Mxggw3NKDMNySPTCQTZWwjvYz8FVI0LBeB3NwJUz7sDkTHfBwU0CwpY68MKlNfzC2BMEw5/IBMNnfAbD6t4Iw52OCcM91grDXwAMw327DMOCQA3DGpoOw6wFD8Mydw/DF5YQwxImEcOWThLDIB8Sw7r8EsOxFRPDUyAUw7nmFMPTwRXDeH4Vw5pbFsPEtRbDm3oXw815GMNJihjDxkQZw1EQGsOqExvDCUobw9EeHcOKBB3DwwQew925HsOeCCDDzKIhw2iXIsPVjiDDnU8mw74LKMPv2CvD62c1ww=="
+      ]
+    },
+    {
+      "name": "sine 8192 w0",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 8256,
+      "fftSize": 8192,
+      "window": 0,
+      "reference": 0.0,
+      "start": 4128,
+      "end": 4128,
+      "bins": [
+        0, 85, 170, 208, 209, 210, 211, 212, 213, 214, 256, 341, 426, 512, 597, 682, 768, 853, 938, 1024, 1109, 1194,
+        1280, 1365, 1450, 1536, 1621, 1706, 1792, 1877, 1962, 2048, 2133, 2218, 2304, 2389, 2474, 2560, 2645, 2730,
+        2816, 2901, 2986, 3072, 3157, 3242, 3328, 3413, 3498, 3584, 3669, 3754, 3840, 3925, 4010
+      ],
+      "out": [
+        "oeDOwq1P4MJkcaDCOtsEwhhPEMKnwxjBQifXwDQmpsG59yXCbnITwnvOpMIpLNzCCK3awsXd5cILN/7CGyn0wvI/+cLB8AbDYoEAw+kOAsNtLwzDSYkEw9yfBcMsJxDD2mgHwwwoCMMCRBPDR3UJwwYNCsNxyxXD0h4Lw8eBC8NtSRjDKlIMwzWsDMMEsxnDZ08NwxKSDcPP4RrDmxAOw/wyDsOyXhvDG7UOw3fPDsPMLxzD7ScPwxY2D8PzCB3DV18Pw1ZyD8NR9hzDTogPwyWQD8OjJx3Dp6EPww=="
+      ]
+    },
+    {
+      "name": "sine 8192 w1",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 8256,
+      "fftSize": 8192,
+      "window": 1,
+      "reference": 0.0,
+      "start": 4128,
+      "end": 4128,
+      "bins": [
+        0, 85, 170, 208, 209, 210, 211, 212, 213, 214, 256, 341, 426, 512, 597, 682, 768, 853, 938, 1024, 1109, 1194,
+        1280, 1365, 1450, 1536, 1621, 1706, 1792, 1877, 1962, 2048, 2133, 2218, 2304, 2389, 2474, 2560, 2645, 2730,
+        2816, 2901, 2986, 3072, 3157, 3242, 3328, 3413, 3498, 3584, 3669, 3754, 3840, 3925, 4010
+      ],
+      "out": [
+        "amj+wsrr/MJGKPrCgEsowryM28EkDgzBEBPSwBy4iMGGnhbCqt8/wm+UAMO9UQLDnX4Gw+diCcMyewvDpkUNw03IDsOS8A/DFesQw2HREcMrlRLDwjYTw9TfE8PvSxTDbOkUw4lZFcMnvxXDIBwWw5BUFsMt0xbDB/8WwxJSF8MVnRfD59IXw54HGMNeLRjD7lsYw1NZGMNGrhjDZuIYw+nWGMPBOhnDjjsZw9ExGcOwWxnDOJ8ZwyhlGcNksxnDqU4ZwwuqGcPOXhnDZNAZw3OiGcMZyxnDid4Zww=="
+      ]
+    },
+    {
+      "name": "sine 8192 w2",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 8256,
+      "fftSize": 8192,
+      "window": 2,
+      "reference": 0.0,
+      "start": 4128,
+      "end": 4128,
+      "bins": [
+        0, 85, 170, 208, 209, 210, 211, 212, 213, 214, 256, 341, 426, 512, 597, 682, 768, 853, 938, 1024, 1109, 1194,
+        1280, 1365, 1450, 1536, 1621, 1706, 1792, 1877, 1962, 2048, 2133, 2218, 2304, 2389, 2474, 2560, 2645, 2730,
+        2816, 2901, 2986, 3072, 3157, 3242, 3328, 3413, 3498, 3584, 3669, 3754, 3840, 3925, 4010
+      ],
+      "out": [
+        "C9CWwnlzk8JugYPCcfeAwlTMAML1IxbBNibWwAwdncGqDU3CBJZQwuS1h8IfepvCKRulwpp9q8LyGrDCUrKzwgyitsKEC7nCDRi7wg3ivMJVbb7CTMq/wnUEwcLZGsLCPhXDwoL6w8KJyMTCqoPFwvQwxsKNzcbCM13HwrXix8JtW8jCzsrIwlgyycJZkMnCA+fJwks3ysI+gMrC9cLKwvUAy8IaOcvC42vLwtyay8Lsw8vCW+nLwvUKzMJJKMzCbEHMwjBYzMJRaszCMXnMwniEzMIRjczCRZLMwg=="
+      ]
+    },
+    {
+      "name": "sine 8192 w3",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 8256,
+      "fftSize": 8192,
+      "window": 3,
+      "reference": 0.0,
+      "start": 4128,
+      "end": 4128,
+      "bins": [
+        0, 85, 170, 208, 209, 210, 211, 212, 213, 214, 256, 341, 426, 512, 597, 682, 768, 853, 938, 1024, 1109, 1194,
+        1280, 1365, 1450, 1536, 1621, 1706, 1792, 1877, 1962, 2048, 2133, 2218, 2304, 2389, 2474, 2560, 2645, 2730,
+        2816, 2901, 2986, 3072, 3157, 3242, 3328, 3413, 3498, 3584, 3669, 3754, 3840, 3925, 4010
+      ],
+      "out": [
+        "HxYtww05EsOf4vXC44FTwsxMnsF5wAHBHxvOwP+AX8GQ7w3C06OGwo7u9cJ5uyDDyEAgw2L1JcOwgDHDqAEuw2ZNMsP6CzTDfNk0w9kFPcM8IzbDcGZDw4lSOMPRxknDYDQ4w7t4OMPr30XDWQs6wydJN8MPYkXD8F46wxF+PcNAoTrDNpw/w5wUOMOwlD7DYQg3ww19PcPyEUnDJME7wwN3PcNQ10DD0m4zwxCJOcMpZDzD16kyw6O7PMNT2UrD/bU2wyXNOsM3SDvDTMI7wxjzSsOKuDTDaJg9ww=="
+      ]
+    },
+    {
+      "name": "sine 8192 w4",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 8256,
+      "fftSize": 8192,
+      "window": 4,
+      "reference": 0.0,
+      "start": 4128,
+      "end": 4128,
+      "bins": [
+        0, 85, 170, 208, 209, 210, 211, 212, 213, 214, 256, 341, 426, 512, 597, 682, 768, 853, 938, 1024, 1109, 1194,
+        1280, 1365, 1450, 1536, 1621, 1706, 1792, 1877, 1962, 2048, 2133, 2218, 2304, 2389, 2474, 2560, 2645, 2730,
+        2816, 2901, 2986, 3072, 3157, 3242, 3328, 3413, 3498, 3584, 3669, 3754, 3840, 3925, 4010
+      ],
+      "out": [
+        "EyXbwlET0cInWavCv9gUwjck48FATCbB67fbwMSD8MH8BhjC7V8uwr18r8LJo9PCZnjkwnuA78L/h/fCWNX9wuCOAcNFxgPDla0Fw9tcB8P93AjDjzwKw+53C8MAlgzD8Z8Nw7iXDsOldw/DRUgQw7cDEcM7vxHDxl0Sw8MLE8N8dhPDRxIUwwStFMNNNRXDOI4Vw4L3FcMFiBbDqtUWw80cF8NhShfDt3YXw74VGMOYDBjDAXQYw7heGMMxaxjDC70Yw7f8GMMm4BjDtfMYw4gRGcN29RjDQWcZww=="
+      ]
+    },
+    {
+      "name": "sine 8192 w5",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 8256,
+      "fftSize": 8192,
+      "window": 5,
+      "reference": 0.0,
+      "start": 4128,
+      "end": 4128,
+      "bins": [
+        0, 85, 170, 208, 209, 210, 211, 212, 213, 214, 256, 341, 426, 512, 597, 682, 768, 853, 938, 1024, 1109, 1194,
+        1280, 1365, 1450, 1536, 1621, 1706, 1792, 1877, 1962, 2048, 2133, 2218, 2304, 2389, 2474, 2560, 2645, 2730,
+        2816, 2901, 2986, 3072, 3157, 3242, 3328, 3413, 3498, 3584, 3669, 3754, 3840, 3925, 4010
+      ],
+      "out": [
+        "ghcGwzZtBcNOZ/rC8W8FwoWLfcH9sPLATMfKwL1lPcFQH8vBQKZRwovXA8M+QQjDmAUOw+P7EMMVpBLDDwkVw+lsFsMcSxfD0YUYw52GGcM3KhrDCNMaw9BBG8PT+RvDWkocw+BkHcNDZx3Dbegdw61vHsMp7x7D4L8fwwQBH8O8Dx/DA94fw32GH8MmSx/DxtUfwxRCIMNh1x/DCPcfwx6LIMN1WSDD6pkgw+ojIcN8WiHD4VIgw1FfIMNC5SDD1nwgwyEWIcMPoyHDdx4hw9MOIcNdTSHD1E0hww=="
+      ]
+    },
+    {
+      "name": "sine 16384 w0",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 16448,
+      "fftSize": 16384,
+      "window": 0,
+      "reference": 0.0,
+      "start": 8224,
+      "end": 8224,
+      "bins": [
+        0, 170, 341, 418, 419, 420, 421, 422, 423, 424, 512, 682, 853, 1024, 1194, 1365, 1536, 1706, 1877, 2048, 2218,
+        2389, 2560, 2730, 2901, 3072, 3242, 3413, 3584, 3754, 3925, 4096, 4266, 4437, 4608, 4778, 4949, 5120, 5290,
+        5461, 5632, 5802, 5973, 6144, 6314, 6485, 6656, 6826, 6997, 7168, 7338, 7509, 7680, 7850, 8021
+      ],
+      "out": [
+        "7y0Mw2Bw5sL6+MfC/PMYwm4/HMKGI7XBJXThwH5oDsGn4gHCnGMHwlV9vsImAOPCb3sGwwrY/8JbEwTDNT8iw4AICsNfQQzDbqAZw7jCD8NsMxHDr+wZw+KlE8PL1BTDcc0aw3uRFsO1nRfDNzocwz4MGcMh5RnDkKUdw3suG8Pu0hvDZf0ew2v2HMNeqx3DKqEgw10vH8NrPx/DsHkiwxMFIcNn5SHDufsjwy44I8PEViTDPJEmw7FeJsO8kibDTvYrw9FMKcMhgyrDER8zw6c8L8MNRDHDXFA9ww=="
+      ]
+    },
+    {
+      "name": "sine 16384 w1",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 16448,
+      "fftSize": 16384,
+      "window": 1,
+      "reference": 0.0,
+      "start": 8224,
+      "end": 8224,
+      "bins": [
+        0, 170, 341, 418, 419, 420, 421, 422, 423, 424, 512, 682, 853, 1024, 1194, 1365, 1536, 1706, 1877, 2048, 2218,
+        2389, 2560, 2730, 2901, 3072, 3242, 3413, 3584, 3754, 3925, 4096, 4266, 4437, 4608, 4778, 4949, 5120, 5290,
+        5461, 5632, 5802, 5973, 6144, 6314, 6485, 6656, 6826, 6997, 7168, 7338, 7509, 7680, 7850, 8021
+      ],
+      "out": [
+        "2YcawyjiCcMZQQDDeEc+wosUFsI7bJPB7gfawCANBMFHBMnBaL4hwqRl+8JAWQPDtvEGw1hRCcM1FQvD7aAMwyjlDcPCAw/D+xQQw5jjEMNEyBHDMn0Sw4c1E8OV4hPD5XsUwwg8FcOe/hXDjHEWw1ghF8OBmBfDkmkYw3/hGMM/thnD+g8aw2hmGsPo3BrDcW0bw39uHMMD5hzD0mIdwzBUHsN5bR7D1dAfw+M9IMOTxSDDQn8iwxvUI8MnFSTDN7UlwwfaJsM3XijDZ/gpw5kqLMNyYy3DKBsxww=="
+      ]
+    },
+    {
+      "name": "sine 16384 w2",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 16448,
+      "fftSize": 16384,
+      "window": 2,
+      "reference": 0.0,
+      "start": 8224,
+      "end": 8224,
+      "bins": [
+        0, 170, 341, 418, 419, 420, 421, 422, 423, 424, 512, 682, 853, 1024, 1194, 1365, 1536, 1706, 1877, 2048, 2218,
+        2389, 2560, 2730, 2901, 3072, 3242, 3413, 3584, 3754, 3925, 4096, 4266, 4437, 4608, 4778, 4949, 5120, 5290,
+        5461, 5632, 5802, 5973, 6144, 6314, 6485, 6656, 6826, 6997, 7168, 7338, 7509, 7680, 7850, 8021
+      ],
+      "out": [
+        "dHDOwoHXq8Kyj5DCjHhLwhGwVMJbO6rBAvTfwGFMDME9aevBfSCSwq4oj8Ibe5/C/+umwu7Nq8Lhd6/CA3aywoAAtcLMNrfCCjW5wmgFu8K2r7zCEUC+wju5v8JJHcHCdXTCwvu+w8JM/cTCOjXGwv9mx8L5kcjClbvJwjzjysKrCMzCuDDNwkZazsIkhs/CWrjQwqjx0cILMdPC5nvUwkrT1cIKONfCvrDYwp4+2sI75dvCma7dwnOd38JPvOHCVBzkwrLQ5sJI7enCwartwpZP8sIeSPjCVwwAww=="
+      ]
+    },
+    {
+      "name": "sine 16384 w3",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 16448,
+      "fftSize": 16384,
+      "window": 3,
+      "reference": 0.0,
+      "start": 8224,
+      "end": 8224,
+      "bins": [
+        0, 170, 341, 418, 419, 420, 421, 422, 423, 424, 512, 682, 853, 1024, 1194, 1365, 1536, 1706, 1877, 2048, 2218,
+        2389, 2560, 2730, 2901, 3072, 3242, 3413, 3584, 3754, 3925, 4096, 4266, 4437, 4608, 4778, 4949, 5120, 5290,
+        5461, 5632, 5802, 5973, 6144, 6314, 6485, 6656, 6826, 6997, 7168, 7338, 7509, 7680, 7850, 8021
+      ],
+      "out": [
+        "YeFNw566JcMk0wvDa4WDwhs9F8JrJW3B9DfUwFhn98CqN5XBMHhEwrzdDsNj9y3DCW4uw6KqOsMU1jfDu2c+w8b8TMNmKDnDqx04wzN/PMML2ULDQLhKw84iSsMaATzDkU88w6FGRcNGXDvDZVw9w8mkRMNSQTnDH2k8w0PnRMPcvTvDE8FCw7bDQcNuxjvD52Q0wx66P8OEfjvD/xs5w/mWWcNLJkTDcLxEw6VBNsNN/TXDeFFBwyJMRcMqy0XD9mJEw+HrQcNNVkHDoKo6w2rgPcNLkDTDyLw7ww=="
+      ]
+    },
+    {
+      "name": "sine 16384 w4",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 16448,
+      "fftSize": 16384,
+      "window": 4,
+      "reference": 0.0,
+      "start": 8224,
+      "end": 8224,
+      "bins": [
+        0, 170, 341, 418, 419, 420, 421, 422, 423, 424, 512, 682, 853, 1024, 1194, 1365, 1536, 1706, 1877, 2048, 2218,
+        2389, 2560, 2730, 2901, 3072, 3242, 3413, 3584, 3754, 3925, 4096, 4266, 4437, 4608, 4778, 4949, 5120, 5290,
+        5461, 5632, 5802, 5973, 6144, 6314, 6485, 6656, 6826, 6997, 7168, 7338, 7509, 7680, 7850, 8021
+      ],
+      "out": [
+        "LfwSw8gJ9cLgUcrCxbFAwmj1LMIMDhbC6jfowLgKGcFkde7BrSAdwtMizsKUwfPCYTMDw5CaCcPLkw7DHqsSw134FcM08BjDnMIbw+PuHcMIJyDDbCAiwwoMJMMKACbDI5kmwzOeKMNG9irDYz8twxbLLcNOKC/DVsctw2V7L8N6HDDDasE3w8UOMsPk0zPDbRIww3tvNcMjZTPDNEM0w+PaN8PwWjjD0ho3wwB+NcNM5DLDC2o6wz2aQMOK0zjDM+s4w4IbPMNMGj/DE1k0w7EtRcNbQDfDSiE3ww=="
+      ]
+    },
+    {
+      "name": "sine 16384 w5",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 16448,
+      "fftSize": 16384,
+      "window": 5,
+      "reference": 0.0,
+      "start": 8224,
+      "end": 8224,
+      "bins": [
+        0, 170, 341, 418, 419, 420, 421, 422, 423, 424, 512, 682, 853, 1024, 1194, 1365, 1536, 1706, 1877, 2048, 2218,
+        2389, 2560, 2730, 2901, 3072, 3242, 3413, 3584, 3754, 3925, 4096, 4266, 4437, 4608, 4778, 4949, 5120, 5290,
+        5461, 5632, 5802, 5973, 6144, 6314, 6485, 6656, 6826, 6997, 7168, 7338, 7509, 7680, 7850, 8021
+      ],
+      "out": [
+        "YyQiwwkpEcPRbwPDXVBcwjvy1MFKA0fBOF7PwEiv6cCTTXHB/PT+wYWiAsMjogrD6IQOw+jIEMPQpxLDyiEUw4JeFcOznBbDhXYXw5hkGMOiPRnD2FIaw6TJGsOWHhvDu14cw6jDHMM5sh3DFIMew5k/HsMbzx7D3n4fw0UJIcPipCDDLGshw1Z4IcMogSPDISckw76RI8PXbyXDkLIlwzmXJsNcSyfDBfwmwwWGJ8N6YibDu1suw4AqK8MjuSrDKxYtw4HzLsN2wy3DNpA4w4moM8OgBTHDADU1ww=="
+      ]
+    },
+    {
+      "name": "sine 32768 w0",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 32832,
+      "fftSize": 32768,
+      "window": 0,
+      "reference": 0.0,
+      "start": 16416,
+      "end": 16416,
+      "bins": [
+        0, 341, 682, 840, 841, 842, 843, 844, 845, 846, 1024, 1365, 1706, 2048, 2389, 2730, 3072, 3413, 3754, 4096,
+        4437, 4778, 5120, 5461, 5802, 6144, 6485, 6826, 7168, 7509, 7850, 8192, 8533, 8874, 9216, 9557, 9898, 10240,
+        10581, 10922, 11264, 11605, 11946, 12288, 12629, 12970, 13312, 13653, 13994, 14336, 14677, 15018, 15360, 15701,
+        16042
+      ],
+      "out": [
+        "oCH8wqyJDMPnic7C2TkDwku/IcKbVCTBhuTOwDuTmMEZATPC1cEOwoQx08KVrwnDECMEwy2MCcNIJRvD8W8Qw5HmEsOUNyTDNK4WwxY4GMOfmSvDROEaw4/TG8MuijDDr14dwwJGHsOfBDDDBtYfw40UIMPtyTfDEeggwwqJIcPTFzPDNfIiw1CoIsPu6TDDDQckw8uyI8P3BDHDpPsiwwgXJMNeui7Dt6ckwzG9JMNIajDD/1kkw84BJcNwGi/DgScmwwuIJcNSsC7D2LUlw1ydJcOJczHDl0slww=="
+      ]
+    },
+    {
+      "name": "sine 32768 w1",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 32832,
+      "fftSize": 32768,
+      "window": 1,
+      "reference": 0.0,
+      "start": 16416,
+      "end": 16416,
+      "bins": [
+        0, 341, 682, 840, 841, 842, 843, 844, 845, 846, 1024, 1365, 1706, 2048, 2389, 2730, 3072, 3413, 3754, 4096,
+        4437, 4778, 5120, 5461, 5802, 6144, 6485, 6826, 7168, 7509, 7850, 8192, 8533, 8874, 9216, 9557, 9898, 10240,
+        10581, 10922, 11264, 11605, 11946, 12288, 12629, 12970, 13312, 13653, 13994, 14336, 14677, 15018, 15360, 15701,
+        16042
+      ],
+      "out": [
+        "AEMLwx7aCcNC8ALD/MkwwnOx8cHq5xTBsXzLwGj7fcEK9RjCtotDwjLnBcOHFBDD+tIVw17DGcPjDR3DZdoew9lOIMMBaSHDva4hwx05IsPqTyLD58oiw2C4IsM6mSLDOKQiwy0DI8PLTCPD01wiw9GsIsOcRiPDHYohw1R/IsPn+CLDpqoiw3bHIsOXfyLDuDYiw9KiIsPI3yLDGEMiw8TKIsMATCLDq+EiwxQmIsO7vCLDHbAiwxQrIsN5hyLDA8Aiw1WaIsNfdiLDCPohw+SJIsMHkSLDMbAiww=="
+      ]
+    },
+    {
+      "name": "sine 32768 w2",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 32832,
+      "fftSize": 32768,
+      "window": 2,
+      "reference": 0.0,
+      "start": 16416,
+      "end": 16416,
+      "bins": [
+        0, 341, 682, 840, 841, 842, 843, 844, 845, 846, 1024, 1365, 1706, 2048, 2389, 2730, 3072, 3413, 3754, 4096,
+        4437, 4778, 5120, 5461, 5802, 6144, 6485, 6826, 7168, 7509, 7850, 8192, 8533, 8874, 9216, 9557, 9898, 10240,
+        10581, 10922, 11264, 11605, 11946, 12288, 12629, 12970, 13312, 13653, 13994, 14336, 14677, 15018, 15360, 15701,
+        16042
+      ],
+      "out": [
+        "T8evwii/rMLUlZ3CsTp5wj3jDcJgDSHBmxLOwFgukcHf1kjCqpNXwgmAo8IVJbnCcKTEwhCrzMKmkNLCw9vWwu/Z2cJ00NvCKArdwprH3cJrNN7C+m7ewiCO3sLdm97CeZzewnGY3sIQkt7Ccojewn993sJjdd7CyWrewkth3sKgV97C3k/ewhhJ3sJrQd7C5Dvewvc13sIYMd7CRyzewgAn3sIjI97C+h/ewmoc3sItGt7CnRXewiQU3sLAEt7CMxDewngP3sIkDt7CPA7ewvML3sLZCt7CWgvewg=="
+      ]
+    },
+    {
+      "name": "sine 32768 w3",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 32832,
+      "fftSize": 32768,
+      "window": 3,
+      "reference": 0.0,
+      "start": 16416,
+      "end": 16416,
+      "bins": [
+        0, 341, 682, 840, 841, 842, 843, 844, 845, 846, 1024, 1365, 1706, 2048, 2389, 2730, 3072, 3413, 3754, 4096,
+        4437, 4778, 5120, 5461, 5802, 6144, 6485, 6826, 7168, 7509, 7850, 8192, 8533, 8874, 9216, 9557, 9898, 10240,
+        10581, 10922, 11264, 11605, 11946, 12288, 12629, 12970, 13312, 13653, 13994, 14336, 14677, 15018, 15360, 15701,
+        16042
+      ],
+      "out": [
+        "g2g7w+6fMcP1ZiHDV2FmwpICqMFcWwjBRffIwLuzUsEqiwXCWT2NwqR7IMPlVD7DaE9Aw0FZQMNGqTTDhro0w0xwQMOehD7DaRw3w1EIQMNIxTfDVIo3wyA4QcN+MTrDTE04wzjAQ8MsbDXD9l41w++MSsNfK0LDJPtBww5ATMOvXDvD84w3w1HVRcMn3TLDQ4g9wzgxO8MMmjbDhUw2w+WuRcOvmzTDnM8+w7++SsMsQz3DVQZOwyjBTcMg5zfD8V07w4L0S8Nqr0LD7e88wx7ZPsP8AjXD7Ik6ww=="
+      ]
+    },
+    {
+      "name": "sine 32768 w4",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 32832,
+      "fftSize": 32768,
+      "window": 4,
+      "reference": 0.0,
+      "start": 16416,
+      "end": 16416,
+      "bins": [
+        0, 341, 682, 840, 841, 842, 843, 844, 845, 846, 1024, 1365, 1706, 2048, 2389, 2730, 3072, 3413, 3754, 4096,
+        4437, 4778, 5120, 5461, 5802, 6144, 6485, 6826, 7168, 7509, 7850, 8192, 8533, 8874, 9216, 9557, 9898, 10240,
+        10581, 10922, 11264, 11605, 11946, 12288, 12629, 12970, 13312, 13653, 13994, 14336, 14677, 15018, 15360, 15701,
+        16042
+      ],
+      "out": [
+        "LcICw146/MJe8NbCrNwPwoMF3cFiWTXBbqXRwI2AzcGizArCnasiwgky28JoQP/CqPYHw8dQDcPjbhHDTW8Uw6X0FsMe4xjDlfsaw7+uHMPazB3DQVkfwxzDIMOKoiHDue8iwyqfI8MHAiXDkPYlw2NPJsPPdyjDTzIow78zKMPuuSjD83wpw1zqKcNBLSrD+sspw5SmK8O8HCzDTlorw9vCK8M+1i7Dsg0tw39/LMOttzDDKZ0vwyZfLcMQGCzDMdEsw02lLcNjdCvDihQxwwtSLsPZ9jHDIuIuww=="
+      ]
+    },
+    {
+      "name": "sine 32768 w5",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 32832,
+      "fftSize": 32768,
+      "window": 5,
+      "reference": 0.0,
+      "start": 16416,
+      "end": 16416,
+      "bins": [
+        0, 341, 682, 840, 841, 842, 843, 844, 845, 846, 1024, 1365, 1706, 2048, 2389, 2730, 3072, 3413, 3754, 4096,
+        4437, 4778, 5120, 5461, 5802, 6144, 6485, 6826, 7168, 7509, 7850, 8192, 8533, 8874, 9216, 9557, 9898, 10240,
+        10581, 10922, 11264, 11605, 11946, 12288, 12629, 12970, 13312, 13653, 13994, 14336, 14677, 15018, 15360, 15701,
+        16042
+      ],
+      "out": [
+        "Fc8SwxhVEcPjpQnD+MwLwhM3hcEBe/zA1efGwD5KNMFD08HB9DRIwuT8DMM+khfD3ZAdw7lgIcMtXSPD1eAmw3Z2J8P8oCrDEpspwyHbKsNZMSjDx2cqw3uwKsMl8inDsBcsw2oJKsOweCjDGoMrwzjOKsNdQSnDklosw17NKcPhdSnDeLAqw9lYKsMSPivDH9cow2AJKsOVWynDS7sqw/aYKsNHoirDJywpw9MwKsPQ2inD0ropw/QvKcOFTijDB2Qsw87lKcNv6CjDXoEow+RlKcM//SnD3vkoww=="
+      ]
+    },
+    {
+      "name": "sine 65536 w0",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 65600,
+      "fftSize": 65536,
+      "window": 0,
+      "reference": 0.0,
+      "start": 32800,
+      "end": 32800,
+      "bins": [
+        0, 682, 1365, 1683, 1684, 1685, 1686, 1687, 1688, 1689, 2048, 2730, 3413, 4096, 4778, 5461, 6144, 6826, 7509,
+        8192, 8874, 9557, 10240, 10922, 11605, 12288, 12970, 13653, 14336, 15018, 15701, 16384, 17066, 17749, 18432,
+        19114, 19797, 20480, 21162, 21845, 22528, 23210, 23893, 24576, 25258, 25941, 26624, 27306, 27989, 28672, 29354,
+        30037, 30720, 31402, 32085
+      ],
+      "out": [
+        "x3QXw8atDcPEpe/CKOYOwju62MGlGvzA+TH6wFE91sG7jA/C1hsmwo0z9MKcAgzDhOsXw07SGcOYnx3DOM8nwwkHI8PBJSXDZ4Qtw3RWKMNJQSnDv54vw51GLMNYNyvD+y82w5JtL8OwizHDmoYyw8o3McMwWTDDrfQ0w6s2NMNH0zDD7ZU2wzhzNcOQOjPD0FMzwyvIN8PnlDHDm0A5w5dnOMPQvDfDU9g3w+wROcPrWz7Du1g8w8NZO8MQnkPDnFJFwyKUQcPqozjD8ZpBw5K4PsO9ZTrDV9lCww=="
+      ]
+    },
+    {
+      "name": "sine 65536 w1",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 65600,
+      "fftSize": 65536,
+      "window": 1,
+      "reference": 0.0,
+      "start": 32800,
+      "end": 32800,
+      "bins": [
+        0, 682, 1365, 1683, 1684, 1685, 1686, 1687, 1688, 1689, 2048, 2730, 3413, 4096, 4778, 5461, 6144, 6826, 7509,
+        8192, 8874, 9557, 10240, 10922, 11605, 12288, 12970, 13653, 14336, 15018, 15701, 16384, 17066, 17749, 18432,
+        19114, 19797, 20480, 21162, 21845, 22528, 23210, 23893, 24576, 25258, 25941, 26624, 27306, 27989, 28672, 29354,
+        30037, 30720, 31402, 32085
+      ],
+      "out": [
+        "p0EVw0O8EcNLxQbDpI0ZwiA6rMGZuO7A5zztwJ2FqsFVLRnC6Xg/wjzBBsPwBA/Dou8Sw5RyFcOiZBfDxuEYw2YgGsOWehvDL10cw9RCHcMf9x3DWHsfw71wH8NaXyDD8zchw++VIcMvUiLDmmQiw5SEI8MzISPDv9Ekw2JiJcPExiTDwdElwxbJJsMSCSfDZoAnw/qWKMPUzSfD6ksqw06IKsNErynDW7wswzp5LcOvWDHDW9suw4YtMMN/2jLDmJgzw3qKMsMEQTHD3K04w51DOMP55TrDMME/ww=="
+      ]
+    },
+    {
+      "name": "sine 65536 w2",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 65600,
+      "fftSize": 65536,
+      "window": 2,
+      "reference": 0.0,
+      "start": 32800,
+      "end": 32800,
+      "bins": [
+        0, 682, 1365, 1683, 1684, 1685, 1686, 1687, 1688, 1689, 2048, 2730, 3413, 4096, 4778, 5461, 6144, 6826, 7509,
+        8192, 8874, 9557, 10240, 10922, 11605, 12288, 12970, 13653, 14336, 15018, 15701, 16384, 17066, 17749, 18432,
+        19114, 19797, 20480, 21162, 21845, 22528, 23210, 23893, 24576, 25258, 25941, 26624, 27306, 27989, 28672, 29354,
+        30037, 30720, 31402, 32085
+      ],
+      "out": [
+        "NNrDwjB6vMJ4WabCIj51wj2HyMH5ZvnAhJL3wJ52xsGDZXLCupRGwv51psJ1ZLfCoBe/wmYfxMJD5MfCwfDKwgCFzcLrxM/CD8jRwmqc08ICS9XCuN3WwotY2MI7v9nCHhfbwilj3MK6ot3Cc9vewuEN4MJ9OeHC+GLiwpiL48JTseTCXtrlwiUE58LZMejCAmPpwvSb6sLV3evCbSbtwil+7sIS4u/C6F3xwjjp8sLBlPTCBFj2woVH+MJ1ZfrCkMb8wtR5/8J/SwHDZyYDw5B2BcNQbQjDrEMMww=="
+      ]
+    },
+    {
+      "name": "sine 65536 w3",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 65600,
+      "fftSize": 65536,
+      "window": 3,
+      "reference": 0.0,
+      "start": 32800,
+      "end": 32800,
+      "bins": [
+        0, 682, 1365, 1683, 1684, 1685, 1686, 1687, 1688, 1689, 2048, 2730, 3413, 4096, 4778, 5461, 6144, 6826, 7509,
+        8192, 8874, 9557, 10240, 10922, 11605, 12288, 12970, 13653, 14336, 15018, 15701, 16384, 17066, 17749, 18432,
+        19114, 19797, 20480, 21162, 21845, 22528, 23210, 23893, 24576, 25258, 25941, 26624, 27306, 27989, 28672, 29354,
+        30037, 30720, 31402, 32085
+      ],
+      "out": [
+        "LdRJw25UM8MaHjHDCW8swmiFhcEEFOTArvHiwLaIhMGl/SrCM3WAwrXlMcNaijbDcRw2wzZ1SsP7uDrD9Ok3w7M5UsMm+zvD/jpAw/z2UMOYiznDvQo+w80JScNoMjzDrUs8w9TNPcMCZDvDTBI5w+L1QcPQ4EHDBgNAww9BRcPgDjrDhlg+w9dwRsOMtEDDyNU7w6+EUMNh+jPDFMg9wxiCSsMUQkXDQU43w66ATcPWBjTD6F81w30/QcOb+jfDLQlCw8l8Q8OLU0PDvCFPw7FaQ8NDkkbDh8o5ww=="
+      ]
+    },
+    {
+      "name": "sine 65536 w4",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 65600,
+      "fftSize": 65536,
+      "window": 4,
+      "reference": 0.0,
+      "start": 32800,
+      "end": 32800,
+      "bins": [
+        0, 682, 1365, 1683, 1684, 1685, 1686, 1687, 1688, 1689, 2048, 2730, 3413, 4096, 4778, 5461, 6144, 6826, 7509,
+        8192, 8874, 9557, 10240, 10922, 11605, 12288, 12970, 13653, 14336, 15018, 15701, 16384, 17066, 17749, 18432,
+        19114, 19797, 20480, 21162, 21845, 22528, 23210, 23893, 24576, 25258, 25941, 26624, 27306, 27989, 28672, 29354,
+        30037, 30720, 31402, 32085
+      ],
+      "out": [
+        "jt04w+X6L8PVAxrD6Z5FwvPDEcKsgATBf1EDwUFUFcKQKkzCJNpwwiduHcOfwy/DJ+M2wyu6Q8NinD3D0xFCw1+5SMMQ+zHD+wVAw16wRcN1HjTDYDY3wxwDV8MGqjvDUWxBw2oJSMP3ETjD95Y/w+qtQ8O1fDPDSJM5w09BQ8NvyULDA3BDw2f+RcNdGDbDBS81wweXQMO8kD3D2Yo8w2o5RsPIyULDlwY4wz/ERMOwyzTDlm9BwwJfTsOVcELDkGdAw4bER8Nn8zzDr8c2w97eRcNeTzjDYJA1ww=="
+      ]
+    },
+    {
+      "name": "sine 65536 w5",
+      "mode": "cursor",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 65600,
+      "fftSize": 65536,
+      "window": 5,
+      "reference": 0.0,
+      "start": 32800,
+      "end": 32800,
+      "bins": [
+        0, 682, 1365, 1683, 1684, 1685, 1686, 1687, 1688, 1689, 2048, 2730, 3413, 4096, 4778, 5461, 6144, 6826, 7509,
+        8192, 8874, 9557, 10240, 10922, 11605, 12288, 12970, 13653, 14336, 15018, 15701, 16384, 17066, 17749, 18432,
+        19114, 19797, 20480, 21162, 21845, 22528, 23210, 23893, 24576, 25258, 25941, 26624, 27306, 27989, 28672, 29354,
+        30037, 30720, 31402, 32085
+      ],
+      "out": [
+        "ONIcw0owGcNxFg7DYdLpwV/UW8HFQNvAgGfawER3WsG0d+jBZ0pywngxDsPJahbDAm4aw5H+HMPBhB7DX3whw+LlIcMMpCLDCWMkw5TDJMNJBCbDcUIlw+1DJ8Oa0ibD8/cow4yuKcNKHirD2MYuw1WAK8N2hi3DO2oqw0KBLcPR8y3DlGwswxUCLsM4Ui7Db98sw8r1L8P08T7DUOkyw9fcMcN9ODXDd7I8w9RmNMN8dTjDFrsywzxVOcN/zzrDNOhGwzSaOMNJeD/Ddro2w0T9OcOpgjTDg/5Eww=="
+      ]
+    },
+    {
+      "name": "noise stereo selection",
+      "mode": "cursor",
+      "signals": [
+        { "kind": "noise", "seed": 38177486, "amp": 0.75 },
+        { "kind": "noise", "seed": 20282335, "amp": 0.25 }
+      ],
+      "frames": 6000,
+      "fftSize": 2048,
+      "window": 3,
+      "reference": 0.0,
+      "start": 1000,
+      "end": 4001,
+      "bins": [
+        0, 21, 42, 64, 85, 106, 128, 149, 170, 192, 213, 234, 256, 277, 298, 320, 341, 362, 384, 405, 426, 448, 469,
+        490, 512, 533, 554, 576, 597, 618, 640, 661, 682, 704, 725, 746, 768, 789, 810, 832, 853, 874, 896, 911, 912,
+        913, 914, 915, 916, 917, 938, 960, 981, 1002, 1020, 1021, 1022, 1023
+      ],
+      "out": [
+        "vg7bwa/tDcI2ac7BkWgawu5PvsEa7gXCUWHjwSiK+8G8JhPC/LTuwWoeAcLX+jjCHO3PwfMpHsKuXQTCeykgwuRj7cHRogDCUNvhwWvXBMKF6vjBivYKwnQLAsKyCQfC5zMawouo6MG5FOrB4v4cwkKWHMKePw7CZ/7SwTFA58Ew1wLC1soSwt0Z+8HlwCbC1dkowjT30MFDJfHBE832wbwz38FGGATCwfIDwhAzA8IWB/nBzu3uwVXWBsKRPj/ChUoKwjPlAMLu7O3BHu0Qwn0L+sEKrwrCVNUcwpZO0cGZbrXBnQetwQ==",
+        "pyN4wtThHcLCRz3CkQtCwpEZXcIWzkTC928fwrubQ8KUnFHCM/IdwnRCScJBJz/CXpcLwrcvOMIX+i/C15JLwkKpH8JfTSXCdI4ZwpSwGcL0ACvCkD9TwjW7H8IcPEzC6fgxwhRPE8IZ/CTC7L8iwg1SN8LzVzfCGwUrwrszEcIiMifC9T08wptIKsLnMCnCsEUgwiCNHMJyBCTCJww2wqQvK8K3viHCdRRYwg6LHsLwNSbCHxELwvD2AcJcthXCm3xUwnBoMsIaYlLCEsgiwroJK8L1aifCDuxDwsc1N8IPGCfCwB4ywg=="
+      ]
+    },
+    {
+      "name": "stereo sines ref -12",
+      "mode": "cursor",
+      "signals": [
+        { "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 },
+        { "kind": "sine", "amp": 0.9, "hz": 6000, "rate": 48000 }
+      ],
+      "frames": 5000,
+      "fftSize": 4096,
+      "window": 5,
+      "reference": -12.0,
+      "start": 2500,
+      "end": 2500,
+      "bins": [
+        0, 42, 85, 102, 103, 104, 105, 106, 107, 108, 128, 170, 213, 256, 298, 341, 384, 426, 469, 509, 510, 511, 512,
+        513, 514, 515, 554, 597, 640, 682, 725, 768, 810, 853, 896, 938, 981, 1024, 1066, 1109, 1152, 1194, 1237, 1280,
+        1322, 1365, 1408, 1450, 1493, 1536, 1578, 1621, 1664, 1706, 1749, 1792, 1834, 1877, 1920, 1962, 2005
+      ],
+      "out": [
+        "oKDrwnnY6sLl4NfC+DYmwlKwX8G91gi+j+KyQGTMkUBlM13AopukwVER28LmU+nCF+D6wl0q+sLi0/7CfCkDw1rxAsNbMATDCMIGwxNWB8N69QXDfDAHwyYvBsOfSQfDMx4Gw8w6B8N2ZwbDQksIwzBTCMM5wgjDfDkKw2bFCcMS6QnDkX0Lw9qUCsOydArDicsLw/MKC8Mf9QvDYC8Mw/nLC8M+jAvDUbQMw81jDMMq7wzDSloNwy2TDMO0xQzDxAUNwwuODMNqWAzD/Z0Nw9z/DMNpOwzD65gNw801DcOICw3DJLENwwu2DMP6WA3DmXoNww==",
+        "FKoTw++EH8Pq9CjDB10jw+8OJ8P77CnDbzcgwztFH8N5gRzD4agnw7wgJ8PgRhnDyyYbw8FKEMOLmhHDZwwNwwJIB8OS4P/CIXzpwoKVxMGIgUDATeP3QIFcMUFN4/dAiIFAwIOVxMEC9+bCKbUAw5poBsOj3gvDjjwRww2JEcOgThbDM9waw+x7G8PPcBvD9b8fwxSqE8PafyTDcSohw7shGMNvnSTD02giw1hIFMMHZSHDd3gew1Y0J8M5Ki3D+R0iw5UcB8OOPyjD1hgnwwD4GMNJmBzDZ28lw9WHGMNAYiPD3nojw6PEH8OYBizDttQpww=="
+      ]
+    },
+    {
+      "name": "noise ref 30 hanning",
+      "mode": "cursor",
+      "signals": [{ "kind": "noise", "seed": 38177486, "amp": 0.75 }],
+      "frames": 3000,
+      "fftSize": 1024,
+      "window": 1,
+      "reference": 30.0,
+      "start": 1500,
+      "end": 1500,
+      "out": [
+        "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"
+      ]
+    },
+    {
+      "name": "silence stereo",
+      "mode": "cursor",
+      "signals": [{ "kind": "silence" }, { "kind": "silence" }],
+      "frames": 3000,
+      "fftSize": 512,
+      "window": 5,
+      "reference": 0.0,
+      "start": 1500,
+      "end": 1500,
+      "out": [
+        "5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGww==",
+        "5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGw+QJhsPkCYbD5AmGww=="
+      ]
+    },
+    {
+      "name": "end before start",
+      "mode": "cursor",
+      "signals": [{ "kind": "noise", "seed": 38177486, "amp": 0.75 }],
+      "frames": 3000,
+      "fftSize": 256,
+      "window": 2,
+      "reference": 0.0,
+      "start": 1500,
+      "end": 1000,
+      "out": [
+        "bHcBwttzBMKQetbBYDm4wRzXvcG2DQLCrXjWwYA+9MHzwf7BFYvjwWJWs8FFmKnBmnfJwT3g78G2V8rBuqujwao0kcGpzKvBVPXmwSsvE8IbdBHCo//ewd+qxMGgYL7Bsd3iwVj00sG9E9zBI7bIwac/rMHny5/BERO6wQF+08HVWq/BV0PRwUp9vsHIRRfCEQe8wS0xo8H3AYnBwZauwf3//MEE2tPB9SXhwdhsBsJtbQHCJMLGwdkyvcHK0unBn3v0wURy9sFcJADCN6wFwutD5MH95b3BftbSwSdl98Gy8drB1w8EwgWQ6cEJJ8fBAeeowRybrMHk57TBG+G/wXv55sGkU9TBEg30wZ5HqsHKqbDB7rzZwXA1zcHZKYrBURehwWEc/MGqgQHCdoAkwrMw68GOe73BdJXowZ4Y/cE7PdnBTTxdwmTd1MH0zyXCBvW5wYm93cG+26PB52jBwaPb28HKnrTBOIOpwUi/tsESOenBEDQCwtZu3MHhKQLCaw3cwYrl9sHvSvrBDPTkwXvWqcH6da3BIsicwQEahcGHTpjBo6XLwc4CyMEHOrTBfgacwd8piMGrnZbBWlf1wT0RHsIfB9nBaMW5wWUcucGUrs/BtsbawXci1sE8XMjBxVsCwgRRyMHAqtTBvqwQwnMt58GwUbTBkocFwiA7AsI="
+      ]
+    },
+    {
+      "name": "scan noise",
+      "mode": "scan",
+      "signals": [{ "kind": "noise", "seed": 38177486, "amp": 0.75 }],
+      "frames": 9000,
+      "fftSize": 1024,
+      "window": 5,
+      "reference": 0.0,
+      "start": 500,
+      "end": 8500,
+      "out": [
+        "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"
+      ]
+    },
+    {
+      "name": "scan stereo sines",
+      "mode": "scan",
+      "signals": [
+        { "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 },
+        { "kind": "sine", "amp": 0.9, "hz": 6000, "rate": 48000 }
+      ],
+      "frames": 12000,
+      "fftSize": 2048,
+      "window": 2,
+      "reference": -6.0,
+      "start": 1000,
+      "end": 11000,
+      "bins": [
+        0, 21, 42, 50, 51, 52, 53, 54, 55, 56, 64, 85, 106, 128, 149, 170, 192, 213, 234, 253, 254, 255, 256, 257, 258,
+        259, 277, 298, 320, 341, 362, 384, 405, 426, 448, 469, 490, 512, 533, 554, 576, 597, 618, 640, 661, 682, 704,
+        725, 746, 768, 789, 810, 832, 853, 874, 896, 917, 938, 960, 981, 1002
+      ],
+      "out": [
+        "rdCEw7KaY8LOwkLCtzVqwpQJy8EHyE7AXg1Gv5dGYMEo+jfCWi83wjvVRcLXn2jCrU15wmRRgsKpTYbC8myJwn8ajMLtVI7Cs1WQwvH4kcJvDpLCHiOSwm44ksICTZLCHmKSwpF2ksJe4ZPCHnOVwvv4lsJgSZjCUH2ZwnWpmsLuspvC3aucwtGsncKHpp7CyaCfwj+joMLYlqHCGIKiwmtjo8KhIqTCbdKkwoKCpcJ4JabCwMqmwjWGp8JYRqjCWAWpwtjCqcLZaKrCU/SqwiBhq8LWravCwPGrwuw6rMJQhKzCo9aswkE5rcJLka3CIMutwg==",
+        "rdCEwxH2qsLFjqPCEjqjwuRBo8JiTaPCmlyjwkpvo8JzhaPC256jwjXLpMLrcKbC+5+fwr+6msLZRpvCyO+dwm0hl8Lr547C71+KwmkmicKaim/C8IQUwER6okD4hBTAHI9vwnFPicJLVovCEtyQwnCSmsKoeqLCFSuhwlO8ocL0h6fCiMOvwgKsr8Lht6/CxQO4wtpFBcNC5LvCNES2wrKFucIpR73CvdO4wlXHtsLWhLrCUgTBwsdav8KdEb7CzCvFwkqHC8P19cbCrWvAwnLKwsJuw8XCKJLAwsbIvcJt2cDCybTGwv9lxML/gsLC5wfJwg=="
+      ]
+    },
+    {
+      "name": "scan short selection",
+      "mode": "scan",
+      "signals": [{ "kind": "noise", "seed": 38177486, "amp": 0.75 }],
+      "frames": 4000,
+      "fftSize": 4096,
+      "window": 0,
+      "reference": 0.0,
+      "start": 1800,
+      "end": 2100,
+      "bins": [
+        0, 42, 85, 128, 170, 213, 256, 298, 341, 384, 426, 469, 512, 554, 597, 640, 682, 725, 768, 808, 809, 810, 811,
+        812, 813, 814, 853, 896, 938, 981, 1024, 1066, 1109, 1152, 1194, 1237, 1280, 1322, 1365, 1408, 1450, 1493, 1536,
+        1578, 1621, 1664, 1706, 1749, 1792, 1834, 1877, 1920, 1962, 2005
+      ],
+      "out": [
+        "g3yHw5S9BsLDFvPBXUA1wnpM8cGDgBHCAHoowqYAF8I1nDDCNN5Twj3IMsI+BBnCxLE5wr+9CsIk1hHC4i0vwgnMAcLcuhnC5pwDwgg6DcKaiQbC9HMAwjXy2sGVjPPB064Kwh1CD8IyxQ/CBQAHwt9KFsLDyhXCJ70WwodAB8ImTw3CyFYPwqisCsJT/gPC5F7twcj2EcJw4g3CGhIFwpWxHsK2SDjCC7IcwkbIEsIaLRHCLtsNwpILCsLJah/CvDUDwn/0F8IbQgrCQnIUwpWHC8LwtDbC"
+      ]
+    },
+    {
+      "name": "scan welch",
+      "mode": "scan",
+      "signals": [{ "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }],
+      "frames": 6000,
+      "fftSize": 512,
+      "window": 4,
+      "reference": 0.0,
+      "start": 100,
+      "end": 5900,
+      "out": [
+        "vLuIw+f7VML5plPCewFSwh5XTsKaYEnC6AlEwkHMPMIpkDLCT8wmwtUnFsJmpPrB8UmswYHpycC5kErBgKzawdm6C8JLOx/CXhIuwtq2OcIVEkLC5dJJwnFJUMJXElXCZbVZwkhDXsIxJ2HCkTZkwudAaMLzLGvC0FtswgEtbsL1v3DCxuxywlqldMLJaXbCMd53wqM9ecKV1HrCSVN8wv9xfcKYs37CoQuAwviQgML974DCvX6Bwgw1gsLuw4LCYBqDwgd+g8KE+oPCBnOEwunhhMLUS4XCc6KFwoQAhsLJb4bCFciGwsEOh8KkgofCWfqHwuIniMI/R4jCCqyIwmcficI+aYnChKmJwoLvicIrLIrCdXqKwkXRisJTCYvCMECLwr2Vi8L10IvCY++Lwvk9jMIHrYzCqeGMwgzyjMIJI43CymiNwl2pjcK5643CcByOwms7jsJ8cY7CYLaOwtnejsJHB4/CbkuPwox8j8JRi4/CQbSPwigAkMJMPZDCN1+QwrR9kMKNn5DCnc6QwgILkcK2OJHCwFGRwtB3kcKIqpHC18yRwnTpkcJeHJLCb1CSwgtpksIzeZLCx52SwpzPksL5+5LCHRuTwlExk8KWS5PC+HSTwkOfk8KzupPCm9STwv37k8IEHZTCEi2UwhtIlMLiepTCFqSUwtOzlMLWwpTCguCUwooElcLXKJXCgESVwjVUlcKAapXCrI6VwtKolcJhuZXCHdqVwmr+lcI2CJbCUA6Wwt4vlsJIWpbCq3OWwjGDlsKdkJbCRKKWwo7ClsJw5JbCx/KWwg8Al8KPHZfCKjSXwv08l8JBVpfCEXyXwtOMl8LfjZfCpZuXwiG2l8Kd0pfC6eqXwov1l8I0+ZfCPQ2YwuQqmMIKOpjCw0OYwvZamMI6b5jCJXSYwjx/mMLrm5jCr7WYwpzAmMKOxZjC/c6YwnLimMLn/JjC6g2ZwmkRmcIQGpnCoy6Zwnw9mcIvRJnC1lOZwgZqmcJlcpnC7nCZwhB7mcImkpnChaWZwoGumcL7sJnC+7WZwuzFmcKs2pnCveOZwpzmmcLb85nCnAKawn0EmsKBCprCGiGawnAymsKKMJrCBC6awoM3msJ4R5rCvleawt9fmsLvW5rC1F2awltumsJWeZrCo3iawn2BmsIlkJrC/Y6awviJmsLBl5rCT6uawv+xmsIJsJrCYq2awgGwmsKgv5rCds+awnPNmsIJyJrCp9GawljamsJU15rCOtuawl7pmsIA7JrC9uKawovhmsIz65rCWfaawkr8msIr95rCNe6awkXymsJbAJvCLwObwkn9msJQAJvCxAabwmwCm8IL/prCZQabwnAQm8LlDZvCaASbwg=="
+      ]
+    },
+    {
+      "name": "scan silence",
+      "mode": "scan",
+      "signals": [{ "kind": "silence" }],
+      "frames": 3000,
+      "fftSize": 256,
+      "window": 3,
+      "reference": 0.0,
+      "start": 1000,
+      "end": 2000,
+      "out": [
+        "37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsPfuIbD37iGw9+4hsM="
+      ]
+    },
+    {
+      "name": "live w5 prev -100",
+      "mode": "live",
+      "signals": [
+        { "kind": "noise", "seed": 38177486, "amp": 0.75 },
+        { "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }
+      ],
+      "frames": 3000,
+      "fftSize": 1024,
+      "window": 5,
+      "reference": 0.0,
+      "start": 0,
+      "end": 0,
+      "offset": 700,
+      "prev": "AADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMIAAMjCAADIwgAAyMI=",
+      "out": [
+        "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"
+      ]
+    },
+    {
+      "name": "live w1 prev 0",
+      "mode": "live",
+      "signals": [
+        { "kind": "noise", "seed": 38177486, "amp": 0.75 },
+        { "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }
+      ],
+      "frames": 3000,
+      "fftSize": 1024,
+      "window": 1,
+      "reference": 0.0,
+      "start": 0,
+      "end": 0,
+      "offset": 700,
+      "prev": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "out": [
+        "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"
+      ]
+    },
+    {
+      "name": "live w3 prev -40",
+      "mode": "live",
+      "signals": [
+        { "kind": "noise", "seed": 38177486, "amp": 0.75 },
+        { "kind": "sine", "amp": 0.5, "hz": 1234.5, "rate": 48000 }
+      ],
+      "frames": 3000,
+      "fftSize": 1024,
+      "window": 3,
+      "reference": 0.0,
+      "start": 0,
+      "end": 0,
+      "offset": 700,
+      "prev": "AAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMIAACDCAAAgwgAAIMI=",
+      "out": [
+        "IxPmwSzU5cHSmebBmV/mwSHi4MGkjfHBfxAgwmiIJMJLByHCE1YhwsJ5DMKNBujBleXsweDh/MHn4gLCQd0owpizBcLdVw7CSZYJwivJDMKK0+fBf1PcwW2S6cHkG/rBx0sdwgTRDcKMpfTBmjn1wfol+sHQpvXBGq7ywTGUAcKonQbC1WwCwnmABcIo+PzBRqH/wcvi9sGsSOHBX8z6wQlOAMImRgTCvXIawvixHMI1ou7BgQLawd3038GQ8OTB8TXnwed178Hrpw/CjakgwjhiC8JaAw3CRm8FwgyvIMJJDADCutEAwsCoA8IKZhvC6D//wYzk48FU2QbCLvvrwQNf68HkvfTBjZkRwubeIsJFB//B1Nvkwa9tAsI8RhbCmgvgwdw2xMHXMMfBiTjhwcmFC8LbrQvC52AWwjEXH8KSVArCJqL/wYRb6cEIMNjBitrcwRzdAsJ1S+fB6CTowZwiC8KgrCLCtjQEwsh58MHUiQjCRpgJwnd3BsICdfDB1SjrwSXkE8ILBgvCvsDwwSxx5cFDneXBF2fYwUNe0MHd4NLBYQfmwVdx/MHKCgDCONEBwqoJH8JzJQzCym/nwWW45cESxgfCqLnhwY4T4sEKZ/7BV5gBwk0XA8LBTwnC4Y7hwesMAMK/cgPCU0jowUV0AsKbKSbC70kdwjerF8LVmB3CEJUEwrz75MFgd+PBcxwBwgIHEMK9WvfBmH4EwqA39cEFa/jBboj2weKP9sFfUQLCMOv/wRN84MHoa9TBoAbzwYhFC8JlkPTBRQ7dwTym3cGDjQDC0voTwu/7CsL8RhDCVTXywXPY78Ep4h/CjuICwlzQBsI2ZfvBw6X5wUD9C8LjNiPC+twVwpej+8HKT9jBI97UwYhVEMJHpfTBNSvpwblyAsLmWyHCQhsTwq9WDcJLvP/BKA/dwYQN2cG5cOfBHwkLwiPfEcJRRBbCHRUBwirIBMIEQAXCEjkLwp+GIMIezwrCE30Wwmc8IcIfaw/CasoXwoVUGcL8VPLBS5PRwZ9J1cGEIAbCAF0jwvgGFMI1aSDC1z4MwtjkAMLXQhvCfR0BwiD/7MG0B/zBqqQNwsBeBsJNQ//BjacPwsWiD8IIF+nBEQ/fwRWd8cExPwvC5vAIwjWQLsJWRgzCdQEXwoYSA8I6bQTCskQXwuzWEcL5lhHC7SD1wWRn2cF9FODBUYD+wR2SCMISN/3BatPmwX9L5MFYreXBkc8Rwq0SCMI4ICLCR04cwsJsI8Ki9iDC9iQIwlY7B8KvrCPC9KrywWnDAMJBthTCs0D+wZ/u7sERN/rBV1PqwUWh38FxnujB/wj0wY7a58HPqvPBeuz1wZ8e2MHNU8nBtwjDweouz8G9uPvBBtgDwnN0+MG8AQvCCYQQwtJoH8IuwQDCzn3uwbiE/MF0ogrCXBT/wSSkFcLOegvC1U3/weaJCMJG/w3CBzYjwiY9DsKwYRfCEwwBwvrb88EObuvBh7XtwS4I/cG3HgHCq8QBwmQAHML+4B/C7WoAwuIk0cEDk+TBqBUJwmj/FcKEmyPC0msHwmwz+MGnyOLBScDYwdc69MHiMhnCXY7zwTx/EMLYlwTCJ03ewZI90cGxT9rBmvPhwfye4sEG7AHCtCMSwpiu7cFM5czB20fXwTqI48HTAAbCzr8jwlzbI8LrKPzBKIruwbwbBcKaHBDCXdICwg6x68HD5gTCCjASwpSP7sEMsOjBzDP9wSq4CMKHVgzCMjfywZZq4sFvitzBZArmwR6UA8JoKg/Cm/f9wc9M18EWNNnBOU4MwsL878GRaRbCnD30waHO8sEpESXCYzUkwvLqFsIDg//BWRjUwWVi9sGvViHCTtAMwkg79sF3QOLBhsrmwXt57sG+9uLBq7nYwRZwBMKunvfBEQXswYo3EcLpDQjClA0NwhrdA8IfbgXCw6oMwiFPC8J8T/vBzKH7wY6IJsIcCfjBRO7Wwd952sEfYuzBOx8BwgUA5sH0KNTB2zjuwQSZDcIsdwLCFLn8wRX8CcLSRxzCrykqwrvuD8K3OfXBqagCwtfEHsLDNArC/gzywU5z3MG6JPHBB8gTwsdECMI5bQPCO9oNwgoVGsIVqRXCTDcjwq4KBcLF3/rBDFgYwiTgAsLZnQXCB0rtwXacFcJgZSjCSVsbwja8IcJhZATClfbwwbzw78E7P+XBLMfYwekj68HXofHBD7Ukwntu+sEEiQXC9Z0Nwo7+AMJMBALC0R/4wbTT6sF4/PbB2m7zwT5R6sFzoPrBwnAHwnaVAsKlx+rBKRbnwZH728GgyeDBqB8fwmU7F8KLUgfC7Q79wbVi/MF8JwTCBtjqwUJG/cHszxDCuH8CwmtHDMJgnBPC/zERwo8wDMLdOgHCop3uwXrO48FW2uzBfroIwlj9CsLzJQjCBmoBwuaF2MEyxNHBh3PXwe4w58HIA+rBRvn1wZiTB8L0DhPC8qEZwjl4FsKxDg7ClEP3wVzQ3cEIQtTB8UzcwR3x7cELIO3BLSDrwXU9A8IIOwPCaZv9wTmuCMKOLx/CjrkUwnaxIsJ5VgnCStoFwnPFDsJl7QbCJrDvwRjp5cE14wjCY8wlwrMjF8I5Si/CWscHwgk0+8HpkgDCjLkJwrsbDMJ2yyvCIqjuwWZO1cEXxtfB3/gAwg2KEMIoiubBhhD4wZB6DsLGmQvC/OT8weV33cHQDtTBVYzjwZKUAcJ6yADCUs7nwbAa4cE=",
+        "V79xwrnDVMLHAm3CgUVUwulpZ8KcTlPC7JZiwtjoUcK4JV7C+RdQwhTgWcJ03E3C7o5VwlIrS8KgClHCku5HwkMiTMIM/kPCOplGwgsYP8KqJkDC2Oc4wrQ4OcI6zTTCw+cSwo86l8GECEnBVgdcwds+uMHb9CjCP9UzwlLlOcJOyDnCjdBAwuSwP8KB6UbCZmFEwjQaTMJfMkjC8aZQwudjS8LowlTCrx9OwneVWMK2gVDCkTpcwqKcUsIOzl/Cln5UwntlY8KFMVbCXB5nwge9V8Iq6GrC/SdZwqJLbsIadlrCqe5vwverW8Ktmm/Ck8xcwvDgbsKA2V3CQjtuwsXWXsLPwW3CWsVfwleFbcIipWDCWVptwsN2YcIxSG3Cz0FiwkJQbcKbAGPC5F9twqS3Y8JKf23CEGRkwjWkbcI2C2XCU9JtwqSoZcJ3EG7CQ0RmwrdDbsIe2GbCmH9uwk1lZ8JWu27CSuFnwj7kbsLqbWjC9h9vwk3naMI6YW/CfWtpwuKlb8IJ2WnCjNhvwqNJasJLIXDCq7BqwoFMcMKdJWvC7YpwwpGEa8IUznDCVvZrwo4FccKzV2zCfjtxwpuxbMLNeHHCZRNtwuvEccKfdm3CUwhywszIbcKJLHLCrCBuwvdjcsKpbG7Cb7ZywqW+bsKP1nLCABFvwqMJc8ILWm/CJyRzwuekb8KTanPCsulvwmaRc8I2KHDCB8VzwkqAcMKh/3PC+NBwwp5PdMKXF3HC2Vt0wjQ+ccJkkHTCnolxwi6udMLNzXHCYPx0wg4PcsJyCHXCqTlywkg/dcK1lHLCnHJ1wumAcsKdk3XCVgdzwlPbdcI4M3PC/Op1wgF1c8LNLXbCE5VzwqxHdsK8yXPClY52wioFdMKrlXbCHld0whW8dsJxWHTC4Ll2wia3dMIYBXfCxLd0whY5d8JJC3XC9lh3wqYudcIhf3fC8mh1wg6gd8KxjnXCf553wp2rdcJP8HfCSQh2wvtSeMKFKHbCEVt4wrJMdsKcYnjC2Y12wrKLeML/nXbC7Zp4wv/IdsJk0HjCacV2wgvreMK/DXfC1Pp4wo4Cd8IwC3nCMG13ws9GecJ6mnfCi215whe2d8IAinnCNPV3wiF1ecL5/3fCzs55wtkqeMLPyHnCQEp4wuH8ecK9yHjC8O55wsiheMIKL3rC5JR4wlg+esLM7njCEWZ6wk/jeMLBWnrCuT55wiu/esKs/XjCA2l7wnpTecKb1nrCqa95wr3nesKUhXnC+fN6wvneecLYM3vCD9N5wkRHe8Ko/XnC1mZ7wscgesLVmXvCvS96ws9Me8LyWnrC76d7wv1sesLA9HvCb556wqLDe8LHdnrCtdB7wqDEesJCDXzC3rp6wtH+e8LLJHvCB7N7wp0Te8JZBnzCEgx7wn0xfMLYEHvCK1l8wtRte8KLeHzCmXZ7wq5UfMKaX3vCxnJ8wnuCe8JrnHzCVc57wrbXfMIdhXvCn4t8wg/9e8Kn1H3CIHJ9wjnOfMKhDHzCd+B8wj0HfMLuGX3CUi18wjgsfcKxqXzCKk59wgBafMIfOX3CPZd7wi2AfcLqj3zCD3t9wh27fMIuPH3C+b58wuu6fcL3KH3CE9N9wtXofMLfiH3CHt58wjrWfcIq0HzCkmV9wnmFfMLvxH3CNEt9wrjxfcInAX3CDdl9wkJxfcI4PX7C0q19wtE/fsJ3qn3CwG1+wo8TfsLjZ37C1MV9ws3YfcKHKn3C+ul+woHUfcI/Xn7C0v19wlwqfsJ9Hn7CdV5+whspfsI7SX7CyBB+wj+GfsKxeH7CB8x+wh0WfsLqVn7Cob99wrDDfsKKan7CvYN+wkBqfsJabH7C0V5+wrK+fsLgiX7Cdf1+wq2/fsIr937C1pd+wls1f8I7zX7C0sZ+wioXfsLHNn/CPMh+wqUMf8Irwn7C7kN/wtYvf8Kicn/Cysl+wvMdf8J2Hn/CRGl/wrqUf8IagH/CTh9/wv3df8LS5X/CM0R/wmBWf8Jd0X/CstR+wqIrgMIWsX/C4vJ/woGof8Lu5n/CpVV/wg7pf8JQpn/C7PF/wp+6f8LoF3/C+C6AwrGjf8JwrH/CA7N/wuosgMLz+H/CCaZ/wrGRf8LQVX/CS19/wgm5f8JK8H/CTACAwqIOgML0x3/C7up/wq3ef8KWNoDCnQKAwmyHf8Ke3n3CImmAwmsBgMLH63/Cz49/wsMFgMJemX/CNL5/wozGf8LRAIDC57R/wgArgMLbAoDCATiAwo0JgMJx+3/CzlGAwotEgMJS4X/CQw2Awh1agMKPWIDCKHaAwsk5gMKPYoDC3DyAwtEfgMI1TIDCulKAwogzgMLpP4DCQjCAwjw7gMK8voDChnmAwm0ggMLqNIDCJz2AwshggMKnQ4DCyxyAwm01gMLLc4DCGAqAwqX2gMI2UIDCaleAwjgrgMKvGYDCukKAwltpgMKMRYDCF0yAwiIygMLCpIDCVV2AwiSzgMILQ4DCPWSAwtVRgMJteIDCzxqAwrw2gMKHEIDCEZeAwpukgMIKY4DCUEOAwlKsgMIvIIDCqSeAwhoSgMJtT4DCrliAwoDlf8JNd4DCUel/wj1lf8IATIDClFyAwlotgMKRUoDCAlqAwodVgMI5fYDCLFeAwiFzgMLXM4DCgQWAwlJPgMLeo4DCxYuAwnvzgMKBaIDCnV6AwhhqgMLvCIHCg1KAwhOPgMLxS4DC1ySAwshGgMI="
+      ]
+    }
+  ]
+}

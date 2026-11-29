@@ -1,0 +1,85 @@
+{
+  "format": "cool-edit-pro-presets",
+  "version": 2,
+  "presets": [
+    {
+      "effect": "fft-filter",
+      "name": "Rickaby (Gump - FFT)",
+      "params": {
+        "mode": "logarithmic",
+        "min": -15,
+        "max": 15,
+        "fftSize": 4096,
+        "window": "blackman",
+        "logScale": false,
+        "spline": true,
+        "points": [
+          {
+            "x": 3,
+            "y": 19
+          },
+          {
+            "x": 59,
+            "y": 18
+          },
+          {
+            "x": 76,
+            "y": 85
+          },
+          {
+            "x": 230,
+            "y": 87
+          },
+          {
+            "x": 706,
+            "y": 86
+          },
+          {
+            "x": 717,
+            "y": 19
+          },
+          {
+            "x": 4096,
+            "y": 18
+          }
+        ]
+      }
+    },
+    {
+      "effect": "dynamics",
+      "name": "Rickaby (Gump - Comp)",
+      "params": {
+        "points": [
+          {
+            "x": 0,
+            "y": 0
+          },
+          {
+            "x": 800,
+            "y": 800
+          },
+          {
+            "x": 1000,
+            "y": 900
+          }
+        ],
+        "spline": false,
+        "attackMs": 1,
+        "releaseMs": 150,
+        "auto": true,
+        "jointChannels": false,
+        "detector": "rms",
+        "detectorAttackMs": 1,
+        "detectorReleaseMs": 300,
+        "lookaheadMs": 3,
+        "inputGainDb": 0,
+        "outputGainDb": 0,
+        "envelopeOnly": false,
+        "lowCutHz": 20,
+        "highCutHz": 24000,
+        "noiseGate": false
+      }
+    }
+  ],
+  "favorites": []
+}

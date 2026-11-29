@@ -1,0 +1,39 @@
+{
+  "name": "@gregrickaby/cool-edit-pro",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A browser re-creation of Cool Edit Pro 2.1: record, edit, and process audio.",
+  "homepage": "https://gregrickaby.github.io/cool-edit-pro/",
+  "bugs": {
+    "url": "https://github.com/gregrickaby/cool-edit-pro/issues"
+  },
+  "license": "MIT",
+  "author": "Greg Rickaby <gregrickaby@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gregrickaby/cool-edit-pro.git"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "node serve.mjs --watch",
+    "start": "npm run build && node serve.mjs",
+    "build": "tsc -p tsconfig.build.json",
+    "help": "node tools/build-help.ts",
+    "precache": "node tools/precache.ts",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.core.json && tsc -p tsconfig.build.json --noEmit",
+    "lint": "oxlint --deny-warnings",
+    "lint:fix": "oxlint --fix --deny-warnings",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "mcp": "node mcp/server.ts",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "@evilmartians/lefthook": "2.2.4",
+    "@types/node": "^26.6.11",
+    "oxfmt": "^0.80.0",
+    "oxlint": "^1.95.0",
+    "typescript": "^7.0.2"
+  }
+}

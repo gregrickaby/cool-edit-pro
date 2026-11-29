@@ -1,0 +1,58 @@
+# Cool Edit Pro
+
+A 1:1 re-creation of Cool Edit Pro 2.1 as a browser app. TypeScript compiled by `tsc` to `dist/`, with no runtime dependencies. Every Cool Edit effect is there, with the Edit View, the Multitrack View, scripts and Favorites. `docs/features.md` describes each feature; read the part a task touches.
+
+## Files
+
+`src/` is split into layers (see `docs/standards.md`). `docs/architecture.md` describes every module; read the entries for the files you touch, and update them when a module's job changes. The rules that apply everywhere:
+
+- `src/main.ts`: the entry point and the `actions` table. Presentation can't import infrastructure, so `main.ts` builds the adapters and passes them to the presentation modules. Keep logic out of it, so it can be tested.
+- `src/presentation/cool-edit-ui.ts` is generated layout data: the menus, toolbars, effects list and dialog templates. Don't edit it by hand.
+- `src/domain/settings.ts`: every preset value. Change values here, not in `dsp.ts`.
+- `src/domain/presets.ts`: the JSON preset and bundle formats, the validator for imported files, and the built-in bundle. `presets/rickaby.json` is that bundle as a file; a test keeps it in sync with `settings.ts`. Imports are capped: `PRESET_FILE_MAX_BYTES` (64 MiB) and 10000 presets or 1000 favorites per bundle, and the MCP server reads bundles to the same cap.
+- `src/infrastructure/recorder-worklet.ts`: AudioWorklet that captures raw PCM and peak levels. Don't use MediaRecorder, because it records lossy Opus.
+- `docs/help/`: the user manual. The README covers only what the app is and how to run it. When a change alters what the user does, update the help page that covers it.
+- `test/<layer>/*.test.ts`: each test file sits at the same path as the `src` module it tests. `test/dom-ids.test.ts` checks the ids and actions in `main.ts` and `presentation/` against `index.html`. The `*-cases.json` files are reference output recorded from Cool Edit.
+
+## Commands
+
+- `npm run dev`: `tsc --watch` plus the server on :3000. AudioWorklet fails on `file://`. `npm start` builds once, then serves.
+- `npm run format` and `npm run lint:fix`: oxfmt and oxlint, with fixes applied.
+- `npm run check`: format check, lint, typecheck (including `tsconfig.core.json`, which has no DOM lib), then tests.
+- `npm run help`: builds the help pages into `help/`, which `serve.mjs` serves and the Pages deploy publishes.
+- `npm run precache`: writes the gitignored `sw.js` from `tools/precache.ts`, the service worker with a precache manifest of every published file. Run it after the build and `npm run help`.
+- `npm run mcp`: starts the MCP server on stdio (`node mcp/server.ts`).
+- CI: `.github/workflows/ci.yml` runs `npm run check` and `npm run build` on each pull request to `main`. `.github/dependabot.yml` opens weekly grouped updates, 7 days after each release.
+- Deploy: `.github/workflows/pages.yml` runs the checks, builds without source maps, runs `npm run help` and `npm run precache`, and publishes `index.html`, `styles.css`, `favicon.svg`, `manifest.webmanifest`, `sw.js`, `icons/`, `dist/` and `help/` to GitHub Pages on each push to `main`. Pages can't set headers, so the Content Security Policy is a `<meta>` tag in `index.html`.
+
+## Rules
+
+- Follow `docs/standards.md`: four layers (presentation, application, domain, infrastructure), TypeScript rules, tests, lint, and formatting.
+- Test-driven: write the failing test first, then the code. New logic goes in a testable module, not `main.ts`.
+- Tests use Node's built-in runner on the `.ts` files directly. Imports use `.ts` extensions, and `rewriteRelativeImportExtensions` turns them into `.js` in `dist/`. Keep to erasable TypeScript syntax: no enums, namespaces, or parameter properties.
+
+## Review
+
+`code-review` reads this section on top of the rules above and `docs/standards.md`.
+
+- Skip `dist/`. Don't report what `npm run check` catches (layer imports, `dom-ids`, the preset sync test).
+- TypeScript: `!` only on DOM lookups, units in number names (`attackMs`, `cutoffHz`), integer sample positions, and JSDoc on any function that changes a `Float32Array` in place.
+- Boundaries: empty selection versus whole file, zero-length buffers, selections at the first and last sample, undo after cut, paste, and effects, sample rates other than 48 kHz, and NaN or clipping in DSP output.
+- Nothing writes the raw samples store after recording ends. Preset values live in `src/domain/settings.ts`, not `dsp.ts`, and each test tolerance has a reason.
+- An effect matches the recorded reference output, and its dialog's controls, Preview, Bypass and factory presets work.
+- Docs: a feature change updates `docs/features.md`, and a module change updates `docs/architecture.md`.
+- Security: imported WAV and preset JSON are validated with limits on counts and sizes; text goes in with `textContent`, and `innerHTML` takes only the app's own SVG. No inline scripts, `style` attributes, or `<style>` elements. A new script, worker, image, or network source is added to the CSP `<meta>` in `index.html`. `serve.mjs` serves only the app's files and listens on `127.0.0.1` unless `HOST` is set.
+- Workflows: `permissions: {}` at the top with per-job grants, `persist-credentials: false`, `npm ci --ignore-scripts`, actions on their latest major version tag.
+- Deploy: a new file the page loads is in the copy step of `pages.yml` and has its type in `serve.mjs`. If `favicon.svg` changes, redraw the PNGs in `icons/`.
+- No code, art, or help text copied from Cool Edit.
+- Blockers: audio is lost or corrupted (raw copy overwritten, wrong samples exported, undo breaks), or a file fails to open or save.
+- Checks: `npm run format && npm run lint:fix && npm run check`.
+- QA, for changes under `src/presentation/`, `index.html`, or `styles.css`: the dev server on :3000. Close dialogs with Cancel, never OK, don't change their audio, and close the tab after.
+
+## Commits
+
+`commit` reads this section.
+
+- Push to `main`, which deploys to GitHub Pages. If the branch isn't `main`, stop and report.
+- Group `presets/rickaby.json` with the `src/domain/settings.ts` change it mirrors. Never commit `dist/`.
+- Report the Pages run ID and URL.

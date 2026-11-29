@@ -1,0 +1,43 @@
+# Files
+
+Your files live in this browser, and your edits are kept as you work. Saving writes a file to your disk.
+
+## Make and open files
+
+- **File > New** makes an empty file. Pick the sample rate, mono or stereo, and the resolution: 8-bit, 16-bit or 32-bit float. The default is 48 kHz stereo 32-bit float.
+- **File > Open** reads WAV files: 8, 16, 24 or 32-bit PCM, or 32 or 64-bit float, mono or stereo. It also reads MP3, AAC, Opus, Ogg and FLAC files, as far as your browser can decode them.
+- The Organizer's **Files** tab lists your files. Click one to open it.
+
+## Save and export
+
+- **File > Save** writes the WAV back to the file you opened, in Chrome and Edge. With no file on disk yet, it asks like Save As.
+- **File > Save As** asks where to save a WAV in the file's own format, then remembers it. Other browsers download it.
+- **File > Save Copy As** saves a WAV and leaves the file's save target alone.
+- In Chrome and Edge, **Save As** and **Save Copy As** can also save **Opus** (`.opus`) or **M4A** (AAC, `.m4a`). Pick the type in the save dialog, or end the name with the extension. A type your browser can't encode isn't listed, and typing its extension shows an error without writing the file. Opus is saved at 48 kHz and 128 kbps, so other rates are converted. AAC is saved at the file's rate and 192 kbps. MP3 can't be saved.
+- **File > Save** only writes WAV files. After you save a compressed file, Save still asks where to save.
+- **File > Export Raw Recording** saves a take as it came from the mic, before any edits.
+- Each file keeps its raw recording, so edits never touch it.
+
+## Sessions
+
+- **File > Open Session** opens a Cool Edit `.ses` file. In Chrome and Edge, pick the `.ses`, then the folder that holds its waves. The app reads only the waves the session names. If you cancel the folder, or a wave isn't there, its blocks show as "(missing)" and play silence. Other browsers ask you to pick the `.ses` together with its waves.
+- **File > Save Session As** asks for a folder, then a name, and writes the `.ses` and its waves there. A `.ses` of the same name in the folder is replaced after you confirm, along with waves of the same names. Other waves get a number instead of overwriting a file. Chrome won't let a web page use system folders or the top level of some folders, such as your home folder or Downloads, and says it "can't open this folder". Choose a folder inside one, or make one with the picker's New Folder button. Other browsers download the files.
+
+## Close a file
+
+**File > Close**, or the Close button in the Files tab, removes the open file from this browser. It asks first:
+
+- **Yes** downloads a WAV, then closes.
+- **No** closes without saving.
+- **Cancel** keeps the file open.
+
+The next file in the Files tab opens in its place.
+
+## Change the format
+
+**Edit > Convert Sample Type** changes the sample rate, the channels and the resolution. Going to mono mixes left and right. Going to fewer bits adds dither, unless you turn it off. With dither on, you can also pick a noise shaping, which moves the dither noise toward the frequencies you hear least.
+
+## Where files are kept
+
+- Files stay in this browser, on this site only. A file saved on `localhost` doesn't show on the hosted site.
+- Clearing the site's data deletes your files. Export anything you want to keep.

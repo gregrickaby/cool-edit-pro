@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 120,
+  "semi": false,
+  "singleQuote": true,
+  "trailingComma": "all",
+  "arrowParens": "always",
+  "ignorePatterns": [
+    "dist/**",
+    "src/presentation/cool-edit-ui.ts",
+    "presets/**",
+    "docs/**",
+    ".claude/**",
+    "*.md",
+    "*.css",
+    "*.html",
+    "package-lock.json"
+  ]
+}

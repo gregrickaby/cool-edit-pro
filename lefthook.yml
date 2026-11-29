@@ -1,0 +1,18 @@
+$schema: 'https://json.schemastore.org/lefthook.json'
+
+pre-commit:
+  parallel: true
+  commands:
+    oxlint:
+      glob: '*.{js,mjs,ts}'
+      run: npx oxlint {staged_files} --fix
+      stage_fixed: true
+    oxfmt:
+      glob: '*.{mjs,cjs,js,ts,md,css,json,yml,yaml,html}'
+      run: npx oxfmt --no-error-on-unmatched-pattern {staged_files}
+      stage_fixed: true
+
+pre-push:
+  commands:
+    check:
+      run: npm run check

@@ -18,7 +18,7 @@ The code is split into four layers. Each layer imports only from the layers belo
 - Infrastructure sits behind ports. The application layer defines an interface, such as `FileStore` or `Convolver`. Infrastructure implements it for the browser, and tests pass a fake, such as `memoryBackend()` or `directConvolve`.
 - Presentation calls use cases. It doesn't change domain objects directly, and it never imports from infrastructure.
 - Two checks enforce this in `npm run check`. `tsconfig.core.json` type-checks `domain/` and `application/` without the DOM lib. `no-restricted-imports` overrides in `.oxlintrc.json` block imports across layers.
-- One effect is one domain module: `src/domain/effects/<name>.ts`. Its settings type and default values sit next to it. Its dialog lives in `src/presentation/dialogs/<name>.ts`.
+- One effect is one domain module: `src/domain/effects/<name>.ts`. Its settings type and default values sit next to it. Its dialog lives in `src/presentation/dialogs/<key>.ts`, where `<key>` is the dialog template key in `cool-edit-ui.ts` (`chamber` for Echo Chamber). Its help page, `docs/help/<key>.md`, uses the same key.
 
 ## TypeScript
 

@@ -59,6 +59,11 @@ const TOOLS: ToolButton[] = [
   { icon: 'help', tip: 'Help', action: null },
 ]
 
+/** A listbox needs option rows, so the list falls back to a labelled group while it shows only the empty message. */
+export function fileListRole(rowCount: number): 'listbox' | 'group' {
+  return rowCount ? 'listbox' : 'group'
+}
+
 export class FilesPanel {
   #o: FilesPanelOptions
   #sort: SortKey = 'recent'
@@ -79,6 +84,7 @@ export class FilesPanel {
     if (list.querySelector('input:focus')) return
     list.replaceChildren()
     const shown = filterByType(sortFiles(session.files, this.#sort), { wave: this.#showWave })
+    list.setAttribute('role', fileListRole(shown.length))
     if (!shown.length) {
       const p = document.createElement('p')
       p.className = 'muted'

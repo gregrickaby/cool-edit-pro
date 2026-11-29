@@ -61,7 +61,7 @@
   <div class="toolbars" id="toolbars"></div>
   <div class="toolbars" id="toolbars-mt" hidden></div>
 
-  <div class="workspace">
+  <main class="workspace">
     <aside class="side">
       <div class="tabs" role="tablist">
         <button role="tab" id="tab-files" aria-selected="true" aria-controls="panel-files">Files</button>
@@ -70,7 +70,7 @@
       </div>
       <div class="tabpanel" id="panel-files" role="tabpanel" aria-labelledby="tab-files">
         <div class="side-tools" id="files-tools"></div>
-        <div class="list files-list" id="files" role="listbox" aria-label="Open files"><p class="muted">No files yet.</p></div>
+        <div class="list files-list" id="files" role="group" aria-label="Open files"><p class="muted">No files yet.</p></div>
         <div class="advanced" id="files-advanced">
           <fieldset class="types" id="file-types"><legend>Show File Types:</legend></fieldset>
           <div class="sort-col">
@@ -124,7 +124,7 @@
       <canvas id="mt-ruler" aria-hidden="true"></canvas>
       <span></span>
     </div>
-  </div>
+  </main>
 
   <div class="deck" id="deck">
     <div class="slab" data-panel="transport">

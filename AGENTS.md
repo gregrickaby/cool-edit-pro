@@ -1,6 +1,6 @@
 # Cool Edit Pro
 
-A 1:1 re-creation of Cool Edit Pro 2.1 as a browser app. TypeScript compiled by `tsc` to `dist/`, with no runtime dependencies. Every Cool Edit effect is there, with the Edit View, the Multitrack View, scripts and Favorites. `docs/features.md` describes each feature; read the part a task touches.
+A 1:1 re-creation of Cool Edit Pro 2.1 as a browser app. TypeScript compiled by `tsc` to `dist/`, with no runtime dependencies. The deploy bundles it with esbuild instead. Every Cool Edit effect is there, with the Edit View, the Multitrack View, scripts and Favorites. `docs/features.md` describes each feature; read the part a task touches.
 
 ## Files
 
@@ -18,12 +18,13 @@ A 1:1 re-creation of Cool Edit Pro 2.1 as a browser app. TypeScript compiled by 
 
 - `npm run dev`: `tsc --watch` plus the server on :3000. AudioWorklet fails on `file://`. `npm start` builds once, then serves.
 - `npm run format` and `npm run lint:fix`: oxfmt and oxlint, with fixes applied.
+- `npm run bundle`: esbuild bundles and minifies the entry points into a fresh `dist/`: `main.js`, `chain-worker.js` (at the root, beside `main.js`, since the worker URL resolves from the bundle), `infrastructure/recorder-worklet.js` and `presentation/help-search.js`. A new worker, worklet or page script needs an entry point here. Deploy and CI only: it wipes the `tsc` output the dev server uses.
 - `npm run check`: format check, lint, typecheck (including `tsconfig.core.json`, which has no DOM lib), then tests.
 - `npm run help`: builds the help pages into `help/`, which `serve.mjs` serves and the Pages deploy publishes.
 - `npm run precache`: writes the gitignored `sw.js` from `tools/precache.ts`, the service worker with a precache manifest of every published file. Run it after the build and `npm run help`.
 - `npm run mcp`: starts the MCP server on stdio (`node mcp/server.ts`).
-- CI: `.github/workflows/ci.yml` runs `npm run check` and `npm run build` on each pull request to `main`. `.github/dependabot.yml` opens weekly grouped updates, 7 days after each release.
-- Deploy: `.github/workflows/pages.yml` runs the checks, builds without source maps, runs `npm run help` and `npm run precache`, and publishes `index.html`, `styles.css`, `favicon.svg`, `manifest.webmanifest`, `sw.js`, `icons/`, `dist/` and `help/` to GitHub Pages on each push to `main`. Pages can't set headers, so the Content Security Policy is a `<meta>` tag in `index.html`.
+- CI: `.github/workflows/ci.yml` runs `npm run check`, `npm run build` and `npm run bundle` on each pull request to `main`. `.github/dependabot.yml` opens weekly grouped updates, 7 days after each release.
+- Deploy: `.github/workflows/pages.yml` runs the checks, runs `npm run bundle`, runs `npm run help` and `npm run precache`, and publishes `index.html`, `styles.css`, `favicon.svg`, `manifest.webmanifest`, `sw.js`, `icons/`, `dist/` and `help/` to GitHub Pages on each push to `main`. Pages can't set headers, so the Content Security Policy is a `<meta>` tag in `index.html`.
 
 ## Rules
 

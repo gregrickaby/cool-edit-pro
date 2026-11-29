@@ -1,7 +1,7 @@
 // Turns docs/help/*.md into help/*.html. Supports a small Markdown subset: headings, paragraphs, lists, bold,
 // inline code, links and tables. All text is escaped, and pages carry no inline script or style, for the CSP.
 
-import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { copyFileSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { HelpSearchEntry } from '../src/presentation/help-search-model.ts'
 
@@ -202,6 +202,7 @@ const build = (source: string, target: string): number => {
   }
   writeFileSync(join(target, 'search.html'), searchPage())
   writeFileSync(join(target, 'search-index.json'), JSON.stringify(entries))
+  copyFileSync(join(source, 'help.css'), join(target, 'help.css'))
   return pages.length
 }
 

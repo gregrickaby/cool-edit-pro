@@ -2,8 +2,7 @@
 node_modules/
 dist/
 .claude/settings.local.json
-help/*.html
-help/*.json
+/help/
 sw.js
 /reference
 /CLAUDE.local.md

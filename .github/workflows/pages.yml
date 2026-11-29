@@ -31,15 +31,10 @@ jobs:
       - run: npm run bundle
       - run: npm run help
       - run: npm run precache
-      - name: Stage the site
-        run: |
-          mkdir _site
-          cp index.html styles.css favicon.svg manifest.webmanifest sw.js _site/
-          cp -R icons dist help _site/
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: _site
+          path: public
 
   deploy:
     needs: build

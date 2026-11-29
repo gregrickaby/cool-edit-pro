@@ -169,8 +169,8 @@ test('the standard favorites are built in, and not part of the Rickaby bundle', 
   assert.deepEqual(builtInBundle().favorites, [])
 })
 
-test('presets/rickaby.json matches the built-in bundle', () => {
-  const text = readFileSync(new URL('../../presets/rickaby.json', import.meta.url), 'utf8')
+test('public/presets/rickaby.json matches the built-in bundle', () => {
+  const text = readFileSync(new URL('../../public/presets/rickaby.json', import.meta.url), 'utf8')
   assert.deepEqual(parsePresetFile(text), builtInBundle())
 })
 

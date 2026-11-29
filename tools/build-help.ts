@@ -1,4 +1,4 @@
-// Turns docs/help/*.md into help/*.html. Supports a small Markdown subset: headings, paragraphs, lists, bold,
+// Turns docs/help/*.md into public/help/*.html. Supports a small Markdown subset: headings, paragraphs, lists, bold,
 // inline code, links and tables. All text is escaped, and pages carry no inline script or style, for the CSP.
 
 import { copyFileSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
@@ -208,6 +208,6 @@ const build = (source: string, target: string): number => {
 
 if (import.meta.main) {
   const root = join(import.meta.dirname, '..')
-  const count = build(join(root, 'docs', 'help'), join(root, 'help'))
+  const count = build(join(root, 'docs', 'help'), join(root, 'public', 'help'))
   console.log(`Built ${count} help pages.`)
 }

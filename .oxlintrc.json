@@ -17,7 +17,7 @@
     "unicorn/prefer-add-event-listener": "off",
     "unicorn/require-post-message-target-origin": "off"
   },
-  "ignorePatterns": ["dist/**", "presets/**"],
+  "ignorePatterns": ["public/dist/**", "public/presets/**"],
   "overrides": [
     {
       "files": ["src/domain/**"],

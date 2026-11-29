@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { spawn } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { extname, join, resolve } from 'node:path'
-import { requestPath, servable } from './tools/servable.ts'
+import { diskPath, requestPath, servable } from './tools/servable.ts'
 
 const root = resolve(import.meta.dirname)
 const port = Number(process.env.PORT) || 3000
@@ -44,7 +44,7 @@ createServer(async (req, res) => {
     res.writeHead(403).end()
     return
   }
-  const file = join(root, path)
+  const file = join(root, diskPath(path))
   try {
     const body = await readFile(file)
     res.writeHead(200, {

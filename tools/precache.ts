@@ -1,4 +1,4 @@
-// Writes sw.js: a service worker with the precache manifest of every file the Pages deploy publishes, each with a
+// Writes public/sw.js: a service worker with the precache manifest of every file the Pages deploy publishes, each with a
 // content hash, and a cache named by the hash of the whole list. Run after the build and `npm run help`.
 
 import { createHash } from 'node:crypto'
@@ -11,10 +11,10 @@ export interface PrecacheEntry {
 }
 
 const ROOT_FILES = ['index.html', 'styles.css', 'favicon.svg', 'manifest.webmanifest']
-const FOLDERS = ['icons', 'dist', 'help']
+const FOLDERS = ['icons', 'dist', 'help', 'presets']
 const CACHE_PREFIX = 'cool-edit-pro-'
 
-/** True for a path (relative to the repo, forward slashes) that the Pages deploy publishes. */
+/** True for a path (relative to `public/`, forward slashes) that the Pages deploy publishes. */
 export const isPublished = (path: string): boolean => {
   const parts = path.split('/')
   if (parts.some((p) => p.startsWith('.'))) return false
@@ -86,11 +86,11 @@ const walk = (root: string, dir: string, out: Map<string, Uint8Array>): void => 
 }
 
 if (import.meta.main) {
-  const root = join(import.meta.dirname, '..')
+  const root = join(import.meta.dirname, '..', 'public')
   const files = new Map<string, Uint8Array>()
   for (const f of ROOT_FILES) files.set(f, readFileSync(join(root, f)))
   for (const d of FOLDERS) walk(root, join(root, d), files)
   const entries = precacheEntries(files)
   writeFileSync(join(root, 'sw.js'), serviceWorker(entries))
-  console.log(`Wrote sw.js: ${entries.length} files, version ${versionHash(entries)}.`)
+  console.log(`Wrote public/sw.js: ${entries.length} files, version ${versionHash(entries)}.`)
 }

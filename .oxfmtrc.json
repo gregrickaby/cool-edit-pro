@@ -6,9 +6,9 @@
   "trailingComma": "all",
   "arrowParens": "always",
   "ignorePatterns": [
-    "dist/**",
+    "public/dist/**",
     "src/presentation/cool-edit-ui.ts",
-    "presets/**",
+    "public/presets/**",
     "docs/**",
     ".claude/**",
     "*.md",

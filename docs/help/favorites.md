@@ -51,6 +51,8 @@ Import reads a preset file or a bundle file. A bundle holds presets and favorite
 
 Export and import move your favorites between browsers.
 
+The two Rickaby presets are also a bundle file, [rickaby.json](../presets/rickaby.json). Save it to keep a copy or to edit it, then import it back.
+
 ## What isn't here
 
 The app has no button that saves the effects you just ran as a new favorite. Favorites you add come from an imported file. Cool Edit's favorites for scripts, tools and help topics aren't built.

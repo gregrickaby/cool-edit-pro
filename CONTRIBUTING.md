@@ -37,9 +37,9 @@ Then open <http://localhost:3000>. `npm run dev` recompiles TypeScript when you 
 Some rules that are easy to miss:
 
 - Don't edit `src/presentation/cool-edit-ui.ts` by hand. It's generated.
-- Preset values live in `src/domain/settings.ts`. A test keeps `presets/rickaby.json` in sync with it.
+- Preset values live in `src/domain/settings.ts`. A test keeps `public/presets/rickaby.json` in sync with it.
 - Don't edit the `*-cases.json` files. They hold the reference output the effects are tested against.
-- No inline scripts, `style` attributes or `<style>` elements. The Content Security Policy in `index.html` blocks them.
+- No inline scripts, `style` attributes or `<style>` elements. The Content Security Policy in `public/index.html` blocks them.
 - Don't copy code, images or help text from Cool Edit Pro. Everything here is written from scratch.
 
 ## Open a pull request

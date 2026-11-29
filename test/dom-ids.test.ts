@@ -11,7 +11,7 @@ const read = (path: string) => readFileSync(new URL(`../src/${path}`, import.met
 const main = read('main.ts')
 const presentation = readdirSync(new URL('../src/presentation/', import.meta.url)).filter((f) => f.endsWith('.ts'))
 const code = [main, ...presentation.map((f) => read(`presentation/${f}`))].join('\n')
-const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8')
 
 const ids = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]))
 const acts = new Set([...html.matchAll(/\sdata-act="([^"]+)"/g)].map((m) => m[1]))

@@ -30,10 +30,16 @@ const match = (text: string, re: RegExp, what: string): string => {
   return m[1]
 }
 
+test('the bundle writes into public/dist, which the deploy publishes', () => {
+  const script: string = JSON.parse(read('package.json')).scripts.bundle
+  assert.match(script, /^rm -rf public\/dist && /)
+  assert.match(script, / --outdir=public\/dist(\s|$)/)
+})
+
 test('the bundle has an entry point for every script the pages load by URL', () => {
   const outputs = bundleOutputs()
   const loaded = [
-    match(read('index.html'), /<script type="module" src="([^"]+)"/, 'the page script'),
+    match(read('public/index.html'), /<script type="module" src="([^"]+)"/, 'the page script'),
     match(read('src/main.ts'), /workletUrl: '([^']+)'/, 'the worklet URL'),
     'dist/' + match(read('tools/build-help.ts'), /src="\.\.\/dist\/([^"]+)"/, 'the help search script'),
     // The worker URL resolves from the bundled main.js at the root of dist/.

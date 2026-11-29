@@ -42,7 +42,7 @@ The code is split into four layers. Each layer imports only from the layers belo
 - Write the failing test first, then the code.
 - Use Node's built-in runner (`node:test`, `node:assert/strict`) with no framework.
 - Each module in domain and application has one test file at the same path under `test/`. For example, `src/domain/edits.ts` is tested by `test/domain/edits.test.ts`. Infrastructure modules with logic of their own (the WAV codec, the stores, the worker protocol) get one too.
-- Presentation and the infrastructure modules that only wrap a browser API (the worker, the worklet, `OfflineAudioContext`, downloads) are checked in the browser. Presentation's pure view math and dialog logic still get unit tests. `test/dom-ids.test.ts` checks that the ids and `data-act` names used in `src/` match `index.html`.
+- Presentation and the infrastructure modules that only wrap a browser API (the worker, the worklet, `OfflineAudioContext`, downloads) are checked in the browser. Presentation's pure view math and dialog logic still get unit tests. `test/dom-ids.test.ts` checks that the ids and `data-act` names used in `src/` match `public/index.html`.
 - Test DSP against numbers you can check by hand, or against reference output. Give each tolerance a reason.
 
 ## Effects
@@ -67,13 +67,13 @@ The code is split into four layers. Each layer imports only from the layers belo
 
 ## CSS
 
-- Colors, fonts and sizes are tokens on `:root` in `styles.css`. Canvas colors are read from those tokens with `getComputedStyle`, so rename a token in both places.
+- Colors, fonts and sizes are tokens on `:root` in `public/styles.css`. Canvas colors are read from those tokens with `getComputedStyle`, so rename a token in both places.
 - Keep the `@media (max-width: 860px)` layout working.
 - No `style` attributes or `<style>` elements: the Content Security Policy allows only the app's own stylesheet files. Setting a property on `element.style` from code is fine.
 
 ## Security
 
-- The Content Security Policy is a `<meta>` tag in `index.html`, since GitHub Pages can't set headers. It allows only the app's own files. Add a new script, worker, image, manifest, or network source there, and keep it as narrow as you can.
+- The Content Security Policy is a `<meta>` tag in `public/index.html`, since GitHub Pages can't set headers. It allows only the app's own files. Add a new script, worker, image, manifest, or network source there, and keep it as narrow as you can.
 - Treat every imported file as untrusted. Validate WAV headers and preset JSON before using them, and cap counts and sizes. The gaps that are still open are listed in `AGENTS.md`.
 - Put text into the DOM with `textContent`. `innerHTML` takes only the app's own SVG markup, never text from a file or a preset.
 - No runtime dependencies, and no calls to other sites.

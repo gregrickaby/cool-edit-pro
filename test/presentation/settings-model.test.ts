@@ -243,7 +243,7 @@ test('number fields read within their range, or the old value', () => {
 })
 
 test('the default colors are the canvas tokens in styles.css', () => {
-  const css = readFileSync(new URL('../../styles.css', import.meta.url), 'utf8')
+  const css = readFileSync(new URL('../../public/styles.css', import.meta.url), 'utf8')
   const root = css.slice(css.indexOf(':root'), css.indexOf('}', css.indexOf(':root')))
   for (const [name, value] of colorProperties(DEFAULT_DISPLAY_PREFS.colors)) {
     const m = new RegExp(`\\s${name}:\\s*(#[0-9a-f]{6});`).exec(root)

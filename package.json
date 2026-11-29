@@ -18,7 +18,7 @@
     "dev": "node serve.mjs --watch",
     "start": "npm run build && node serve.mjs",
     "build": "tsc -p tsconfig.build.json",
-    "bundle": "rm -rf dist && esbuild src/main.ts src/infrastructure/recorder-worklet.ts src/presentation/help-search.ts chain-worker=src/infrastructure/chain-worker.ts --bundle --minify --format=esm --target=es2023 --outbase=src --outdir=dist",
+    "bundle": "rm -rf public/dist && esbuild src/main.ts src/infrastructure/recorder-worklet.ts src/presentation/help-search.ts chain-worker=src/infrastructure/chain-worker.ts --bundle --minify --format=esm --target=es2023 --outbase=src --outdir=public/dist",
     "help": "node tools/build-help.ts",
     "precache": "node tools/precache.ts",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.core.json && tsc -p tsconfig.build.json --noEmit",

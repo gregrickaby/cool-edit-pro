@@ -24,7 +24,7 @@ test('the dev server refuses everything else in the repo', () => {
     'package.json',
     'serve.mjs',
     'docs/features.md',
-    'test/test-signal-48k.wav',
+    'test/fixtures/test-signal-48k.wav',
     'tools/precache.ts',
     'mcp/server.ts',
     'presets/rickaby.json',

@@ -202,7 +202,7 @@ test('decodeWav rejects non-WAV data', () => {
 })
 
 test('decodeWav reads the 24-bit test signal', () => {
-  const file = readFileSync(new URL('../test-signal-48k.wav', import.meta.url))
+  const file = readFileSync(new URL('../fixtures/test-signal-48k.wav', import.meta.url))
   const out = decodeWav(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength))
   assert.equal(out.format.sampleRate, 48000)
   assert.equal(out.format.bits, 32)

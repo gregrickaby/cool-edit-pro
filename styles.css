@@ -357,7 +357,7 @@ kbd { font: 10px Tahoma, sans-serif; padding: 0 3px; }
   min-height: 0;
   padding: 3px 8px 2px;
   margin-right: -1px;
-  color: var(--slate-ink);
+  color: #000000;
   background: var(--slate-tab);
   border: 1px solid;
   border-color: var(--slate-hi) var(--slate-shadow) transparent var(--slate-hi);
@@ -366,6 +366,7 @@ kbd { font: 10px Tahoma, sans-serif; padding: 0 3px; }
   top: 1px;
 }
 .tabs [role=tab][aria-selected=true] {
+  color: var(--slate-ink);
   background: var(--slate);
   top: 0;
   padding-bottom: 4px;

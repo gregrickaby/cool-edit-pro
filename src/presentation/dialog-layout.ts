@@ -3,7 +3,7 @@
 
 import { dialogs, effects } from './cool-edit-ui.ts'
 import type { Control, DialogTemplate, EffectEntry } from './cool-edit-ui.ts'
-import { parseLabel } from './menu-model.ts'
+import { parseLabel } from './shell/menu-model.ts'
 import { EFFECT_DIALOG_TEMPLATES } from './dialog-templates.ts'
 
 export interface Rect {

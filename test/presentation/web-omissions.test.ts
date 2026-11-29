@@ -2,10 +2,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { editViewMenu, editViewToolbars, effects } from '../../src/presentation/cool-edit-ui.ts'
 import type { MenuNode } from '../../src/presentation/cool-edit-ui.ts'
-import { buildMenuModel } from '../../src/presentation/menu-model.ts'
-import type { MenuView } from '../../src/presentation/menu-model.ts'
-import { settingsPages } from '../../src/presentation/settings-model.ts'
-import { buildToolbarModel } from '../../src/presentation/toolbar-model.ts'
+import { buildMenuModel } from '../../src/presentation/shell/menu-model.ts'
+import type { MenuView } from '../../src/presentation/shell/menu-model.ts'
+import { settingsPages } from '../../src/presentation/edit-dialogs/settings-model.ts'
+import { buildToolbarModel } from '../../src/presentation/shell/toolbar-model.ts'
 import {
   OMITTED_COMMANDS,
   OMITTED_EFFECTS,
@@ -89,7 +89,7 @@ test('the Settings pages leave out the omitted controls and keep the rest', () =
 
 test('every effect left in the list opens a dialog or runs a command', async () => {
   const { openers } = await import('../../src/presentation/dialogs/registry.ts')
-  const { EFFECT_COMMANDS } = await import('../../src/presentation/organizer-model.ts')
+  const { EFFECT_COMMANDS } = await import('../../src/presentation/organizer/organizer-model.ts')
   for (const fx of webEffects())
     assert.ok(fx.name in openers || `${fx.menu} > ${fx.name}` in EFFECT_COMMANDS, `${fx.menu} > ${fx.name}`)
 })

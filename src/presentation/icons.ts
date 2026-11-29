@@ -1,6 +1,6 @@
 // Toolbar icons, drawn for this app on a 16x16 grid. Each value is the inner markup of an `<svg viewBox="0 0 16 16">`.
 
-import type { ToolbarButtonView } from './toolbar-model.ts'
+import type { ToolbarButtonView } from './shell/toolbar-model.ts'
 
 const INK = '#000'
 const TEAL = '#08746c'

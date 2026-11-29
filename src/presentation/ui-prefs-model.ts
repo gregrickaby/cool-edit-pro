@@ -12,7 +12,7 @@ import {
   defaultPhaseAnalysisSettings,
   type PhaseAnalysisSettings,
 } from '../domain/phase-analysis.ts'
-import { PHASE_MODES } from './phase-analysis-model.ts'
+import { PHASE_MODES } from './analysis/phase-analysis-model.ts'
 
 export const UI_PREFS_KEY = 'cool-edit-pro-ui'
 

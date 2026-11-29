@@ -2,14 +2,17 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { ACTION_NAMES } from '../src/application/actions.ts'
-import { COMMAND_ACTIONS, buildMenuModel, buildMultitrackMenuModel } from '../src/presentation/menu-model.ts'
-import type { MenuView } from '../src/presentation/menu-model.ts'
-import { buildMultitrackToolbarModel, buildToolbarModel } from '../src/presentation/toolbar-model.ts'
-import { COMMAND_PANELS, STATUS_FIELDS } from '../src/presentation/status-model.ts'
+import { COMMAND_ACTIONS, buildMenuModel, buildMultitrackMenuModel } from '../src/presentation/shell/menu-model.ts'
+import type { MenuView } from '../src/presentation/shell/menu-model.ts'
+import { buildMultitrackToolbarModel, buildToolbarModel } from '../src/presentation/shell/toolbar-model.ts'
+import { COMMAND_PANELS, STATUS_FIELDS } from '../src/presentation/shell/status-model.ts'
 
 const read = (path: string) => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8')
 const main = read('main.ts')
-const presentation = readdirSync(new URL('../src/presentation/', import.meta.url)).filter((f) => f.endsWith('.ts'))
+const presentation = readdirSync(new URL('../src/presentation/', import.meta.url), {
+  recursive: true,
+  encoding: 'utf8',
+}).filter((f) => f.endsWith('.ts'))
 const code = [main, ...presentation.map((f) => read(`presentation/${f}`))].join('\n')
 const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8')
 

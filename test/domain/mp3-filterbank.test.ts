@@ -5,13 +5,16 @@ import {
   ALIAS_CA,
   ALIAS_CS,
   MDCT_WINDOWS,
+  SHORT_WINDOW,
   aliasReduce,
   analyzeGranule,
   analyzePolyphase,
   createChannelFilterbank,
+  mdct12,
   mdct36,
+  reorderShort,
 } from '../../src/domain/mp3-filterbank.ts'
-import { ANALYSIS_WINDOW } from '../../src/domain/mp3-tables.ts'
+import { ANALYSIS_WINDOW, MPEG1_RATES } from '../../src/domain/mp3-tables.ts'
 
 /** Deterministic noise in [-1, 1). */
 function noise(length: number, seed = 7): Float64Array {
@@ -65,7 +68,8 @@ test('windowed overlap-add of the MDCT and its unnormalised inverse returns 9 ti
 
 test('window shapes: sine, and start and stop mirror each other and satisfy Princen-Bradley with the sine', () => {
   const [normal, start, short, stop] = MDCT_WINDOWS
-  assert.equal(short, null)
+  assert.equal(short, SHORT_WINDOW)
+  assert.equal(SHORT_WINDOW.length, 12)
   for (let n = 0; n < 18; n++) {
     assert.ok(Math.abs(normal![n]! ** 2 + normal![n + 18]! ** 2 - 1) < 1e-12)
     // Block after a normal one must overlap it with the sine half.
@@ -162,4 +166,163 @@ test('a low tone puts its energy in the matching spectral line', () => {
   let best = 0
   for (let i = 1; i < 576; i++) if (Math.abs(spectrum[i]!) > Math.abs(spectrum[best]!)) best = i
   assert.ok(Math.abs(best - (hz / rate) * 2 * 576) <= 1, `peak at line ${best}`)
+})
+
+test('mdct12 matches the direct O(N^2) formula and honours the offsets and stride', () => {
+  const x = noise(30)
+  const out = new Float64Array(20)
+  mdct12(x, 5, SHORT_WINDOW, out, 2, 3)
+  for (let k = 0; k < 6; k++) {
+    let sum = 0
+    for (let n = 0; n < 12; n++) {
+      sum += Math.sin((Math.PI / 12) * (n + 0.5)) * x[5 + n]! * Math.cos((Math.PI / 24) * (2 * n + 1 + 6) * (2 * k + 1))
+    }
+    assert.ok(Math.abs(out[2 + 3 * k]! - sum) < 1e-12, `k=${k}`)
+  }
+})
+
+/** Band widths of a sample rate's short scalefactor bands. */
+function widths(rateHz: number) {
+  const e = MPEG1_RATES.find((r) => r.rateHz === rateHz)!.bands.short
+  return e.slice(1).map((v, i) => v - e[i]!)
+}
+
+/** Subband-order index of line `f` of window `w`. */
+const sub = (f: number, w: number) => 18 * Math.floor(f / 6) + 3 * (f % 6) + w
+
+test('short band widths match the standard', () => {
+  assert.deepEqual(widths(44100), [4, 4, 4, 4, 6, 8, 10, 12, 14, 18, 22, 30, 56])
+  assert.deepEqual(widths(48000), [4, 4, 4, 4, 6, 6, 10, 12, 14, 16, 20, 26, 66])
+  assert.deepEqual(widths(32000), [4, 4, 4, 4, 6, 8, 12, 16, 20, 26, 34, 42, 12])
+  for (const r of MPEG1_RATES) assert.equal(r.bands.short[r.bands.short.length - 1], 192)
+})
+
+test('reorderShort moves subband order to band, window, line order', () => {
+  const edges = MPEG1_RATES[0]!.bands.short
+  const spectrum = Float64Array.from({ length: 576 }, (_, i) => i)
+  reorderShort(spectrum, edges, new Float64Array(576))
+  // Band 0 (lines 0..3): window 0 lines 0..3, then window 1, then window 2.
+  assert.deepEqual(
+    Array.from(spectrum.subarray(0, 12)),
+    [0, 1, 2, 3]
+      .map((f) => sub(f, 0))
+      .concat(
+        [0, 1, 2, 3].map((f) => sub(f, 1)),
+        [0, 1, 2, 3].map((f) => sub(f, 2)),
+      ),
+  )
+  // Band 4 (lines 16..21, width 6) starts at 3 * 16.
+  assert.equal(spectrum[48], sub(16, 0))
+  assert.equal(spectrum[54], sub(16, 1))
+  assert.equal(spectrum[60], sub(16, 2))
+  assert.equal(new Set(spectrum).size, 576)
+})
+
+/** A reference decoder for the tests: reorder, alias butterflies, windowed unnormalised IMDCT and overlap-add. */
+function decodeGranule(
+  spectrum: Float64Array,
+  blockType: number,
+  edges: readonly number[],
+  overlap: Float64Array,
+  out: Float64Array,
+) {
+  const lines = spectrum.slice()
+  if (blockType === 2) {
+    const bySubband = new Float64Array(576)
+    for (let s = 0; s + 1 < edges.length; s++) {
+      const start = edges[s]!
+      const width = edges[s + 1]! - start
+      for (let w = 0; w < 3; w++) {
+        for (let f = start; f < start + width; f++) {
+          bySubband[18 * Math.floor(f / 6) + 3 * (f % 6) + w] = lines[3 * start + w * width + f - start]!
+        }
+      }
+    }
+    lines.set(bySubband)
+  } else {
+    for (let sb = 1; sb < 32; sb++) {
+      for (let i = 0; i < 8; i++) {
+        const lo = 18 * sb - 1 - i
+        const up = 18 * sb + i
+        const a = lines[lo]!
+        const b = lines[up]!
+        lines[lo] = a * ALIAS_CS[i]! - b * ALIAS_CA[i]!
+        lines[up] = b * ALIAS_CS[i]! + a * ALIAS_CA[i]!
+      }
+    }
+  }
+  for (let sb = 0; sb < 32; sb++) {
+    const y = new Float64Array(36)
+    if (blockType === 2) {
+      for (let w = 0; w < 3; w++) {
+        for (let n = 0; n < 12; n++) {
+          let sum = 0
+          for (let k = 0; k < 6; k++) {
+            sum += lines[18 * sb + 3 * k + w]! * Math.cos((Math.PI / 24) * (2 * n + 1 + 6) * (2 * k + 1))
+          }
+          y[6 + 6 * w + n] = y[6 + 6 * w + n]! + SHORT_WINDOW[n]! * sum
+        }
+      }
+    } else {
+      const win = MDCT_WINDOWS[blockType]!
+      for (let n = 0; n < 36; n++) {
+        let sum = 0
+        for (let k = 0; k < 18; k++)
+          sum += lines[18 * sb + k]! * Math.cos((Math.PI / 72) * (2 * n + 1 + 18) * (2 * k + 1))
+        y[n] = win[n]! * sum
+      }
+    }
+    for (let t = 0; t < 18; t++) {
+      out[sb * 18 + t] = y[t]! + overlap[sb * 18 + t]!
+      overlap[sb * 18 + t] = y[18 + t]!
+    }
+  }
+}
+
+for (const [label, signal] of [
+  ['a sine', (i: number) => Math.sin((2 * Math.PI * 1500 * i) / 44100)],
+  [
+    'noise',
+    (() => {
+      const x = noise(576 * 8, 99)
+      return (i: number) => x[i]!
+    })(),
+  ],
+] as const) {
+  test(`block types 0,0,1,2,2,3,0,0 reconstruct the subband signal of ${label}`, () => {
+    const types = [0, 0, 1, 2, 2, 3, 0, 0] as const
+    const edges = MPEG1_RATES[0]!.bands.short
+    const x = Float64Array.from({ length: 576 * 8 }, (_, i) => signal(i))
+    const fb = createChannelFilterbank()
+    const ref = createChannelFilterbank()
+    const spectrum = new Float64Array(576)
+    const overlap = new Float64Array(576)
+    const decoded = new Float64Array(576)
+    const slot = new Float64Array(32)
+    // The subband samples the MDCT sees, per granule, indexed [granule][sb * 18 + t].
+    const subbands: Float64Array[] = []
+    for (let g = 0; g < 8; g++) {
+      const s = new Float64Array(576)
+      for (let t = 0; t < 18; t++) {
+        analyzePolyphase(ref, x, g * 576 + t * 32, slot)
+        for (let sb = 0; sb < 32; sb++) s[sb * 18 + t] = t & 1 && sb & 1 ? -slot[sb]! : slot[sb]!
+      }
+      subbands.push(s)
+    }
+    let peak = 0
+    for (let g = 0; g < 8; g++) {
+      analyzeGranule(fb, x, g * 576, types[g]!, spectrum, edges)
+      decodeGranule(spectrum, types[g]!, edges, overlap, decoded)
+      if (g === 0) continue
+      for (let i = 0; i < 576; i++) {
+        peak = Math.max(peak, Math.abs(subbands[g - 1]![i]!))
+        assert.ok(Math.abs(decoded[i]! - subbands[g - 1]![i]!) < 1e-9, `granule ${g - 1} sample ${i}`)
+      }
+    }
+    assert.ok(peak > 0.01)
+  })
+}
+
+test('short blocks need the band edges', () => {
+  assert.throws(() => analyzeGranule(createChannelFilterbank(), new Float64Array(576), 0, 2, new Float64Array(576)))
 })

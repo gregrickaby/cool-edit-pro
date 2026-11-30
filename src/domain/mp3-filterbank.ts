@@ -1,5 +1,6 @@
-// The MPEG-1 Layer III analysis hybrid filterbank (ISO/IEC 11172-3): a 32-band polyphase filterbank, a 36-point
-// MDCT in every band, and the alias-reduction butterflies. One `ChannelFilterbank` owns the history of one
+// The MPEG-1 Layer III analysis hybrid filterbank (ISO/IEC 11172-3): a 32-band polyphase filterbank, an MDCT in
+// every band (36 points for normal, start and stop blocks, three 12-point transforms for short blocks), and the
+// alias-reduction butterflies of the long shapes. One `ChannelFilterbank` owns the history of one
 // channel and every scratch array, so a granule is analysed without allocating.
 
 import { ANALYSIS_WINDOW } from './mp3-tables.ts'
@@ -13,8 +14,18 @@ const MDCT_POINTS = 2 * SLOTS_PER_GRANULE
 /** The decoder's inverse MDCT sums 18 terms with no normalisation, which gives a gain of 9 on windowed overlap. */
 const MDCT_GAIN = 1 / 9
 
-/** Block types by their `block_type` side info value. Only the long-block shapes are implemented. */
-export type BlockType = 0 | 1 | 3
+/** The 12-point decoder IMDCT sums 6 terms with no normalisation, which gives a gain of 3 on windowed overlap. */
+const SHORT_MDCT_GAIN = 1 / 3
+
+const SHORT_POINTS = 12
+const SHORT_LINES = 6
+const SHORT_WINDOW_COUNT = 3
+
+/** Where the first short window starts in a band's 36 subband samples; each next one starts 6 later. */
+const SHORT_FIRST_OFFSET = 6
+
+/** Block types by their `block_type` side info value: 0 normal, 1 start, 2 short, 3 stop. */
+export type BlockType = 0 | 1 | 2 | 3
 
 /** Matrixing coefficients M[k][i] = cos((2k + 1)(i - 16)pi / 64) of the polyphase filterbank. */
 const MATRIX = new Float64Array(SUBBANDS * 64)
@@ -30,15 +41,26 @@ for (let k = 0; k < SLOTS_PER_GRANULE; k++) {
   }
 }
 
+/** MDCT basis cos(pi / 24 * (2n + 1 + 6)(2k + 1)), indexed `k * 12 + n`. */
+const SHORT_BASIS = new Float64Array(SHORT_LINES * SHORT_POINTS)
+for (let k = 0; k < SHORT_LINES; k++) {
+  for (let n = 0; n < SHORT_POINTS; n++) {
+    SHORT_BASIS[k * SHORT_POINTS + n] = Math.cos((Math.PI / 24) * (2 * n + 1 + SHORT_LINES) * (2 * k + 1))
+  }
+}
+
+/** The 12-point sine window of a short block. */
+export const SHORT_WINDOW = Float64Array.from({ length: SHORT_POINTS }, (_, n) => Math.sin((Math.PI / 12) * (n + 0.5)))
+
 /** The half window of a 12-point short block, used by the start and stop shapes. */
-const shortSine = (n: number) => Math.sin((Math.PI / 12) * (n + 0.5))
+const shortSine = (n: number) => SHORT_WINDOW[n]!
 
 /**
- * The 36-point windows by block type: the sine window for normal blocks, and the start and stop shapes that join
- * it to short blocks. Short blocks themselves are not implemented yet.
+ * The windows by block type: 36 points for normal, start and stop blocks (the start and stop shapes join the sine
+ * window to short blocks), and the 12-point sine window that each of a short block's three transforms uses.
  */
-export const MDCT_WINDOWS: readonly (Float64Array | null)[] = [0, 1, 2, 3].map((type) => {
-  if (type === 2) return null
+export const MDCT_WINDOWS: readonly Float64Array[] = [0, 1, 2, 3].map((type) => {
+  if (type === 2) return SHORT_WINDOW
   const w = new Float64Array(MDCT_POINTS)
   const sine = (n: number) => Math.sin((Math.PI / MDCT_POINTS) * (n + 0.5))
   for (let n = 0; n < MDCT_POINTS; n++) {
@@ -67,6 +89,8 @@ export interface ChannelFilterbank {
   subband: Float64Array
   partial: Float64Array
   slot: Float64Array
+  /** 576 values of scratch for reordering short-block lines. */
+  reorder: Float64Array
 }
 
 /** A filterbank with silent history. */
@@ -76,6 +100,7 @@ export function createChannelFilterbank(): ChannelFilterbank {
     subband: new Float64Array(SUBBANDS * MDCT_POINTS),
     partial: new Float64Array(64),
     slot: new Float64Array(SUBBANDS),
+    reorder: new Float64Array(GRANULE_SAMPLES),
   }
 }
 
@@ -121,6 +146,48 @@ export function mdct36(
 }
 
 /**
+ * The MDCT of one short window: `out[outOffset + k * outStride] = sum over n of window[n] * input[inputOffset + n] *
+ * cos(pi / 24 * (2n + 1 + 6)(2k + 1))`, k = 0..5, n = 0..11, with no scaling. Writes `out` in place.
+ */
+export function mdct12(
+  input: Float64Array,
+  inputOffset: number,
+  window: Float64Array,
+  out: Float64Array,
+  outOffset: number,
+  outStride = 1,
+) {
+  for (let k = 0; k < SHORT_LINES; k++) {
+    let sum = 0
+    const row = k * SHORT_POINTS
+    for (let n = 0; n < SHORT_POINTS; n++) sum += window[n]! * input[inputOffset + n]! * SHORT_BASIS[row + n]!
+    out[outOffset + k * outStride] = sum
+  }
+}
+
+/**
+ * Converts the 576 lines of a short granule from subband order to the bitstream's scalefactor band order. In
+ * subband order, line `f` (0..191) of window `w` (0..2) is at `18 * floor(f / 6) + 3 * (f % 6) + w`, which is what a
+ * decoder's reorder step produces. In bitstream order, each short band `s` (lines `shortEdges[s]` up to
+ * `shortEdges[s + 1]`, width `m`) holds all of window 0's lines, then window 1's, then window 2's, starting at
+ * `3 * shortEdges[s]`: line `f` of window `w` is at `3 * shortEdges[s] + w * m + f - shortEdges[s]`. Writes
+ * `spectrum` in place, with `scratch` (576 values) as working space.
+ */
+export function reorderShort(spectrum: Float64Array, shortEdges: readonly number[], scratch: Float64Array) {
+  scratch.set(spectrum.subarray(0, GRANULE_SAMPLES))
+  for (let s = 0; s + 1 < shortEdges.length; s++) {
+    const start = shortEdges[s]!
+    const width = shortEdges[s + 1]! - start
+    for (let w = 0; w < SHORT_WINDOW_COUNT; w++) {
+      for (let f = start; f < start + width; f++) {
+        const source = SLOTS_PER_GRANULE * Math.floor(f / SHORT_LINES) + SHORT_WINDOW_COUNT * (f % SHORT_LINES) + w
+        spectrum[SHORT_WINDOW_COUNT * start + w * width + f - start] = scratch[source]!
+      }
+    }
+  }
+}
+
+/**
  * The encoder's alias-reduction butterflies across the 31 band edges of `spectrum[0..576)`, the inverse rotation
  * of the decoder's. Writes `spectrum` in place. Long blocks only.
  */
@@ -139,7 +206,9 @@ export function aliasReduce(spectrum: Float64Array) {
 /**
  * Analyses one granule: 576 samples from `input[offset..]` become 576 spectral lines in `spectrum`, band by band
  * (`spectrum[18 * band + line]`), after the MDCT of `blockType` and alias reduction. The lines are scaled so a
- * decoder's unnormalised inverse MDCT returns unit gain. Writes `fb` and `spectrum` in place.
+ * decoder's unnormalised inverse MDCT returns unit gain. Short blocks (type 2) take `shortEdges`, the sample rate's
+ * `bands.short`: they get no alias reduction, and the lines come out in the bitstream order that `reorderShort`
+ * describes. Writes `fb` and `spectrum` in place.
  */
 export function analyzeGranule(
   fb: ChannelFilterbank,
@@ -147,9 +216,10 @@ export function analyzeGranule(
   offset: number,
   blockType: BlockType,
   spectrum: Float64Array,
+  shortEdges?: readonly number[],
 ) {
-  const window = MDCT_WINDOWS[blockType]
-  if (!window) throw new Error('Short blocks are not supported')
+  const window = MDCT_WINDOWS[blockType]!
+  if (blockType === 2 && !shortEdges) throw new Error('Short blocks need the short band edges')
   const { subband, slot } = fb
   for (let t = 0; t < SLOTS_PER_GRANULE; t++) {
     analyzePolyphase(fb, input, offset + t * SUBBANDS, slot)
@@ -160,10 +230,18 @@ export function analyzeGranule(
       subband[sb * MDCT_POINTS + SLOTS_PER_GRANULE + t] = flip && sb & 1 ? -slot[sb]! : slot[sb]!
     }
   }
+  const short = blockType === 2
   for (let sb = 0; sb < SUBBANDS; sb++) {
-    mdct36(subband, sb * MDCT_POINTS, window, spectrum, sb * SLOTS_PER_GRANULE)
-    subband.copyWithin(sb * MDCT_POINTS, sb * MDCT_POINTS + SLOTS_PER_GRANULE, (sb + 1) * MDCT_POINTS)
+    const base = sb * MDCT_POINTS
+    if (short) {
+      for (let w = 0; w < SHORT_WINDOW_COUNT; w++) {
+        mdct12(subband, base + SHORT_FIRST_OFFSET + SHORT_LINES * w, window, spectrum, sb * SLOTS_PER_GRANULE + w, 3)
+      }
+    } else mdct36(subband, base, window, spectrum, sb * SLOTS_PER_GRANULE)
+    subband.copyWithin(base, base + SLOTS_PER_GRANULE, base + MDCT_POINTS)
   }
-  aliasReduce(spectrum)
-  for (let i = 0; i < GRANULE_SAMPLES; i++) spectrum[i] = spectrum[i]! * MDCT_GAIN
+  if (short) reorderShort(spectrum, shortEdges!, fb.reorder)
+  else aliasReduce(spectrum)
+  const gain = short ? SHORT_MDCT_GAIN : MDCT_GAIN
+  for (let i = 0; i < GRANULE_SAMPLES; i++) spectrum[i] = spectrum[i]! * gain
 }

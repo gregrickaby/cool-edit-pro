@@ -27,6 +27,7 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci --ignore-scripts
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: npm run check
       - run: npm run bundle
       - run: npm run help

@@ -7,6 +7,7 @@ import {
   type PressedElement,
   type ToolbarsRequest,
 } from '../../../src/presentation/shell/menu-bars.ts'
+import type { ThemeId } from '../../../src/presentation/shell/theme-model.ts'
 import type { MenuBarOptions } from '../../../src/presentation/shell/menus.ts'
 import type { WaveBlock } from '../../../src/domain/multitrack.ts'
 import type { TimeFormat, AmpFormat } from '../../../src/presentation/waveform.ts'
@@ -43,6 +44,7 @@ function setup(f: Fakes = {}) {
     timeFormat: 'decimal' as TimeFormat,
     ampFormat: 'samples' as AmpFormat,
     editChannel: f.editChannel ?? 'both',
+    theme: 'modern' as ThemeId,
     monitoring: false,
     showOnPlayRecord: true,
     mixerShown: false,
@@ -114,6 +116,8 @@ function setup(f: Fakes = {}) {
       },
     }),
     editChannel: () => state.editChannel,
+    theme: () => state.theme,
+    setTheme: (id) => void log.push(`setTheme ${id}`),
     multitrackShown: () => state.multitrackShown,
     updateButtons: () => void log.push('updateButtons'),
     saveUi: () => void log.push('saveUi'),
@@ -177,6 +181,32 @@ test('View checks read the panel and the shown view live', () => {
   assert.equal(opts('menubar').checks![374]!(), true)
   state.multitrackShown = true
   assert.equal(opts('menubar').checks![374]!(), false)
+})
+
+test('the Theme radios are on for the stored theme only, on both bars', () => {
+  const { opts, state } = setup()
+  for (const bar of ['menubar', 'menubar-mt']) {
+    assert.deepEqual(
+      [90001, 90002, 90003].map((id) => opts(bar).radios![id]!()),
+      [false, true, false],
+    )
+  }
+  state.theme = 'dark'
+  assert.deepEqual(
+    [90001, 90002, 90003].map((id) => opts('menubar-mt').radios![id]!()),
+    [false, false, true],
+  )
+})
+
+test('a Theme item closes the menus, then sets its theme, on both bars', () => {
+  const { run } = setup()
+  assert.deepEqual(run('menubar', 90003), ['close', 'setTheme dark'])
+  assert.deepEqual(run('menubar-mt', 90001), ['close', 'setTheme classic'])
+})
+
+test('picking the theme already in use only closes the menus, so the wave colors stay', () => {
+  const { run } = setup()
+  assert.deepEqual(run('menubar', 90002), ['close'])
 })
 
 test('the View item for the Edit View only closes the menus', () => {

@@ -89,12 +89,14 @@ import {
   colorProperties,
   parseDisplayPrefs,
   DISPLAY_KEY,
+  serializeDisplayPrefs,
   undoLimit,
   defaultRange,
   type DisplayPrefs,
 } from './presentation/edit-dialogs/settings-model.ts'
 import { Bars } from './presentation/shell/bars.ts'
 import { formatCursorData } from './presentation/shell/status-model.ts'
+import { themeAttribute, themeDisplayPrefs, type ThemeId } from './presentation/shell/theme-model.ts'
 import { Toolbars, viewSwitchButton } from './presentation/shell/toolbars.ts'
 import { Transport } from './presentation/edit-view/transport.ts'
 import { createBusy } from './presentation/busy.ts'
@@ -117,6 +119,13 @@ const defaultFormat: SampleFormat = parseStoredFormat(
 
 // Toggles and selections kept between runs (`cool-edit-pro-ui`). Each change saves them all from the live state.
 const uiPrefs = loadUiPrefs()
+let theme: ThemeId = uiPrefs.theme
+showTheme(theme)
+function showTheme(id: ThemeId) {
+  const value = themeAttribute(id)
+  if (value === null) document.documentElement.removeAttribute('data-theme')
+  else document.documentElement.setAttribute('data-theme', value)
+}
 let editChannel: EditChannelPref = uiPrefs.editChannel
 let organizerTab = uiPrefs.organizerTab
 restoreFrequencyAnalysisPrefs(uiPrefs.frequency)
@@ -129,7 +138,26 @@ function saveUi() {
     organizerTab,
     frequency: frequencyAnalysisPrefs(),
     phase: phaseAnalysisPrefs(),
+    theme,
   })
+}
+
+/** Switches the theme and gives the waveform its matching colors. */
+function setTheme(id: ThemeId) {
+  theme = id
+  showTheme(id)
+  saveUi()
+  const prefs = themeDisplayPrefs(displayPrefs, id)
+  applyDisplay(prefs)
+  try {
+    localStorage.setItem(DISPLAY_KEY, serializeDisplayPrefs(prefs))
+  } catch {
+    // Storage can be blocked. The setting still holds for this visit.
+  }
+  wave.render()
+  mtView.render()
+  analysisWindows.refresh()
+  mtDialogs.refreshWindows()
 }
 onFrequencyAnalysisPrefsChange(saveUi)
 onPhaseAnalysisPrefsChange(saveUi)
@@ -158,6 +186,8 @@ const menuBars = createMenuBars({
   multitrack: () => multitrack,
   mtView: () => mtView,
   editChannel: () => editChannel,
+  theme: () => theme,
+  setTheme,
   multitrackShown: () => multitrackShown,
   updateButtons,
   saveUi,

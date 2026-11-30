@@ -13,6 +13,7 @@ import {
   type PhaseAnalysisSettings,
 } from '../domain/phase-analysis.ts'
 import { PHASE_MODES } from './analysis/phase-analysis-model.ts'
+import { parseTheme, type ThemeId } from './shell/theme-model.ts'
 
 export const UI_PREFS_KEY = 'cool-edit-pro-ui'
 
@@ -52,6 +53,7 @@ export interface UiPrefs {
   organizerTab: OrganizerTab
   frequency: FrequencyPrefs
   phase: PhasePrefs
+  theme: ThemeId
 }
 
 export const defaultUiPrefs: UiPrefs = {
@@ -61,6 +63,7 @@ export const defaultUiPrefs: UiPrefs = {
   organizerTab: 'files',
   frequency: { ...frequencyAnalysisDefaults, view: 2, advanced: false },
   phase: { ...defaultPhaseAnalysisSettings, midSide: false },
+  theme: 'classic',
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -123,6 +126,7 @@ export function parseUiPrefs(text: string | null): UiPrefs {
       }),
       midSide: bool(p.midSide, pd.midSide),
     },
+    theme: parseTheme(root.theme),
   }
 }
 

@@ -4,6 +4,7 @@ import { enabledActions, type ActionName, type ActionState } from '../../applica
 import { editViewMenu, multitrackMenu } from '../cool-edit-ui.ts'
 import type { EffectEntry, MenuNode } from '../cool-edit-ui.ts'
 import { OMITTED_COMMANDS, webEffects } from '../web-omissions.ts'
+import { THEMES } from './theme-model.ts'
 
 /** Cool Edit command ids that run an app action. Every other command stays disabled. */
 export const COMMAND_ACTIONS: Record<number, ActionName> = {
@@ -375,6 +376,19 @@ function addFavorites(fav: MenuItemView): void {
   if (items.at(-1)?.type !== 'separator') items.push({ type: 'separator' })
 }
 
+/** Ends the View menu with a separator and the Theme submenu. */
+function addThemeMenu(menus: MenuItemView[]): void {
+  const view = menus.find((m) => m.text === 'View')
+  if (!view?.items) return
+  view.items.push(
+    { type: 'separator' },
+    submenu(
+      '&Theme',
+      THEMES.map((t) => leaf(t.label, t.commandId, null)),
+    ),
+  )
+}
+
 /** Builds the menu bar: Cool Edit's static menus, its run-time effect submenus, and the app's own items. */
 export function buildMenuModel(menu: MenuNode[] = editViewMenu, list: EffectEntry[] = webEffects()): MenuItemView[] {
   const menus = convertAll(menu).filter((m): m is MenuItemView => m.type === 'item')
@@ -383,6 +397,7 @@ export function buildMenuModel(menu: MenuNode[] = editViewMenu, list: EffectEntr
   if (file) addFileItems(file)
   const fav = menus.find((m) => m.text === 'Favorites')
   if (fav) addFavorites(fav)
+  addThemeMenu(menus)
   return menus
 }
 
@@ -398,6 +413,7 @@ export function buildMultitrackMenuModel(menu: MenuNode[] = multitrackMenu): Men
   const help = convertAll(editViewMenu).find((m) => m.type === 'item' && m.text === 'Help')
   const helpAt = bar.findIndex((m) => m.text === 'Help')
   if (help?.type === 'item' && helpAt >= 0) bar[helpAt] = help
+  addThemeMenu(bar)
   const edit = bar.find((m) => m.text === 'Edit')
   if (edit?.items) {
     const at = edit.items.findIndex((i) => i.type === 'item' && i.action === 'undo') + 1

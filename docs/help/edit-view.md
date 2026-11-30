@@ -38,6 +38,12 @@ The Edit menu also has Silence and Trim. **Effects > Invert** flips the sign of 
 - Swipe sideways to scroll.
 - `=` zooms in, `-` zooms out, and `0` fits the whole file.
 
+## Themes
+
+**View > Theme** switches the app between **Classic**, **Modern** and **Dark**. A check marks the theme in use. The menu is the same in the Multitrack View, and the app remembers your choice.
+
+Picking a different theme also sets matching waveform colors, replacing any you set yourself. Picking the theme already checked changes nothing. To change them afterwards, use **Options > Settings > Colors**. See [Settings](settings.md).
+
 ## Favorites
 
 The Favorites menu runs a saved chain of effects in one step. It comes with eight standard favorites. **Favorites > Edit Favorites** renames and deletes the ones you import, and imports and exports favorites as JSON. [Favorites](favorites.md) has the details.

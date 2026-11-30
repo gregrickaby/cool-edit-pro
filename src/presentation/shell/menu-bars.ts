@@ -12,6 +12,7 @@ import type { MultitrackDialogs } from '../multitrack/multitrack-dialogs.ts'
 import type { MultitrackView } from '../multitrack/multitrack-view.ts'
 import { fillMenuLabel } from '../multitrack/multitrack-view-model.ts'
 import { COMMAND_PANELS } from './status-model.ts'
+import { THEMES, type ThemeId } from './theme-model.ts'
 import {
   DEFAULT_MULTITRACK_TOOLBAR_PREFS,
   buildMultitrackToolbarModel,
@@ -59,6 +60,9 @@ export interface MenuBarsDeps {
   multitrack: () => Pick<Multitrack, 'snapping' | 'rulerSnap' | 'selected' | 'currentTrack' | 'emptyTrack'>
   mtView: () => Pick<MultitrackView, 'envelopes' | 'setEnvelopes'>
   editChannel: () => EditChannelPref
+  /** The theme in use, read when a menu opens. */
+  theme: () => ThemeId
+  setTheme: (id: ThemeId) => void
   multitrackShown: () => boolean
   updateButtons: () => void
   saveUi: () => void
@@ -110,6 +114,17 @@ export function createMenuBars(deps: MenuBarsDeps): MenuBars {
         deps.wave().setAmpFormat(f.id)
       }
   }
+  // The View > Theme items, shared by both bars.
+  const themeRadios: Record<number, () => boolean> = {}
+  const themeItems: Record<number, () => void> = {}
+  for (const t of THEMES) {
+    themeRadios[t.commandId] = () => deps.theme() === t.id
+    themeItems[t.commandId] = () => {
+      closeMenus()
+      // Setting a theme resets the wave colors, so the checked one leaves them as the user set them.
+      if (deps.theme() !== t.id) deps.setTheme(t.id)
+    }
+  }
   // The Options items both views share: the meter toggles, Settings and Device Order.
   const optionChecks: Record<number, () => boolean> = {
     5030: () => deps.transport().monitoring,
@@ -153,10 +168,11 @@ export function createMenuBars(deps: MenuBarsDeps): MenuBars {
   }
   deps.renderMenuBar('menubar', buildMenuModel(), {
     checks: { ...viewChecks, ...optionChecks },
-    radios: formatRadios,
+    radios: { ...formatRadios, ...themeRadios },
     local: {
       ...toggles,
       ...formatItems,
+      ...themeItems,
       ...optionItems,
       ...helpItems,
       374: closeMenus,
@@ -248,10 +264,11 @@ export function createMenuBars(deps: MenuBarsDeps): MenuBars {
       697: () => deps.mtDialogs().mixerShown(),
       732: () => deps.mtDialogs().trackEqShown(),
     },
-    radios: formatRadios,
+    radios: { ...formatRadios, ...themeRadios },
     local: {
       ...toggles,
       ...formatItems,
+      ...themeItems,
       ...optionItems,
       ...helpItems,
       ...envelopeToggles,

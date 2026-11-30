@@ -485,3 +485,23 @@ test("actionEnabled gives what the buttons show, so a shortcut can't run a disab
   assert.equal(actionEnabled('rec', idle, { ...deck, anyArmed: true }), true)
   assert.equal(actionEnabled('reverse', idle, deck), false)
 })
+
+test('both views end the View menu with a Theme submenu of Classic, Modern and Dark', () => {
+  for (const bar of [buildMenuModel(), buildMultitrackMenuModel()]) {
+    const view = bar.find((m): m is Item => m.type === 'item' && m.text === 'View')
+    assert.ok(view?.items)
+    const theme = view.items.at(-1)
+    assert.ok(theme?.type === 'item' && theme.text === 'Theme' && theme.items)
+    assert.equal(view.items.at(-2)?.type, 'separator')
+    const entries = theme.items.filter((m): m is Item => m.type === 'item')
+    assert.deepEqual(
+      entries.map((m) => [m.text, m.commandId]),
+      [
+        ['Classic', 90001],
+        ['Modern', 90002],
+        ['Dark', 90003],
+      ],
+    )
+    assert.ok(entries.every((m) => m.mnemonic !== null))
+  }
+})

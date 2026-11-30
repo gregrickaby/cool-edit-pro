@@ -29,7 +29,7 @@ These stay greyed: **Show Tip of the Day**, **Use shiny look**, **Live update du
 
 ## Colors
 
-The tab sets the colors of the waveform. It starts with the app's own colors.
+The tab sets the colors of the waveform. It starts with the app's own colors. Picking a theme in **View > Theme** sets matching colors, which you can change here.
 
 - **Color Presets** lists Cool Edit's 20 color schemes and any you saved. Picking one sets every color.
 - **Save As...** asks for a name and saves the colors as your own scheme. A name can't be empty, longer than 64 characters, or the name of one of Cool Edit's schemes. A scheme with the same name as one of yours replaces it. You can save up to 100 schemes. After that, **Save As...** saves nothing.

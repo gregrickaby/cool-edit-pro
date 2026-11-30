@@ -9,7 +9,17 @@ const changed: UiPrefs = {
   organizerTab: 'effects',
   frequency: { fftSize: 4096, window: 'hamming', referenceDb: -6, linearView: false, view: 3, advanced: true },
   phase: { mode: 'midSide', normalize: true, samples: 2048, spinRate: 55, midSide: true },
+  theme: 'dark',
 }
+
+test('the theme defaults to classic and keeps only a known id', () => {
+  assert.equal(defaultUiPrefs.theme, 'classic')
+  assert.equal(parseUiPrefs('{}').theme, 'classic')
+  assert.equal(parseUiPrefs('{"theme":"neon"}').theme, 'classic')
+  assert.equal(parseUiPrefs('{"theme":7}').theme, 'classic')
+  for (const theme of ['classic', 'modern', 'dark'] as const)
+    assert.equal(parseUiPrefs(serializeUiPrefs({ ...defaultUiPrefs, theme })).theme, theme)
+})
 
 test('missing, empty and malformed text give the defaults', () => {
   for (const text of [null, '', '{', 'null', '[]', '42', '"x"']) assert.deepEqual(parseUiPrefs(text), defaultUiPrefs)

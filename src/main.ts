@@ -201,12 +201,13 @@ function setStatus(msg: string) {
   statusEl.textContent = msg
 }
 
-const audioEncoders = createAudioEncoders(browserEncoderHost(globalThis))
+const audioEncoders = createAudioEncoders(browserEncoderHost(globalThis), workerRunners().encodeFlac)
 const diskFiles = createDiskFiles(
   browserDiskHost(window),
   {
     pick: (maxBytes) => pickFile('audio/*,.wav', maxBytes),
     download: browserAudioFiles.download,
+    downloadBytes: (name, bytes) => saveBytes(name, bytes, 'application/octet-stream'),
   },
   audioEncoders,
 )

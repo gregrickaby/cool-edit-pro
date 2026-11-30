@@ -31,6 +31,7 @@ export interface DiskHost {
 export interface DiskFallback {
   pick(maxBytes: number): Promise<{ name: string; bytes: Uint8Array } | null>
   download(fileName: string, audio: Audio): void
+  downloadBytes(fileName: string, bytes: Uint8Array): void
 }
 
 interface HandleFile extends DiskFile {
@@ -46,8 +47,9 @@ const WAV_TYPE: PickerType = { description: 'WAV files', accept: { 'audio/wav': 
 const CODEC_TYPES: Record<AudioCodec, PickerType> = {
   opus: { description: 'Opus files', accept: { 'audio/ogg': ['.opus', '.ogg'] } },
   aac: { description: 'M4A (AAC) files', accept: { 'audio/mp4': ['.m4a'] } },
+  flac: { description: 'FLAC files', accept: { 'audio/flac': ['.flac'] } },
 }
-const CODEC_NAMES: Record<AudioCodec, string> = { opus: 'Opus', aac: 'AAC' }
+const CODEC_NAMES: Record<AudioCodec, string> = { opus: 'Opus', aac: 'AAC', flac: 'FLAC' }
 
 const isAbort = (e: unknown) => e instanceof Error && e.name === 'AbortError'
 
@@ -62,7 +64,10 @@ async function writeHandle(handle: HandleLike, bytes: ArrayBuffer): Promise<void
   }
 }
 
-/** Save As writes a WAV, or Opus or M4A when `encoders` can, by the picked file's extension. */
+/**
+ * Save As writes a WAV, or Opus, M4A or FLAC when `encoders` can, by the file's extension. Without a picker it
+ * downloads the encoded file for a codec name, and a WAV for any other.
+ */
 export function createDiskFiles(host: DiskHost, fallback: DiskFallback, encoders?: AudioEncoders): DiskFiles {
   return {
     async pick(maxBytes): Promise<DiskPick | null> {
@@ -94,7 +99,13 @@ export function createDiskFiles(host: DiskHost, fallback: DiskFallback, encoders
     async saveAs(suggestedName, audio): Promise<DiskSaveResult | null> {
       const show = host.showSaveFilePicker
       if (!show) {
-        fallback.download(suggestedName, audio)
+        const wanted = codecForName(suggestedName)
+        if (!wanted) fallback.download(suggestedName, audio)
+        else {
+          if (!encoders || !(await encoders.supported()).includes(wanted))
+            throw new Error(`${CODEC_NAMES[wanted]} export is not supported in this browser.`)
+          fallback.downloadBytes(suggestedName, await encoders.encode(audio, wanted))
+        }
         return { kind: 'download', name: suggestedName }
       }
       const codecs = encoders ? await encoders.supported() : []

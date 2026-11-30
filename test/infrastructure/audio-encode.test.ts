@@ -81,11 +81,23 @@ const tone = (rate: number, seconds: number, channels: 1 | 2): Audio => ({
 
 const view = (b: Uint8Array) => new DataView(b.buffer, b.byteOffset, b.byteLength)
 
-test('supported lists the codecs the browser reports, none without WebCodecs', async () => {
+test('supported lists the codecs the browser reports, then FLAC, which needs no WebCodecs', async () => {
   const { host } = fakeHost({ opus: true, aac: false, packetFrames: 960 })
-  assert.deepEqual(await createAudioEncoders(host).supported(), ['opus'])
-  assert.deepEqual(await createAudioEncoders(undefined).supported(), [])
+  assert.deepEqual(await createAudioEncoders(host).supported(), ['opus', 'flac'])
+  const both = fakeHost({ opus: true, aac: true, packetFrames: 960 })
+  assert.deepEqual(await createAudioEncoders(both.host).supported(), ['opus', 'aac', 'flac'])
+  assert.deepEqual(await createAudioEncoders(undefined).supported(), ['flac'])
   await assert.rejects(createAudioEncoders(undefined).encode(tone(48000, 1, 1), 'opus'), /not supported/)
+})
+
+test('flac: the domain encoder makes the file, and WebCodecs is never used', async () => {
+  const { host, log } = fakeHost({ opus: true, aac: true, packetFrames: 960 })
+  const out = await createAudioEncoders(host).encode(tone(44100, 1, 2), 'flac')
+  assert.equal(String.fromCharCode(...out.slice(0, 4)), 'fLaC')
+  assert.equal(log.configs.length, 0)
+  assert.equal(log.datas.length, 0)
+  const bare = await createAudioEncoders(undefined).encode(tone(44100, 1, 2), 'flac')
+  assert.equal(String.fromCharCode(...bare.slice(0, 4)), 'fLaC')
 })
 
 test('opus: encodes 48 kHz audio at 128 kbps in 1 s chunks and wraps it in Ogg', async () => {
@@ -150,4 +162,12 @@ test('an unsupported codec rejects before encoding', async () => {
   const { host, log } = fakeHost({ opus: true, packetFrames: 960 })
   await assert.rejects(createAudioEncoders(host).encode(tone(44100, 1, 1), 'aac'), /AAC.*not supported/)
   assert.equal(log.datas.length, 0)
+})
+
+test('FLAC goes to the encoder it is given', async () => {
+  const seen: Audio[] = []
+  const encoders = createAudioEncoders(undefined, async (audio) => (seen.push(audio), new Uint8Array([7])))
+  const audio: Audio = { format: { sampleRate: 48000, bits: 16, channels: 1 }, data: [new Float32Array(4)] }
+  assert.deepEqual(Array.from(await encoders.encode(audio, 'flac')), [7])
+  assert.equal(seen[0], audio)
 })

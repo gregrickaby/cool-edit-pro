@@ -1,8 +1,10 @@
-// AudioEncoders through WebCodecs. The encoder gives raw packets; the domain muxers wrap them in Ogg or MP4.
+// AudioEncoders. Opus and AAC go through WebCodecs, which gives raw packets that the domain muxers wrap in Ogg or MP4.
+// FLAC is encoded in the domain, so it needs no WebCodecs.
 
 import type { AudioCodec } from '../application/audio-codec.ts'
 import type { AudioEncoders } from '../application/ports.ts'
 import type { Audio } from '../domain/audio.ts'
+import { encodeFlac } from '../domain/flac.ts'
 import { muxM4a } from '../domain/mp4-aac.ts'
 import { muxOggOpus, type OpusPacket } from '../domain/ogg-opus.ts'
 import { resample } from '../domain/resample.ts'
@@ -61,9 +63,12 @@ export interface EncoderHost {
   }) => { close(): void }
 }
 
-const NAMES: Record<AudioCodec, string> = { opus: 'Opus', aac: 'AAC' }
+/** The codecs WebCodecs encodes. */
+type WebCodec = Exclude<AudioCodec, 'flac'>
 
-function configFor(codec: AudioCodec, sampleRate: number, channels: number): EncoderConfig {
+const NAMES: Record<WebCodec, string> = { opus: 'Opus', aac: 'AAC' }
+
+function configFor(codec: WebCodec, sampleRate: number, channels: number): EncoderConfig {
   return codec === 'opus'
     ? { codec: 'opus', sampleRate, numberOfChannels: channels, bitrate: OPUS_BITRATE }
     : { codec: 'mp4a.40.2', sampleRate, numberOfChannels: channels, bitrate: AAC_BITRATE, aac: { format: 'aac' } }
@@ -72,8 +77,12 @@ function configFor(codec: AudioCodec, sampleRate: number, channels: number): Enc
 const toBytes = (b: BufferSource) =>
   b instanceof ArrayBuffer ? new Uint8Array(b) : new Uint8Array(b.buffer, b.byteOffset, b.byteLength)
 
-export function createAudioEncoders(host: EncoderHost | undefined): AudioEncoders {
-  async function canEncode(codec: AudioCodec, rate: number, channels: number): Promise<boolean> {
+/** `flac` encodes FLAC files; main.ts passes one that runs on a worker. */
+export function createAudioEncoders(
+  host: EncoderHost | undefined,
+  flac: (audio: Audio) => Promise<Uint8Array> = async (audio) => encodeFlac(audio),
+): AudioEncoders {
+  async function canEncode(codec: WebCodec, rate: number, channels: number): Promise<boolean> {
     if (!host?.AudioEncoder || !host.AudioData) return false
     try {
       return (await host.AudioEncoder.isConfigSupported(configFor(codec, rate, channels))).supported === true
@@ -87,10 +96,12 @@ export function createAudioEncoders(host: EncoderHost | undefined): AudioEncoder
       const out: AudioCodec[] = []
       if (await canEncode('opus', OPUS_RATE, 2)) out.push('opus')
       if (await canEncode('aac', 44100, 2)) out.push('aac')
+      out.push('flac')
       return out
     },
 
     async encode(audio: Audio, codec: AudioCodec): Promise<Uint8Array> {
+      if (codec === 'flac') return flac(audio)
       const { channels, sampleRate: inputRate } = audio.format
       const rate = codec === 'opus' ? OPUS_RATE : inputRate
       if (!host || !(await canEncode(codec, rate, channels)))

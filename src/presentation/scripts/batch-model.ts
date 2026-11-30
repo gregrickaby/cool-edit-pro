@@ -42,14 +42,15 @@ export interface BatchFormat {
 }
 
 const WAV: BatchFormat = { label: 'Windows PCM (*.wav)', ext: 'wav', codec: null }
-const COMPRESSED: readonly BatchFormat[] = [
+const ENCODED: readonly BatchFormat[] = [
   { label: 'Ogg Opus (*.opus)', ext: 'opus', codec: 'opus' },
   { label: 'M4A AAC (*.m4a)', ext: 'm4a', codec: 'aac' },
+  { label: 'FLAC (*.flac)', ext: 'flac', codec: 'flac' },
 ]
 
-/** The Output Format choices: WAV, then each compressed format the browser can encode. */
+/** The Output Format choices: WAV, then each encoded format the browser can encode. */
 export function batchFormats(supported: readonly AudioCodec[]): BatchFormat[] {
-  return [WAV, ...COMPRESSED.filter((f) => f.codec !== null && supported.includes(f.codec))]
+  return [WAV, ...ENCODED.filter((f) => f.codec !== null && supported.includes(f.codec))]
 }
 
 export function scriptLineText(title: string): string {

@@ -83,12 +83,17 @@ test('the formats are WAV, then the encoders the browser has', () => {
     ['wav'],
   )
   assert.deepEqual(
-    batchFormats(['aac', 'opus']).map((f) => [f.codec, f.ext]),
+    batchFormats(['flac', 'aac', 'opus']).map((f) => [f.codec, f.ext]),
     [
       [null, 'wav'],
       ['opus', 'opus'],
       ['aac', 'm4a'],
+      ['flac', 'flac'],
     ],
+  )
+  assert.deepEqual(
+    batchFormats(['flac']).map((f) => f.ext),
+    ['wav', 'flac'],
   )
 })
 

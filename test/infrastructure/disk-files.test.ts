@@ -42,6 +42,7 @@ function fallback() {
       return { name: 'f.wav', bytes: new Uint8Array([7]) }
     },
     download: (name) => log.push(`download ${name}`),
+    downloadBytes: (name, bytes) => log.push(`bytes ${name} ${[...bytes].join(',')}`),
   }
   return { fb, log }
 }
@@ -143,13 +144,13 @@ test('write goes to the file from a pick, and a failed write aborts the stream',
   assert.ok(state.aborted)
 })
 
-function fakeEncoders(supported: ('opus' | 'aac')[]) {
+function fakeEncoders(supported: ('opus' | 'aac' | 'flac')[]) {
   const calls: string[] = []
   const encoders: AudioEncoders = {
     supported: async () => supported,
     encode: async (_a, codec) => {
       calls.push(codec)
-      return new Uint8Array([9, 9, codec === 'opus' ? 1 : 2])
+      return new Uint8Array([9, 9, codec === 'opus' ? 1 : codec === 'aac' ? 2 : 3])
     },
   }
   return { encoders, calls }
@@ -174,6 +175,11 @@ test('save as offers WAV plus each supported codec as a file type', async () => 
     types.map((t) => Object.values(t.accept).flat()),
     [['.wav'], ['.opus', '.ogg'], ['.m4a']],
   )
+  await createDiskFiles(host, fallback().fb, fakeEncoders(['flac']).encoders).saveAs('x.wav', audio)
+  assert.deepEqual(
+    types.map((t) => Object.values(t.accept).flat()),
+    [['.wav'], ['.flac']],
+  )
   await createDiskFiles(host, fallback().fb).saveAs('x.wav', audio)
   assert.equal(types.length, 1)
 })
@@ -183,14 +189,15 @@ test('save as encodes by the picked name: .opus and .m4a go through the encoder,
     ['a.opus', 'opus'],
     ['a.ogg', 'opus'],
     ['a.m4a', 'aac'],
+    ['a.flac', 'flac'],
   ] as const) {
     const { handle, state } = fakeHandle(name)
     const host: DiskHost = { showSaveFilePicker: async () => handle }
-    const { encoders, calls } = fakeEncoders(['opus', 'aac'])
+    const { encoders, calls } = fakeEncoders(['opus', 'aac', 'flac'])
     const result = await createDiskFiles(host, fallback().fb, encoders).saveAs('x.wav', audio)
     assert.equal(result?.kind, 'disk')
     assert.deepEqual(calls, [codec])
-    assert.deepEqual([...new Uint8Array(state.written!)], [9, 9, codec === 'opus' ? 1 : 2])
+    assert.deepEqual([...new Uint8Array(state.written!)], [9, 9, codec === 'opus' ? 1 : codec === 'aac' ? 2 : 3])
   }
   const { handle, state } = fakeHandle('a.wav')
   const host: DiskHost = { showSaveFilePicker: async () => handle }
@@ -198,6 +205,28 @@ test('save as encodes by the picked name: .opus and .m4a go through the encoder,
   await createDiskFiles(host, fallback().fb, encoders).saveAs('x.wav', audio)
   assert.deepEqual(calls, [])
   assert.equal(decodeWav(state.written!).data[0]?.length, 2)
+})
+
+test('without the picker, a .flac name downloads the encoded bytes and a .wav name the WAV', async () => {
+  const { fb, log } = fallback()
+  const { encoders, calls } = fakeEncoders(['flac'])
+  const disk = createDiskFiles({}, fb, encoders)
+  assert.deepEqual(await disk.saveAs('x.flac', audio), { kind: 'download', name: 'x.flac' })
+  assert.deepEqual(calls, ['flac'])
+  assert.deepEqual(log, ['bytes x.flac 9,9,3'])
+  await disk.saveAs('y.wav', audio)
+  assert.deepEqual(log, ['bytes x.flac 9,9,3', 'download y.wav'])
+  assert.deepEqual(calls, ['flac'])
+})
+
+test('without the picker, a codec name the encoders cannot make is refused', async () => {
+  const { fb, log } = fallback()
+  await assert.rejects(
+    createDiskFiles({}, fb, fakeEncoders(['flac']).encoders).saveAs('x.m4a', audio),
+    /AAC export is not supported/,
+  )
+  await assert.rejects(createDiskFiles({}, fb).saveAs('x.flac', audio), /FLAC export is not supported/)
+  assert.deepEqual(log, [])
 })
 
 test('save as refuses a compressed name the browser cannot encode, and writes nothing', async () => {

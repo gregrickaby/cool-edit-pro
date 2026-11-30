@@ -4,6 +4,8 @@ import { abortable } from '../../src/application/ports.ts'
 import { processChain, type Convolver } from '../../src/domain/dsp.ts'
 import { fftCurve, type EffectStep } from '../../src/domain/settings.ts'
 import { processMulti, type MultiStep } from '../../src/domain/multi.ts'
+import { encodeFlac } from '../../src/domain/flac.ts'
+import type { Audio } from '../../src/domain/audio.ts'
 import { bandSplitterDefaults } from '../../src/domain/effects/band-splitter.ts'
 import { stretchDefaults } from '../../src/domain/effects/stretch.ts'
 import { envelopeFollowerDefaults } from '../../src/domain/effects/envelope-follower.ts'
@@ -229,5 +231,28 @@ test('a job can name the same input arrays twice', async () => {
   const w = wave()
   const out = await c.run.multi({ inputs: [w, w], sampleRate: 48000, step })
   assert.equal(out[0][0].length, 256)
+  c.close()
+})
+
+test('a FLAC job encodes in the worker and keeps the input attached', async () => {
+  const c = client(direct)
+  const audio: Audio = { format: { sampleRate: 44100, bits: 16, channels: 2 }, data: [wave()[0], wave()[0]] }
+  const bytes = await c.run.flac(audio)
+  assert.deepEqual(Array.from(bytes), Array.from(encodeFlac(audio)))
+  assert.equal(audio.data[0].length, 256)
+  c.close()
+})
+
+test('FLAC and chain jobs share one worker', async () => {
+  const c = client(direct)
+  await c.run(job([fft]))
+  await c.run.flac({ format: { sampleRate: 48000, bits: 32, channels: 1 }, data: wave() })
+  assert.deepEqual(c.counts, { connects: 1, stops: 0 })
+  c.close()
+})
+
+test('a FLAC error rejects with its message', async () => {
+  const c = client(direct)
+  await assert.rejects(c.run.flac({ format: { sampleRate: 0, bits: 16, channels: 1 }, data: wave() }), /sample rate/)
   c.close()
 })

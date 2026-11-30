@@ -1,4 +1,6 @@
 import type { ChainRunner, MultiRunner } from '../application/ports.ts'
+import type { Audio } from '../domain/audio.ts'
+import { encodeFlac } from '../domain/flac.ts'
 import { processChain } from '../domain/dsp.ts'
 import { processMulti } from '../domain/multi.ts'
 import { chainClient, type ChainPort } from './chain-protocol.ts'
@@ -9,11 +11,12 @@ const noWorker = () => typeof Worker === 'undefined'
 /**
  * Runs effect chains and multitrack effects one at a time in a module worker, with convolution done on the page. The
  * worker is made on the first run and kept for the next; aborting a run terminates it, and the next run makes a new
- * one. Without Worker it runs them on the page.
+ * one. `encodeFlac` encodes a FLAC file on the same worker. Without Worker they all run on the page.
  */
 export function workerRunners(url: URL = new URL('./chain-worker.js', import.meta.url)): {
   runChain: ChainRunner
   runMulti: MultiRunner
+  encodeFlac: (audio: Audio) => Promise<Uint8Array>
 } {
   const client = chainClient((crash) => {
     const worker = new Worker(url, { type: 'module' })
@@ -32,5 +35,6 @@ export function workerRunners(url: URL = new URL('./chain-worker.js', import.met
       noWorker()
         ? processMulti(inputs, sampleRate, step)
         : client.multi({ inputs: inputs.map((w) => [...w]), sampleRate, step }, signal),
+    encodeFlac: async (audio) => (noWorker() ? encodeFlac(audio) : client.flac(audio)),
   }
 }

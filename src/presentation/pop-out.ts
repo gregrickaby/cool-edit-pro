@@ -1,6 +1,6 @@
 // Document Picture-in-Picture plumbing: opens an OS window and moves one element into it. An app addition.
 
-import { customProperties, popOutSize } from './pop-out-model.ts'
+import { copyRootTheme, popOutSize } from './pop-out-model.ts'
 
 /** What a window gives a dialog that draws on its own: the frame clock and the pixel ratio. */
 export type FrameHost = Pick<Window, 'requestAnimationFrame' | 'cancelAnimationFrame' | 'devicePixelRatio'>
@@ -34,7 +34,7 @@ export function popOutAvailable(host: PopOutHost): boolean {
 }
 
 /**
- * Opens an OS window as big as `el`, copies the page's style sheets and the root's custom properties into it,
+ * Opens an OS window as big as `el`, copies the page's style sheets and the root's theme into it and keeps it in step,
  * and moves `el` there. `onHide` runs when the user closes the window. Null where the API is missing.
  */
 export async function popOut(
@@ -56,13 +56,16 @@ export async function popOut(
     link.href = sheet.href
     doc.head.append(link)
   }
-  for (const [name, value] of customProperties(source.documentElement.style)) {
-    doc.documentElement.style.setProperty(name, value)
-  }
+  const sync = () => copyRootTheme(source.documentElement, doc.documentElement)
+  sync()
+  const Observer = (source.defaultView as { MutationObserver?: typeof MutationObserver } | null)?.MutationObserver
+  const observer = Observer ? new Observer(sync) : null
+  observer?.observe(source.documentElement, { attributes: true, attributeFilter: ['style', 'data-theme'] })
   doc.body.style.margin = '0'
   doc.body.append(el)
   const hidden = () => {
     pip.removeEventListener('pagehide', hidden)
+    observer?.disconnect()
     onHide()
   }
   pip.addEventListener('pagehide', hidden)
@@ -70,6 +73,7 @@ export async function popOut(
     window: pip,
     close() {
       pip.removeEventListener('pagehide', hidden)
+      observer?.disconnect()
       pip.close()
     },
   }

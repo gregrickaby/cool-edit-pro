@@ -313,14 +313,12 @@ export function applyClickPopEliminator(
           fft = clickFftSize(Math.trunc((fillEnd - fillStart + 1) * (s.big ? 0.5 : 3.5)))
         }
         fft = clamp(fft, 16, 1024)
-        if (
-          !(
-            s.runStart - fft > readStart &&
-            fft + runEnd < readEnd &&
-            (fillEnd - fillStart) >>> 0 < 5000 &&
-            runEnd - s.runStart > (p.smoothCrackle ? 0 : 1)
-          )
-        ) {
+        if (!(
+          s.runStart - fft > readStart &&
+          fft + runEnd < readEnd &&
+          (fillEnd - fillStart) >>> 0 < 5000 &&
+          runEnd - s.runStart > (p.smoothCrackle ? 0 : 1)
+        )) {
           return
         }
         let rej = clamp(clickThresholdAt(tables.reject, lev), 2, 150)

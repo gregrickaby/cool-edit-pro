@@ -132,14 +132,12 @@ function scanRuns(
       if (fillEnd <= fillStart) return
       let fft = p.fftAuto ? clickFftSize(Math.trunc((fillEnd - fillStart + 1) * 3.5)) : p.fftSize
       fft = clamp(fft, 16, 1024)
-      if (
-        !(
-          s.runStart - fft > lo &&
-          fft + runEnd < hi &&
-          (fillEnd - fillStart) >>> 0 < 5000 &&
-          runEnd - s.runStart > (p.smoothCrackle ? 0 : 1)
-        )
-      ) {
+      if (!(
+        s.runStart - fft > lo &&
+        fft + runEnd < hi &&
+        (fillEnd - fillStart) >>> 0 < 5000 &&
+        runEnd - s.runStart > (p.smoothCrackle ? 0 : 1)
+      )) {
         return
       }
       const from = Math.min(fillStart - MARGIN, fillStart - fft - 1)

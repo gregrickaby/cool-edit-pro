@@ -81,12 +81,12 @@ const tone = (rate: number, seconds: number, channels: 1 | 2): Audio => ({
 
 const view = (b: Uint8Array) => new DataView(b.buffer, b.byteOffset, b.byteLength)
 
-test('supported lists the codecs the browser reports, then FLAC, which needs no WebCodecs', async () => {
+test('supported lists the codecs the browser reports, then FLAC and MP3, which need no WebCodecs', async () => {
   const { host } = fakeHost({ opus: true, aac: false, packetFrames: 960 })
-  assert.deepEqual(await createAudioEncoders(host).supported(), ['opus', 'flac'])
+  assert.deepEqual(await createAudioEncoders(host).supported(), ['opus', 'flac', 'mp3'])
   const both = fakeHost({ opus: true, aac: true, packetFrames: 960 })
-  assert.deepEqual(await createAudioEncoders(both.host).supported(), ['opus', 'aac', 'flac'])
-  assert.deepEqual(await createAudioEncoders(undefined).supported(), ['flac'])
+  assert.deepEqual(await createAudioEncoders(both.host).supported(), ['opus', 'aac', 'flac', 'mp3'])
+  assert.deepEqual(await createAudioEncoders(undefined).supported(), ['flac', 'mp3'])
   await assert.rejects(createAudioEncoders(undefined).encode(tone(48000, 1, 1), 'opus'), /not supported/)
 })
 
@@ -98,6 +98,18 @@ test('flac: the domain encoder makes the file, and WebCodecs is never used', asy
   assert.equal(log.datas.length, 0)
   const bare = await createAudioEncoders(undefined).encode(tone(44100, 1, 2), 'flac')
   assert.equal(String.fromCharCode(...bare.slice(0, 4)), 'fLaC')
+})
+
+test('mp3: the domain encoder makes the file, and WebCodecs is never used', async () => {
+  const { host, log } = fakeHost({ opus: true, aac: true, packetFrames: 960 })
+  const out = await createAudioEncoders(host).encode(tone(44100, 1, 2), 'mp3')
+  assert.equal(out[0], 0xff)
+  assert.equal(out[1]! & 0xe0, 0xe0)
+  assert.equal(log.configs.length, 0)
+  assert.equal(log.datas.length, 0)
+  const bare = await createAudioEncoders(undefined).encode(tone(44100, 1, 2), 'mp3')
+  assert.equal(bare[0], 0xff)
+  assert.equal(String.fromCharCode(...bare.slice(36, 40)), 'Info')
 })
 
 test('opus: encodes 48 kHz audio at 128 kbps in 1 s chunks and wraps it in Ogg', async () => {
@@ -170,4 +182,16 @@ test('FLAC goes to the encoder it is given', async () => {
   const audio: Audio = { format: { sampleRate: 48000, bits: 16, channels: 1 }, data: [new Float32Array(4)] }
   assert.deepEqual(Array.from(await encoders.encode(audio, 'flac')), [7])
   assert.equal(seen[0], audio)
+})
+
+test('MP3 goes to the encoder it is given, with its codec', async () => {
+  const seen: [Audio, string][] = []
+  const encoders = createAudioEncoders(
+    undefined,
+    async (audio, codec) => (seen.push([audio, codec]), new Uint8Array([8])),
+  )
+  const audio: Audio = { format: { sampleRate: 48000, bits: 16, channels: 1 }, data: [new Float32Array(4)] }
+  assert.deepEqual(Array.from(await encoders.encode(audio, 'mp3')), [8])
+  assert.equal(seen[0]![0], audio)
+  assert.equal(seen[0]![1], 'mp3')
 })

@@ -48,15 +48,15 @@ export interface DiskPick {
 /** Where a save went: a file on disk, or a download when the browser has no way to write one. */
 export type DiskSaveResult = { kind: 'disk'; file: DiskFile } | { kind: 'download'; name: string }
 
-/** Encodes audio to an Opus, AAC or FLAC file. Infrastructure wraps the browser's WebCodecs and the FLAC encoder. */
+/** Encodes audio to an Opus, AAC, FLAC or MP3 file. Infrastructure wraps the browser's WebCodecs and the FLAC and MP3 encoders. */
 export interface AudioEncoders {
   /** The codecs this browser can encode. */
   supported(): Promise<readonly AudioCodec[]>
-  /** The bytes of `audio` as an Ogg Opus, M4A (AAC) or FLAC file. Rejects when the codec isn't supported. */
+  /** The bytes of `audio` as an Ogg Opus, M4A (AAC), FLAC or MP3 file. Rejects when the codec isn't supported. */
   encode(audio: Audio, codec: AudioCodec): Promise<Uint8Array>
 }
 
-/** Opening and saving files on disk: WAV, and Opus, M4A or FLAC files through Save As. */
+/** Opening and saving files on disk: WAV, and Opus, M4A, FLAC or MP3 files through Save As. */
 export interface DiskFiles {
   /** Asks for one audio file and reads it. Resolves null when the user cancels. Rejects over `maxBytes`. */
   pick(maxBytes: number): Promise<DiskPick | null>

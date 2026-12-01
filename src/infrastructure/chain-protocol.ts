@@ -3,10 +3,11 @@
 // earlier job can't be read as the current one's.
 
 import { errorText } from '../domain/error-text.ts'
+import type { DomainCodec } from '../application/audio-codec.ts'
 import type { AbortSignalLike } from '../application/ports.ts'
 import type { Audio, Channels, SampleFormat } from '../domain/audio.ts'
-import { encodeFlac } from '../domain/flac.ts'
 import { processChain, type Convolver } from '../domain/dsp.ts'
+import { encodeDomain } from './domain-encode.ts'
 import { processMulti, type MultiStep } from '../domain/multi.ts'
 import type { EffectStep } from '../domain/settings.ts'
 
@@ -27,8 +28,8 @@ export type ChainMessage =
     }
   | { type: 'multi'; job: number; inputs: Float32Array[][]; sampleRate: number; step: MultiStep }
   | { type: 'multiDone'; job: number; waves: Float32Array[][] }
-  | { type: 'flac'; job: number; data: Float32Array[]; format: SampleFormat }
-  | { type: 'flacDone'; job: number; bytes: Uint8Array }
+  | { type: 'encode'; job: number; codec: DomainCodec; data: Float32Array[]; format: SampleFormat }
+  | { type: 'encoded'; job: number; bytes: Uint8Array }
   | { type: 'convolve'; job: number; id: number; samples: Float32Array; coeffs: Float32Array; latency: number }
   | { type: 'convolved'; id: number; samples: Float32Array }
   | { type: 'progress'; job: number; fraction: number }
@@ -67,11 +68,11 @@ export function serveChain(
       } catch (e) {
         port.postMessage({ type: 'error', job, message: errorText(e) } satisfies ChainMessage)
       }
-    } else if (msg.type === 'flac') {
+    } else if (msg.type === 'encode') {
       const { job } = msg
       try {
-        const bytes = encodeFlac({ format: msg.format, data: msg.data })
-        port.postMessage({ type: 'flacDone', job, bytes } satisfies ChainMessage, [bytes.buffer as ArrayBuffer])
+        const bytes = encodeDomain({ format: msg.format, data: msg.data }, msg.codec)
+        port.postMessage({ type: 'encoded', job, bytes } satisfies ChainMessage, [bytes.buffer as ArrayBuffer])
       } catch (e) {
         port.postMessage({ type: 'error', job, message: errorText(e) } satisfies ChainMessage)
       }
@@ -131,7 +132,7 @@ interface Outgoing<T> {
  * stay attached. Aborting the running job stops its worker, and the next job connects a new one; aborting a waiting
  * job only drops it. Both reject with an AbortError. `connect` gets a `crash` callback to call when the worker itself
  * fails: that rejects the running job and the next job connects a new worker. Its `multi` runs a multitrack job on
- * the same queue and worker, and its `flac` encodes a FLAC file there from a copy of the audio.
+ * the same queue and worker, and its `encode` encodes a FLAC or MP3 file there from a copy of the audio.
  */
 export function chainClient(connect: (crash: (message: string) => void) => ChainConnection, convolve: Convolver) {
   let conn: ChainConnection | null = null
@@ -221,13 +222,13 @@ export function chainClient(connect: (crash: (message: string) => void) => Chain
       },
       signal,
     )
-  const flac = (audio: Audio) =>
+  const encode = (audio: Audio, codec: DomainCodec) =>
     enqueue<Uint8Array>({
       message: (id) => {
         const data = audio.data.map((ch) => Float32Array.from(ch))
-        return { message: { type: 'flac', job: id, data, format: audio.format }, transfer: buffers(data) }
+        return { message: { type: 'encode', job: id, codec, data, format: audio.format }, transfer: buffers(data) }
       },
-      result: (msg) => (msg.type === 'flacDone' ? { value: msg.bytes } : undefined),
+      result: (msg) => (msg.type === 'encoded' ? { value: msg.bytes } : undefined),
     })
-  return Object.assign(chain, { multi, flac })
+  return Object.assign(chain, { multi, encode })
 }

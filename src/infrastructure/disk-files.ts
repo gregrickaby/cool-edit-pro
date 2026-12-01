@@ -48,8 +48,9 @@ const CODEC_TYPES: Record<AudioCodec, PickerType> = {
   opus: { description: 'Opus files', accept: { 'audio/ogg': ['.opus', '.ogg'] } },
   aac: { description: 'M4A (AAC) files', accept: { 'audio/mp4': ['.m4a'] } },
   flac: { description: 'FLAC files', accept: { 'audio/flac': ['.flac'] } },
+  mp3: { description: 'MP3 files', accept: { 'audio/mpeg': ['.mp3'] } },
 }
-const CODEC_NAMES: Record<AudioCodec, string> = { opus: 'Opus', aac: 'AAC', flac: 'FLAC' }
+const CODEC_NAMES: Record<AudioCodec, string> = { opus: 'Opus', aac: 'AAC', flac: 'FLAC', mp3: 'MP3' }
 
 const isAbort = (e: unknown) => e instanceof Error && e.name === 'AbortError'
 
@@ -65,7 +66,7 @@ async function writeHandle(handle: HandleLike, bytes: ArrayBuffer): Promise<void
 }
 
 /**
- * Save As writes a WAV, or Opus, M4A or FLAC when `encoders` can, by the file's extension. Without a picker it
+ * Save As writes a WAV, or Opus, M4A, FLAC or MP3 when `encoders` can, by the file's extension. Without a picker it
  * downloads the encoded file for a codec name, and a WAV for any other.
  */
 export function createDiskFiles(host: DiskHost, fallback: DiskFallback, encoders?: AudioEncoders): DiskFiles {

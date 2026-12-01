@@ -201,7 +201,7 @@ function setStatus(msg: string) {
   statusEl.textContent = msg
 }
 
-const audioEncoders = createAudioEncoders(browserEncoderHost(globalThis), workerRunners().encodeFlac)
+const audioEncoders = createAudioEncoders(browserEncoderHost(globalThis), workerRunners().encode)
 const diskFiles = createDiskFiles(
   browserDiskHost(window),
   {

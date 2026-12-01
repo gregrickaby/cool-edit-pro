@@ -24,7 +24,7 @@ Open the app at <https://gregrickaby.github.io/cool-edit-pro/>. For the manual, 
 - Get the sound you remember. Almost every Cool Edit effect is here, and the output matches the original. Each effect has its dialog, Preview, Bypass and factory presets.
 - See what you hear with Frequency Analysis, Phase Analysis and Statistics.
 - Save time on repeat work with scripts, batch processing and Favorites.
-- Bring the files you have. The app opens WAV, MP3, Ogg, Opus, FLAC and M4A, or whatever else the browser can decode. It saves WAV, and in Chrome and Edge also Opus and M4A.
+- Bring the files you have. The app opens WAV, MP3, Ogg, Opus, FLAC and M4A, or whatever else the browser can decode. It saves WAV, FLAC and MP3, and in Chrome and Edge also Opus and M4A.
 - Hand the work to an AI assistant. An MCP server runs the app's effects on WAV files on your computer. See [Use it from an AI assistant (MCP)](#use-it-from-an-ai-assistant-mcp).
 
 ## How it works

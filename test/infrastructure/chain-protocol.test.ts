@@ -5,6 +5,7 @@ import { processChain, type Convolver } from '../../src/domain/dsp.ts'
 import { fftCurve, type EffectStep } from '../../src/domain/settings.ts'
 import { processMulti, type MultiStep } from '../../src/domain/multi.ts'
 import { encodeFlac } from '../../src/domain/flac.ts'
+import { encodeMp3File } from '../../src/domain/mp3.ts'
 import type { Audio } from '../../src/domain/audio.ts'
 import { bandSplitterDefaults } from '../../src/domain/effects/band-splitter.ts'
 import { stretchDefaults } from '../../src/domain/effects/stretch.ts'
@@ -237,8 +238,17 @@ test('a job can name the same input arrays twice', async () => {
 test('a FLAC job encodes in the worker and keeps the input attached', async () => {
   const c = client(direct)
   const audio: Audio = { format: { sampleRate: 44100, bits: 16, channels: 2 }, data: [wave()[0], wave()[0]] }
-  const bytes = await c.run.flac(audio)
+  const bytes = await c.run.encode(audio, 'flac')
   assert.deepEqual(Array.from(bytes), Array.from(encodeFlac(audio)))
+  assert.equal(audio.data[0].length, 256)
+  c.close()
+})
+
+test('an MP3 job encodes in the worker and keeps the input attached', async () => {
+  const c = client(direct)
+  const audio: Audio = { format: { sampleRate: 22050, bits: 16, channels: 2 }, data: [wave()[0], wave()[0]] }
+  const bytes = await c.run.encode(audio, 'mp3')
+  assert.deepEqual(Array.from(bytes), Array.from(encodeMp3File(audio)))
   assert.equal(audio.data[0].length, 256)
   c.close()
 })
@@ -246,13 +256,16 @@ test('a FLAC job encodes in the worker and keeps the input attached', async () =
 test('FLAC and chain jobs share one worker', async () => {
   const c = client(direct)
   await c.run(job([fft]))
-  await c.run.flac({ format: { sampleRate: 48000, bits: 32, channels: 1 }, data: wave() })
+  await c.run.encode({ format: { sampleRate: 48000, bits: 32, channels: 1 }, data: wave() }, 'flac')
   assert.deepEqual(c.counts, { connects: 1, stops: 0 })
   c.close()
 })
 
 test('a FLAC error rejects with its message', async () => {
   const c = client(direct)
-  await assert.rejects(c.run.flac({ format: { sampleRate: 0, bits: 16, channels: 1 }, data: wave() }), /sample rate/)
+  await assert.rejects(
+    c.run.encode({ format: { sampleRate: 0, bits: 16, channels: 1 }, data: wave() }, 'flac'),
+    /sample rate/,
+  )
   c.close()
 })

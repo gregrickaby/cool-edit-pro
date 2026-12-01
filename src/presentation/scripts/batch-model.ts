@@ -46,6 +46,7 @@ const ENCODED: readonly BatchFormat[] = [
   { label: 'Ogg Opus (*.opus)', ext: 'opus', codec: 'opus' },
   { label: 'M4A AAC (*.m4a)', ext: 'm4a', codec: 'aac' },
   { label: 'FLAC (*.flac)', ext: 'flac', codec: 'flac' },
+  { label: 'MP3 (*.mp3)', ext: 'mp3', codec: 'mp3' },
 ]
 
 /** The Output Format choices: WAV, then each encoded format the browser can encode. */

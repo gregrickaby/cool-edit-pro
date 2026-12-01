@@ -82,7 +82,7 @@ The template starts as `*.wav`. Choosing another **Output Format** changes the t
 
 ### Output formats
 
-WAV is always there. Ogg Opus (`.opus`) and M4A AAC (`.m4a`) are listed when the browser can encode them.
+WAV, FLAC (`.flac`) and MP3 (`.mp3`) are always there. MP3 is saved at 192 kbps, and a file at another rate is converted to 32, 44.1 or 48 kHz, as Save As does. Ogg Opus (`.opus`) and M4A AAC (`.m4a`) are listed when the browser can encode them.
 
 ### Format Options and Scan List
 

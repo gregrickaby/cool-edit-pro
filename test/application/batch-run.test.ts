@@ -163,6 +163,16 @@ test('two files with the same output name: the second fails, whatever the case',
   assert.equal(log.includes('open b.mp3'), false)
 })
 
+test('two files whose MP3 output names clash: the second fails', async () => {
+  const { deps } = fakes()
+  const summary = await runBatch([src('a.wav', 'a.mp3'), src('A.flac', 'A.mp3')], deps, abortable().signal)
+  assert.deepEqual(summary.saved, ['a.mp3'])
+  assert.deepEqual(
+    summary.failed.map((f) => f.name),
+    ['A.flac'],
+  )
+})
+
 test('a file that fails to close is listed apart from the failures, and the batch goes on', async () => {
   let closes = 0
   const { deps } = fakes({

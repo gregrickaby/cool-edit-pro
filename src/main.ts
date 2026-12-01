@@ -968,7 +968,7 @@ const batch = createBatchController({
   waveMaxBytes: WAVE_MAX_BYTES,
   pickFiles: pickFileRefs,
   supportedCodecs: () => audioEncoders.supported(),
-  encode: (audio, codec) => audioEncoders.encode(audio, codec),
+  encode: (audio, codec, signal) => audioEncoders.encode(audio, codec, signal),
   encodeWav: (audio) => new Uint8Array(encodeWav(audio)),
   decodeFormat: async (bytes, rate) => (await browserAudioFiles.decode(new Uint8Array(bytes).buffer, rate)).format,
   stopPlayback: () => transport.stopPlayback(),

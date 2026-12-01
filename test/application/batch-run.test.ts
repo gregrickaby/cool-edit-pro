@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { abortable } from '../../src/application/ports.ts'
+import { abortable, type AbortSignalLike } from '../../src/application/ports.ts'
 import { runBatch, type BatchDeps, type BatchPlayResult, type BatchSource } from '../../src/application/batch-run.ts'
 
 const src = (name: string, output: string | null = name.replace(/\.[^.]*$/, '.wav')): BatchSource => ({ name, output })
@@ -114,6 +114,51 @@ test('an abort stops the running player and the batch before the next file', asy
   assert.equal(log.includes('save a.wav'), false)
   assert.equal(log.includes('open b.mp3'), false)
   assert.equal(log.at(-1), 'close')
+})
+
+test('an AbortError from a save after Cancel ends the batch and is not a failure', async () => {
+  const abort = abortable()
+  const { deps, log } = fakes({
+    save: (name, signal) =>
+      new Promise((_, reject) => {
+        log.push(`save ${name}`)
+        signal.addEventListener('abort', () => reject(new DOMException('Aborted.', 'AbortError')))
+        abort.abort()
+      }),
+  })
+  const summary = await runBatch([src('a.mp3'), src('b.mp3')], deps, abort.signal)
+  assert.deepEqual(summary, { saved: [], skipped: [], failed: [], unclosed: [] })
+  assert.equal(log.includes('open b.mp3'), false)
+  assert.equal(log.at(-1), 'close')
+})
+
+test('each save gets its own signal, which the batch abort aborts', async () => {
+  const abort = abortable()
+  const signals: AbortSignalLike[] = []
+  const { deps } = fakes({
+    save: async (_name, signal) => {
+      signals.push(signal)
+      if (signals.length === 2) abort.abort()
+    },
+  })
+  await runBatch([src('a.mp3'), src('b.mp3')], deps, abort.signal)
+  assert.equal(signals.length, 2)
+  assert.notEqual(signals[0], signals[1])
+  assert.notEqual(signals[0], abort.signal)
+  assert.equal(signals[0].aborted, false)
+  assert.equal(signals[1].aborted, true)
+})
+
+test('an error other than the abort after Cancel is still a failure', async () => {
+  const abort = abortable()
+  const { deps } = fakes({
+    save: async () => {
+      abort.abort()
+      throw new Error('The disk is full.')
+    },
+  })
+  const summary = await runBatch([src('a.mp3')], deps, abort.signal)
+  assert.deepEqual(summary.failed, [{ name: 'a.mp3', reason: 'The disk is full.' }])
 })
 
 test('an abort before the start runs nothing', async () => {

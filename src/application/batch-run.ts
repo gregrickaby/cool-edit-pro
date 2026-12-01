@@ -2,7 +2,7 @@
 // runs on it, and the result is saved under its output name, then the file closes again.
 
 import { errorText } from '../domain/error-text.ts'
-import type { AbortSignalLike } from './ports.ts'
+import { abortable, type AbortSignalLike } from './ports.ts'
 import type { ScriptPlayResult } from './script-player.ts'
 
 /** A file to run on: its name, and the name to save it as, or null when the template gives it none. */
@@ -23,8 +23,11 @@ export interface BatchDeps<S extends BatchSource = BatchSource> {
   stop(): void
   /** Whether a file of this name would be replaced. */
   exists(name: string): Promise<boolean>
-  /** Encodes the open wave and writes or downloads it under `name`. */
-  save(name: string): Promise<void>
+  /**
+   * Encodes the open wave and writes or downloads it under `name`. Rejects with an AbortError when `signal` aborts the
+   * encode. Each save gets a fresh signal, so listeners it adds don't outlive the file.
+   */
+  save(name: string, signal: AbortSignalLike): Promise<void>
   /** Removes the file `open` made. */
   close(): Promise<void>
   /** Called before each file, with its index from 0. */
@@ -56,7 +59,11 @@ export async function runBatch<S extends BatchSource>(
   signal: AbortSignalLike,
 ): Promise<BatchSummary> {
   const summary: BatchSummary = { saved: [], skipped: [], failed: [], unclosed: [] }
-  signal.addEventListener('abort', () => deps.stop())
+  let saving: ReturnType<typeof abortable> | null = null
+  signal.addEventListener('abort', () => {
+    deps.stop()
+    saving?.abort()
+  })
   const used = new Set<string>()
   for (const [i, source] of sources.entries()) {
     if (signal.aborted) break
@@ -89,10 +96,16 @@ export async function runBatch<S extends BatchSource>(
       if (signal.aborted) break
       if (!result.ok) fail(result.reason ?? SCRIPT_FAILED)
       else {
-        await deps.save(output)
+        saving = abortable()
+        try {
+          await deps.save(output, saving.signal)
+        } finally {
+          saving = null
+        }
         summary.saved.push(output)
       }
     } catch (e) {
+      if (signal.aborted && e instanceof Error && e.name === 'AbortError') break
       fail(errorText(e))
     } finally {
       await deps.close().catch(() => summary.unclosed.push(source.name))

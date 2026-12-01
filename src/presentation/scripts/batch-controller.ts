@@ -4,7 +4,7 @@
 import { errorText } from '../../domain/error-text.ts'
 import type { AudioCodec } from '../../application/audio-codec.ts'
 import { runBatch } from '../../application/batch-run.ts'
-import type { SessionFiles } from '../../application/ports.ts'
+import type { AbortSignalLike, SessionFiles } from '../../application/ports.ts'
 import { ScriptPlayer } from '../../application/script-player.ts'
 import { createScriptHost, unattended, type ScriptHostDeps } from '../../application/script-host.ts'
 import type { Session } from '../../application/session.ts'
@@ -31,7 +31,7 @@ export interface BatchControllerDeps {
   waveMaxBytes: number
   pickFiles: (accept: string, maxBytes: number) => Promise<BatchFile[]>
   supportedCodecs: () => Promise<readonly AudioCodec[]>
-  encode: (audio: Audio, codec: AudioCodec) => Promise<Uint8Array>
+  encode: (audio: Audio, codec: AudioCodec, signal?: AbortSignalLike) => Promise<Uint8Array>
   encodeWav: (audio: Audio) => Uint8Array
   decodeFormat: (bytes: Uint8Array, rate: number) => Promise<SampleFormat>
   stopPlayback: () => void
@@ -94,7 +94,8 @@ export function createBatchController(deps: BatchControllerDeps): BatchControlle
       },
     })
     const { codec } = req.format
-    const encode = (audio: Audio) => (codec ? deps.encode(audio, codec) : Promise.resolve(deps.encodeWav(audio)))
+    const encode = (audio: Audio, signal: AbortSignalLike) =>
+      codec ? deps.encode(audio, codec, signal) : Promise.resolve(deps.encodeWav(audio))
     const sources = req.files.map((f) => ({ ...f, output: batchOutputName(f.name, req.template) }))
     try {
       const summary = await runBatch(
@@ -124,9 +125,9 @@ export function createBatchController(deps: BatchControllerDeps): BatchControlle
             existing ??= sessionFiles.list(folder).then((names) => new Set(names.map((n) => n.toLowerCase())))
             return (await existing).has(name.toLowerCase())
           },
-          save: async (name) => {
+          save: async (name, signal) => {
             if (session.openId !== tempId) throw new Error('Another file was opened during the batch.')
-            const bytes = await encode(session.editor.audio)
+            const bytes = await encode(session.editor.audio, signal)
             if (req.folder) await sessionFiles.write(req.folder, name, bytes)
             else sessionFiles.download(name, bytes)
           },

@@ -1017,8 +1017,10 @@ installKeyRouting({
 
 session.onFilesChanged = () => files.render()
 
+/** True while closing the page would lose a save in progress or a take. */
+const unsaved = () => session.savePending || multitrackSaver.pending || transport.recording
 window.addEventListener('beforeunload', (e) => {
-  if (session.savePending || multitrackSaver.pending || transport.recording) e.preventDefault()
+  if (unsaved()) e.preventDefault()
 })
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'hidden') return
@@ -1046,6 +1048,7 @@ async function init() {
   render()
   if (multitrackShell.wasShown()) multitrackShell.show(true)
   document.documentElement.classList.remove('booting')
+  import('./presentation/offline.ts').then((m) => m.registerOfflineWorker(setStatus, () => !unsaved())).catch(() => {})
   await navigator.storage?.persist?.()
   await transport.listDevices().catch(() => {})
   await refreshFree().catch(() => {})
@@ -1055,4 +1058,3 @@ async function init() {
 init()
   .catch((e: unknown) => setStatus(`Startup failed: ${errorText(e)}`))
   .finally(() => document.documentElement.classList.remove('booting'))
-import('./presentation/offline.ts').then((m) => m.registerOfflineWorker()).catch(() => {})

@@ -60,6 +60,19 @@ self.addEventListener('activate', (event) => {
   )
 })
 
+// A page that loads under the old version asks to switch. Other open pages of the app still run the old version's
+// code, so the new one waits for them to close instead. A waiting worker controls no page, so it counts every
+// window, then keeps the app's own.
+self.addEventListener('message', (event) => {
+  if (event.data !== 'skip-waiting') return
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then((pages) => pages.filter((p) => p.url.startsWith(scope())))
+      .then((pages) => (pages.length <= 1 ? self.skipWaiting() : undefined)),
+  )
+})
+
 self.addEventListener('fetch', (event) => {
   const request = event.request
   if (request.method !== 'GET') return

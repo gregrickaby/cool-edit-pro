@@ -5,6 +5,7 @@ import {
   hasPyramid,
   pyramidFor,
   pyramidPeaks,
+  rangeOf,
   viewPeaks,
 } from '../../../src/presentation/edit-view/peak-pyramid.ts'
 import { computePeaks } from '../../../src/presentation/waveform.ts'
@@ -73,4 +74,30 @@ test('viewPeaks scans zoomed-in views directly and only builds a pyramid when zo
   const far = { start: 0, spp: 4000 }
   assert.deepEqual(viewPeaks(samples, far, 1000), computePeaks(samples, far, 1000))
   assert.equal(hasPyramid(samples), true)
+})
+
+test('rangeOf matches a direct scan for short and long ranges', () => {
+  const next = rng(7)
+  const samples = Float32Array.from({ length: 400000 }, () => next() * 2 - 1)
+  const out = new Float32Array(2)
+  for (const [lo, hi] of [
+    [0, 1],
+    [5, 5],
+    [10, 200],
+    [100, 5000],
+    [3, 399999],
+    [0, 400000],
+    [70000, 330000],
+    [-10, 50],
+    [399990, 500000],
+  ]) {
+    rangeOf(samples, lo, hi, out)
+    let min = Infinity
+    let max = -Infinity
+    for (let i = Math.max(0, lo); i < Math.min(samples.length, hi); i++) {
+      if (samples[i] < min) min = samples[i]
+      if (samples[i] > max) max = samples[i]
+    }
+    assert.deepEqual([...out], [min, max], `${lo}..${hi}`)
+  }
 })

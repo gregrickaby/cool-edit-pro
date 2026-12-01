@@ -103,6 +103,31 @@ export function pyramidPeaks(samples: Float32Array, view: View, width: number): 
 // Up to this many samples in view, a direct scan takes about a millisecond, so no pyramid is built.
 const DIRECT_SCAN_SAMPLES = 2 ** 20
 
+// A range this short is scanned directly; a longer one reads the pyramid, built once per array.
+const RANGE_DIRECT_SAMPLES = 4096
+
+/**
+ * The min and max of `samples` over [lo, hi), clamped to the array, written to `out[0]` and `out[1]` (in place).
+ * An empty range gives Infinity and -Infinity.
+ */
+export function rangeOf(samples: Float32Array, lo: number, hi: number, out: Float32Array): void {
+  const a = Math.max(0, lo)
+  const b = Math.min(samples.length, hi)
+  range[0] = Infinity
+  range[1] = -Infinity
+  if (b - a <= RANGE_DIRECT_SAMPLES) {
+    for (let i = a; i < b; i++) {
+      const s = samples[i]
+      if (s < range[0]) range[0] = s
+      if (s > range[1]) range[1] = s
+    }
+  } else {
+    scan(samples, pyramidFor(samples), a, b, BLOCK_SIZES.length - 1)
+  }
+  out[0] = range[0]
+  out[1] = range[1]
+}
+
 /** True once a pyramid exists for `samples`. */
 export function hasPyramid(samples: Float32Array): boolean {
   return pyramids.has(samples)

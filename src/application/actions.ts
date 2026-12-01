@@ -101,6 +101,8 @@ export type ActionName = (typeof ACTION_NAMES)[number]
 
 export interface ActionState {
   busy: boolean
+  /** An insert take is recording into the open file, so nothing may change it until Stop. */
+  recording: boolean
   hasAudio: boolean
   hasSelection: boolean
   fileOpen: boolean
@@ -113,30 +115,34 @@ export interface ActionState {
 
 /** Effects and favorites run on the open audio while nothing else is processing. */
 export function canRunEffects(s: ActionState): boolean {
-  return !s.busy && s.hasAudio
+  return !s.busy && !s.recording && s.hasAudio
 }
 
 /** Generators run at the cursor of the open file, even an empty one, while nothing else is processing. */
 export function canGenerate(s: ActionState): boolean {
-  return !s.busy && s.fileOpen
+  return !s.busy && !s.recording && s.fileOpen
 }
 
-/** Which actions can run now. Nothing runs while an effect is processing. */
+/**
+ * Which actions can run now. Nothing runs while an effect is processing. While an insert take records, nothing that
+ * changes the open file or opens another runs; selecting, zooming and the transport still do.
+ */
 export function enabledActions(s: ActionState): Record<ActionName, boolean> {
   const audio = !s.busy && s.hasAudio
   const sel = !s.busy && s.hasSelection
   const file = !s.busy && s.fileOpen
+  const edit = !s.busy && !s.recording
   return {
-    undo: !s.busy && s.canUndo,
-    redo: !s.busy && s.canRedo,
-    cut: sel,
+    undo: edit && s.canUndo,
+    redo: edit && s.canRedo,
+    cut: edit && sel,
     copy: sel,
-    paste: file && s.hasClipboard,
-    delete: sel,
-    silence: sel,
-    invert: audio,
-    reverse: audio,
-    trim: sel,
+    paste: edit && file && s.hasClipboard,
+    delete: edit && sel,
+    silence: edit && sel,
+    invert: edit && audio,
+    reverse: edit && audio,
+    trim: edit && sel,
     'select-all': audio,
     'zoom-in': audio,
     'zoom-out': audio,
@@ -150,14 +156,14 @@ export function enabledActions(s: ActionState): Record<ActionName, boolean> {
     'go-end': audio,
     rewind: audio,
     ff: audio,
-    new: !s.busy,
-    import: !s.busy,
+    new: edit,
+    import: edit,
     export: file,
     save: file,
     'save-copy': file,
     'export-raw': file,
-    'delete-file': file,
-    'close-file': file,
+    'delete-file': edit && file,
+    'close-file': edit && file,
     play: audio,
     pause: audio,
     'play-end': audio,
@@ -167,16 +173,16 @@ export function enabledActions(s: ActionState): Record<ActionName, boolean> {
     'edit-left': audio && s.stereo,
     'edit-right': audio && s.stereo,
     'edit-both': audio && s.stereo,
-    'adjust-rate': file,
-    'edit-tempo': file,
-    'convert-type': file,
+    'adjust-rate': edit && file,
+    'edit-tempo': edit && file,
+    'convert-type': edit && file,
     'generate-silence': canGenerate(s),
     'frequency-analysis': audio,
     'phase-analysis': audio,
     'help-contents': true,
     'help-search': true,
-    'insert-multitrack': audio,
-    'toggle-view': !s.busy,
+    'insert-multitrack': edit && audio,
+    'toggle-view': edit,
     'close-session': false,
     'close-session-waves': false,
     'save-mixdown': false,
@@ -188,7 +194,7 @@ export function enabledActions(s: ActionState): Record<ActionName, boolean> {
     mixer: false,
     'session-props': false,
     metronome: false,
-    scripts: !s.busy,
+    scripts: edit,
     'mixdown-all': false,
     'mixdown-selected': false,
     'mixdown-all-mono': false,

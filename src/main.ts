@@ -277,6 +277,10 @@ const transport = new Transport({
   },
   live: {
     start: (channels, mode) => {
+      if (!takeToMultitrack) {
+        session.startTake(mode)
+        updateButtons()
+      }
       if (!displayPrefs.liveUpdate) return
       const take = new LiveTake(channels)
       liveTake = take
@@ -295,6 +299,8 @@ const transport = new Transport({
       liveTake = null
       mtView.setLive(null)
       wave.setLive(null)
+      session.endTake()
+      updateButtons()
     },
   },
   workletUrl: 'dist/infrastructure/recorder-worklet.js',

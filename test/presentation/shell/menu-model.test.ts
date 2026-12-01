@@ -466,6 +466,7 @@ test('both views have the same Help menu', () => {
 test("actionEnabled gives what the buttons show, so a shortcut can't run a disabled action", () => {
   const idle = {
     busy: false,
+    recording: false,
     hasAudio: true,
     hasSelection: false,
     fileOpen: true,

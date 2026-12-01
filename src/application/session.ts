@@ -87,6 +87,11 @@ function fit(c: Float32Array, frames: number): Float32Array {
   return out
 }
 
+/** Where a take goes, fixed when Record is pressed: into an open file's range and channels, or a new file. */
+type TakeTarget =
+  | { kind: 'insert'; fileId: string; at: number; replaced: number; lanes: readonly number[]; format: SampleFormat }
+  | { kind: 'new'; format: SampleFormat }
+
 export class Session {
   readonly editor: Editor
   files: FileMeta[] = []
@@ -100,6 +105,8 @@ export class Session {
   // Counts the editor loads, so an effect that finishes after another file opened drops its result.
   #loads = 0
   #saver: ReturnType<typeof autosaver<{ id: string; audio: Audio }>>
+  // Where the take being recorded goes, fixed when Record is pressed.
+  #take: TakeTarget | null = null
 
   constructor(deps: SessionDeps) {
     this.#d = { ...deps }
@@ -163,6 +170,7 @@ export class Session {
 
   /** Opens a saved file, after any effect still running. Returns false if it no longer exists. */
   async open(id: string): Promise<boolean> {
+    if (this.recordingTake) return false
     await this.#work
     await this.flush()
     const rec = await this.#d.store.get(id)
@@ -173,8 +181,9 @@ export class Session {
     return true
   }
 
-  /** Saves new audio as a file and opens it. */
+  /** Saves new audio as a file and opens it. Throws while an insert take records, before saving anything. */
   async create(name: string, audio: Audio): Promise<FileMeta> {
+    if (this.recordingTake) throw new Error('Stop recording first.')
     const rec = await this.#d.store.create(name, audio)
     await this.open(rec.id)
     return rec
@@ -227,6 +236,7 @@ export class Session {
 
   /** Deletes the open file and drops its unsaved edit, then opens the first file left. Returns whether one opened. The caller confirms first. */
   async deleteOpen(): Promise<boolean> {
+    if (this.recordingTake) return false
     await this.#work
     const id = this.openId
     if (!id) return false
@@ -241,6 +251,7 @@ export class Session {
 
   /** Deletes a file without opening another. When it is the open one, nothing is open after. */
   async removeFile(id: string): Promise<void> {
+    if (this.recordingTake) return
     await this.#work
     if (id === this.openId) {
       await this.#saver.cancel()
@@ -272,36 +283,67 @@ export class Session {
     await this.refresh()
   }
 
-  /** Where a recording started now will land, for drawing it live: in the open file, or as a new take. */
-  liveLayout(mode: RecordMode): LiveLayout {
-    if (this.#recordMode(mode) === 'insert' && this.openId) {
-      const { editor } = this
-      const sel = editor.selection
-      return {
-        file: editor.data,
-        at: sel?.start ?? editor.cursor,
-        replaced: sel ? sel.end - sel.start : 0,
-        lanes: editor.lanes,
-      }
+  /**
+   * Fixes where the take being recorded goes: into the open file at the cursor or selection and channels as they are
+   * now, or as a new take. Until `finishRecording` or `endTake`, an insert take blocks edits, Undo and file changes.
+   */
+  startTake(mode: RecordMode): void {
+    this.#take = this.#target(mode)
+  }
+
+  /** Drops the take fixed by `startTake`, for a recording that ended without `finishRecording`. */
+  endTake(): void {
+    this.#take = null
+  }
+
+  /** Whether an insert take is recording into the open file. */
+  get recordingTake(): boolean {
+    return this.#take?.kind === 'insert'
+  }
+
+  #target(mode: RecordMode): TakeTarget {
+    const format = this.recordFormat(mode)
+    if (this.#recordMode(mode) !== 'insert' || !this.openId) return { kind: 'new', format }
+    const { editor } = this
+    const sel = editor.selection
+    return {
+      kind: 'insert',
+      fileId: this.openId,
+      at: sel?.start ?? editor.cursor,
+      replaced: sel ? sel.end - sel.start : 0,
+      lanes: [...editor.lanes],
+      format,
     }
-    const { channels } = this.recordFormat(mode)
+  }
+
+  /** Where a recording will land, for drawing it live: in the open file, or as a new take. The started take's, if any. */
+  liveLayout(mode: RecordMode): LiveLayout {
+    const take = this.#take ?? this.#target(mode)
+    if (take.kind === 'insert') {
+      return { file: this.editor.data, at: take.at, replaced: take.replaced, lanes: take.lanes }
+    }
+    const { channels } = take.format
     return { file: [], at: 0, replaced: 0, lanes: Array.from({ length: channels }, (_, c) => c) }
   }
 
-  /** Inserts recorded blocks (one array per channel each) into the open file, or saves them as a new take. */
+  /**
+   * Inserts recorded blocks (one array per channel each) into the open file, or saves them as a new take, where
+   * `startTake` fixed it, or where `mode` puts it now when no take was started.
+   */
   async finishRecording(chunks: readonly Channels[], mode: RecordMode): Promise<RecordResult> {
-    const format = this.recordFormat(mode)
+    const take = this.#take ?? this.#target(mode)
+    this.#take = null
     const data = concat(chunks)
     const lengthSamples = data[0]?.length ?? 0
     if (lengthSamples === 0) return { kind: 'empty' }
-    if (this.#recordMode(mode) === 'insert' && this.openId) {
+    if (take.kind === 'insert' && take.fileId === this.openId) {
       const wasEmpty = this.editor.length === 0
-      this.editor.insert(data)
+      this.editor.insertAt(data, take.at, take.at + take.replaced, take.lanes)
       if (wasEmpty) return { kind: 'filled', name: this.openFile?.name ?? '', lengthSamples }
       return { kind: 'inserted', lengthSamples }
     }
     const name = nextTakeName(this.files)
-    await this.create(name, { format, data })
+    await this.create(name, { format: take.format, data })
     return { kind: 'created', name }
   }
 
@@ -325,7 +367,7 @@ export class Session {
     } = {},
   ): Promise<number | null> {
     const generate = isGeneratorChain(steps)
-    if (this.busy || (generate ? !this.openId : !this.editor.length)) return null
+    if (this.busy || this.recordingTake || (generate ? !this.openId : !this.editor.length)) return null
     const { signal, onProgress } = opts
     if (signal?.aborted) return null
     const end = this.#begin()
@@ -578,7 +620,7 @@ export class Session {
    * Returns false when no file is open or an effect is running.
    */
   convertSampleType(opts: ConvertOptions): boolean {
-    if (this.busy || !this.openId) return false
+    if (this.busy || this.recordingTake || !this.openId) return false
     this.editor.replaceAudio(convertAudio(this.editor.audio, opts))
     return true
   }
@@ -589,13 +631,13 @@ export class Session {
    * is the same.
    */
   adjustSampleRate(sampleRate: number): boolean {
-    if (this.busy || !this.openId) return false
+    if (this.busy || this.recordingTake || !this.openId) return false
     return this.editor.setSampleRate(sampleRate)
   }
 
   /** Starts a Draw stroke from the phase plot on the open stereo file. False when none is open or an effect runs. */
   beginDraw(): boolean {
-    if (this.busy || !this.openId) return false
+    if (this.busy || this.recordingTake || !this.openId) return false
     return this.editor.beginDraw()
   }
 
@@ -613,6 +655,7 @@ export class Session {
     const e = this.editor
     return {
       busy: this.busy,
+      recording: this.recordingTake,
       hasAudio: e.length > 0,
       hasSelection: !!e.selection,
       fileOpen: !!this.openId,

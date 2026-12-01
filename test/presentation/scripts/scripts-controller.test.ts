@@ -11,6 +11,7 @@ const noop = () => {}
 
 const READY: ActionState = {
   busy: false,
+  recording: false,
   hasAudio: true,
   hasSelection: true,
   fileOpen: true,

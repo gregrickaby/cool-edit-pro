@@ -5,7 +5,7 @@ What each module does. Read the entries for the files a task touches, and update
 `src/` is split into layers (see `docs/standards.md`):
 
 - `src/main.ts`: the entry point and the `actions` table. Presentation can't import infrastructure, so `main.ts` builds the adapters and passes them to the presentation modules. Keep logic out of it, so it can be tested.
-- `src/application/session.ts`: use cases on the open file: create, open, import, export, delete (`deleteOpen`, or `removeFile` for a batch file, which opens no other), rename, record, run an effect, autosave. `actions.ts` decides which actions are enabled. `ports.ts` holds the interfaces infrastructure implements.
+- `src/application/session.ts`: use cases on the open file: create, open, import, export, delete (`deleteOpen`, or `removeFile` for a batch file, which opens no other), rename, record, run an effect, autosave. `startTake` fixes where a take lands when Record is pressed, and `finishRecording` saves it there; an insert take sets `recording` in `actionState()`, which blocks edits and file changes until Stop. `actions.ts` decides which actions are enabled. `ports.ts` holds the interfaces infrastructure implements.
 - `src/application/presets.ts`: `PresetLibrary` lists the built-in and saved presets and favorites, and saves, renames, deletes, imports, and exports them.
 - `src/application/store.ts`: saved files and the debounced autosaver. Metadata, edited samples, and raw samples are separate stores, so saving an edit can't touch the raw copy.
 - `src/domain/editor.ts`: cursor, selection, clipboard, undo. Built on `edits.ts` (pure buffer ops) and `history.ts`. Each undo step stores only the frames it changed, and `lastChange` gives the frame range the last edit, undo or redo touched.

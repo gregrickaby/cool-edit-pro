@@ -36,6 +36,7 @@ function setup(f: Fakes = {}) {
   const watched: Promise<boolean>[] = []
   const state: ActionState = {
     busy: false,
+    recording: false,
     hasAudio: true,
     hasSelection: false,
     fileOpen: true,

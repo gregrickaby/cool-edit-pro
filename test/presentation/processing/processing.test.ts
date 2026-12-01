@@ -33,6 +33,7 @@ function setup(f: Fakes = {}) {
   let recorded: { steps: readonly EffectStep[]; before: string } | undefined
   const state: ActionState = {
     busy: false,
+    recording: false,
     hasAudio: true,
     hasSelection: false,
     fileOpen: true,

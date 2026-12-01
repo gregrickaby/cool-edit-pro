@@ -287,6 +287,76 @@ test('inserting a stereo clip into a mono file takes it down to mono', async () 
   assert.deepEqual(Array.from(session.editor.data[0]), [1, 3, 4, 2])
 })
 
+test('an insert take lands where it was when Record was pressed, whatever moves before Stop', async () => {
+  const { session } = setup()
+  await session.create('A', mono(1, 2, 3, 4))
+  session.editor.select(1, 2)
+  session.startTake('insert')
+  session.editor.select(0, 4)
+  session.editor.setCursor(3)
+  const layout = session.liveLayout('new')
+  assert.deepEqual(
+    { at: layout.at, replaced: layout.replaced, lanes: layout.lanes },
+    { at: 1, replaced: 1, lanes: [0] },
+  )
+  const r = await session.finishRecording([block([9, 9])], 'new')
+  assert.deepEqual(r, { kind: 'inserted', lengthSamples: 2 })
+  assert.deepEqual(Array.from(session.editor.data[0]), [1, 9, 9, 3, 4])
+  assert.equal(session.files.length, 1)
+})
+
+test('an insert take keeps the channel picked at Record', async () => {
+  const { session } = setup(stereoFmt)
+  await session.create('S', { format: stereoFmt, data: [new Float32Array([1, 2]), new Float32Array([3, 4])] })
+  session.editor.setChannel('right')
+  session.editor.setCursor(1)
+  session.startTake('insert')
+  session.editor.setChannel('both')
+  await session.finishRecording([block([9], [9])], 'insert')
+  assert.deepEqual(
+    session.editor.data.map((c) => Array.from(c)),
+    [
+      [1, 0, 2],
+      [3, 9, 4],
+    ],
+  )
+})
+
+test('a take started in new mode stays a new take', async () => {
+  const { session } = setup()
+  await session.create('A', mono(1, 2))
+  session.startTake('new')
+  const r = await session.finishRecording([block([9])], 'insert')
+  assert.equal(r.kind, 'created')
+  assert.deepEqual(Array.from(session.editor.data[0]), [9])
+})
+
+test('edits, Undo and file changes are blocked while an insert take records', async () => {
+  const { session } = setup()
+  const b = await session.create('B', mono(5))
+  await session.create('A', mono(1, 2))
+  assert.equal(session.actionState().recording, false)
+  session.startTake('insert')
+  assert.equal(session.actionState().recording, true)
+  assert.equal(await session.open(b.id), false)
+  await assert.rejects(session.create('C', mono(1)), /Stop recording/)
+  assert.equal(session.files.length, 2)
+  assert.equal(await session.runEffect([{ effect: 'dynamics', params: compressor }]), null)
+  session.endTake()
+  assert.equal(session.actionState().recording, false)
+  session.startTake('insert')
+  await session.finishRecording([block([9])], 'insert')
+  assert.equal(session.actionState().recording, false)
+})
+
+test('a take started in new mode blocks nothing', async () => {
+  const { session } = setup()
+  await session.create('A', mono(1, 2))
+  session.startTake('new')
+  assert.equal(session.actionState().recording, false)
+  session.endTake()
+})
+
 test('insert mode with no open file makes a new take', async () => {
   const { session } = setup()
   assert.deepEqual(await session.finishRecording([block([1])], 'insert'), {
@@ -551,6 +621,7 @@ test('actionState reflects the editor and the open file', async () => {
   session.editor.copy()
   assert.deepEqual(session.actionState(), {
     busy: false,
+    recording: false,
     hasAudio: true,
     hasSelection: true,
     fileOpen: true,

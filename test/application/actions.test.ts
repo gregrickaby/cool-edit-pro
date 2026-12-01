@@ -10,6 +10,7 @@ import {
 
 const idle: ActionState = {
   busy: false,
+  recording: false,
   hasAudio: false,
   hasSelection: false,
   fileOpen: false,
@@ -32,6 +33,47 @@ test('every action has an enabled state', () => {
 test('with no file, only new, import, scripts, help, the view switch and the transport are enabled', () => {
   assert.deepEqual(on(idle), ['help-contents', 'help-search', 'import', 'new', 'rec', 'scripts', 'stop', 'toggle-view'])
   assert.equal(enabledActions({ ...idle, busy: true }).scripts, false)
+})
+
+test('an insert take blocks edits, effects, Undo and file changes, but not selecting, zooming or the transport', () => {
+  const ready: ActionState = {
+    ...idle,
+    hasAudio: true,
+    hasSelection: true,
+    fileOpen: true,
+    hasClipboard: true,
+    canUndo: true,
+    canRedo: true,
+    stereo: true,
+  }
+  const rec = enabledActions({ ...ready, recording: true })
+  for (const name of [
+    'undo',
+    'redo',
+    'cut',
+    'paste',
+    'delete',
+    'silence',
+    'invert',
+    'reverse',
+    'trim',
+    'new',
+    'import',
+    'delete-file',
+    'close-file',
+    'adjust-rate',
+    'edit-tempo',
+    'convert-type',
+    'generate-silence',
+    'scripts',
+    'toggle-view',
+    'insert-multitrack',
+  ] as const)
+    assert.equal(rec[name], false, name)
+  for (const name of ['copy', 'select-all', 'zoom-in', 'zoom-sel', 'go-start', 'stop', 'rec', 'edit-left'] as const)
+    assert.equal(rec[name], true, name)
+  assert.equal(canRunEffects({ ...ready, recording: true }), false)
+  assert.equal(canGenerate({ ...ready, recording: true }), false)
 })
 
 test('Insert in Multitrack needs audio and no running effect', () => {
@@ -92,6 +134,7 @@ test('undo and redo follow the history', () => {
 test('only help is enabled while busy', () => {
   const all = {
     busy: true,
+    recording: false,
     hasAudio: true,
     hasSelection: true,
     fileOpen: true,

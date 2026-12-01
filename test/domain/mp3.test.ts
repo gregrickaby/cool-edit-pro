@@ -13,12 +13,15 @@ import {
   SAMPLES_PER_FRAME,
   blockTypeSequence,
   encodeMp3,
+  encodeMp3File,
+  mp3RateHz,
   nextBlockType,
   packQuantizedFrame,
   packQuantizedStream,
   type QuantizedFrame,
   type QuantizedGranule,
 } from '../../src/domain/mp3.ts'
+import { resample } from '../../src/domain/resample.ts'
 import { analyzeGranule, createChannelFilterbank } from '../../src/domain/mp3-filterbank.ts'
 import { analyzePsy, createPsyResult, createPsyState } from '../../src/domain/mp3-psy.ts'
 import { HUFFMAN_TABLES, MPEG1_RATES } from '../../src/domain/mp3-tables.ts'
@@ -1065,4 +1068,59 @@ test('the encoder runs at more than 10 times real time', { skip: !!process.env.C
   encodeMp3(makeAudio(data, rateHz))
   const elapsed = (performance.now() - started) / 1000
   assert.ok(seconds / elapsed > 10, `${(seconds / elapsed).toFixed(1)} times real time`)
+})
+
+// ---- Files at any sample rate ----
+
+/** The sample count the Info frame's tag promises: the audio frames' samples less the delay and padding. */
+function taggedLength(bytes: Uint8Array, channels: number): number {
+  const tag = readTag(bytes, channels)
+  return tag.frames * SAMPLES_PER_FRAME - tag.delay - tag.padding
+}
+
+test('mp3RateHz picks the nearest supported rate in a whole ratio, else the nearest', () => {
+  const table: [number, number][] = [
+    [8000, 32000],
+    [11025, 44100],
+    [16000, 32000],
+    [22050, 44100],
+    [24000, 48000],
+    [32000, 32000],
+    [44100, 44100],
+    [46000, 44100],
+    [47000, 48000],
+    [48000, 48000],
+    [88200, 44100],
+    [96000, 48000],
+    [176400, 44100],
+    [192000, 48000],
+    [37800, 32000],
+  ]
+  for (const [from, to] of table) assert.equal(mp3RateHz(from), to, `${from} Hz`)
+})
+
+test('encodeMp3File resamples unsupported rates to the MP3 rate mp3RateHz picks', () => {
+  for (const [fromHz, toHz] of [
+    [22050, 44100],
+    [88200, 44100],
+    [96000, 48000],
+  ] as const) {
+    const tone = sine(1000, 0.5, fromHz)
+    const bytes = encodeMp3File(makeAudio([tone, tone], fromHz))
+    walkFrames(bytes, toHz, 2)
+    const expected = resample(tone, { fromHz, toHz, quality: 400, prePost: true }).length
+    assert.equal(taggedLength(bytes, 2), expected, `${fromHz} Hz`)
+  }
+})
+
+test('encodeMp3File leaves a supported rate to encodeMp3', () => {
+  const audio = makeAudio([sine(440, 0.3, 44100)], 44100)
+  assert.deepEqual(encodeMp3File(audio), encodeMp3(audio))
+})
+
+test('encodeMp3File takes empty and mono input at an unsupported rate', () => {
+  const empty = encodeMp3File(makeAudio([new Float32Array(0), new Float32Array(0)], 22050))
+  assert.equal(readTag(empty, 2).id, 'Info')
+  const mono = encodeMp3File(makeAudio([sine(500, 0.2, 22050)], 22050))
+  walkFrames(mono, 44100, 1)
 })

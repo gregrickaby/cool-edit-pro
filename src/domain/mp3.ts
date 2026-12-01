@@ -15,6 +15,7 @@ import {
   analyzeGranule,
   createChannelFilterbank,
 } from './mp3-filterbank.ts'
+import { resample } from './resample.ts'
 import { PE_SWITCH_BITS, type PsyResult, analyzePsy, createPsyResult, createPsyState } from './mp3-psy.ts'
 import {
   BITRATE_192_INDEX,
@@ -1399,4 +1400,27 @@ export function packQuantizedStream(sampleRateHz: number, frames: readonly Quant
 /** Packs one MPEG-1 frame from already quantised granules: two for mono, four for stereo in granule-major order. */
 export function packQuantizedFrame(sampleRateHz: number, granules: readonly QuantizedGranule[]): Uint8Array {
   return packQuantizedStream(sampleRateHz, [{ granules }])
+}
+
+/**
+ * The MP3 sample rate for a file at `rateHz`: 32000, 44100 or 48000. The nearest one in a whole ratio to `rateHz`
+ * (88.2 kHz to 44.1, 22.05 kHz to 44.1), which keeps the resample cheap, else the nearest.
+ */
+export function mp3RateHz(rateHz: number): number {
+  const rates = MPEG1_RATES.map((r) => r.rateHz)
+  const whole = rates.filter((r) => Math.max(r, rateHz) % Math.min(r, rateHz) === 0)
+  const pool = whole.length > 0 ? whole : rates
+  return pool.reduce((best, r) => (Math.abs(r - rateHz) < Math.abs(best - rateHz) ? r : best))
+}
+
+/**
+ * Encodes `audio` as an MP3 at any sample rate. A rate MP3 can't carry is resampled first, to the rate `mp3RateHz`
+ * picks; the input arrays are left as they are.
+ */
+export function encodeMp3File(audio: Audio): Uint8Array {
+  const { sampleRate: fromHz } = audio.format
+  const toHz = mp3RateHz(fromHz)
+  if (toHz === fromHz) return encodeMp3(audio)
+  const data = audio.data.map((ch) => resample(ch, { fromHz, toHz, quality: 400, prePost: true }))
+  return encodeMp3({ format: { ...audio.format, sampleRate: toHz }, data })
 }

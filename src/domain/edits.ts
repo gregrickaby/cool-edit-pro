@@ -32,6 +32,17 @@ export function replaceRange(src: Channels, start: number, end: number, clip: Ch
 }
 
 /**
+ * Where a recording in progress lands when it is saved, so the view can draw it early. `at` and `replaced` are in
+ * frames: the take starts at `at` and swaps the `replaced` frames after it. `file` is empty for a new take.
+ */
+export interface LiveLayout {
+  file: readonly Float32Array[]
+  at: number
+  replaced: number
+  lanes: readonly number[]
+}
+
+/**
  * Swaps samples `start` to `end` for `clip` in the channels listed in `lanes` (one clip array per lane).
  * The other channels are kept as they are when the length doesn't change, and get silence in its place when it does,
  * so every channel stays the same length.

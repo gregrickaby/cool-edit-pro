@@ -10,10 +10,12 @@ The app records from your mic as uncompressed audio.
 
 A take makes a new file. New recordings are 48 kHz stereo 32-bit float.
 
+The wave draws as you record, and the view scrolls to keep up. A new take shows about 10 seconds at a time. Clicking or dragging on the wave does nothing until you press Stop, and nothing is saved until then.
+
 ## Record into a file
 
 - If the open file is empty, such as one from **File > New**, the take fills it and keeps its name and format.
-- Pick **Insert at cursor** to drop the take into the open file at the cursor. With a selection, the take replaces it.
+- Pick **Insert at cursor** to drop the take into the open file at the cursor. With a selection, the take replaces it. The take draws in place as it records, and the audio after it moves along.
 
 ## The raw recording
 

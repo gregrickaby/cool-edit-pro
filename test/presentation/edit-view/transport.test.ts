@@ -80,9 +80,27 @@ class FakeContext {
   close = () => Promise.reject(new Error('The context is already closed.'))
 }
 g.AudioContext = FakeContext
-g.AudioWorkletNode = class extends FakeNode {
-  port = { postMessage() {}, onmessage: null }
+/** The worklet nodes made, with the messages each was sent; `onStop` runs when a node is told to stop. */
+const worklets = { nodes: [] as FakeWorklet[], onStop: (_node: FakeWorklet, _id: number) => {} }
+
+class FakeWorklet extends FakeNode {
+  sent: unknown[] = []
+  port = {
+    postMessage: (message: unknown) => {
+      this.sent.push(message)
+      if (typeof message === 'object' && message && 'stop' in message) worklets.onStop(this, message.stop as number)
+    },
+    onmessage: null as ((e: { data: unknown }) => void) | null,
+  }
+  constructor() {
+    super()
+    worklets.nodes.push(this)
+  }
+  send(data: unknown): void {
+    this.port.onmessage?.({ data })
+  }
 }
+g.AudioWorkletNode = FakeWorklet
 const stream = { getTracks: () => [], getAudioTracks: () => [{ getSettings: () => ({}) }] }
 Object.defineProperty(globalThis, 'navigator', {
   configurable: true,
@@ -114,7 +132,9 @@ const format = { channels: 1, sampleRate: 48000 }
 
 const button = () => new FakeButton('button') as unknown as HTMLButtonElement
 
-function transport(): Transport {
+function transport(extra: Partial<TransportOptions> = {}): Transport {
+  worklets.nodes = []
+  worklets.onStop = () => {}
   audio.contexts = []
   audio.prompts = 0
   audio.grant = () => {}
@@ -145,6 +165,7 @@ function transport(): Transport {
     view: () => ({ start: 0, end: 100 }),
     level: () => {},
     render: () => {},
+    ...extra,
   }
   return new Transport(options)
 }
@@ -283,4 +304,120 @@ test('Rec at another sample rate closes the old audio context, and a close that 
   assert.deepEqual(rejections, [])
   assert.equal(audio.contexts.length, 2)
   t.stop()
+})
+
+/** A live hook that logs each call, with `renders` interleaved by the transport's own render calls. */
+function liveLog() {
+  const log: string[] = []
+  const blocks: Float32Array[][] = []
+  return {
+    log,
+    blocks,
+    options: {
+      live: {
+        start: (channels: 1 | 2, mode: string) => log.push(`start ${channels} ${mode}`),
+        push: (block: Float32Array[]) => {
+          blocks.push(block)
+          log.push('push')
+        },
+        end: () => log.push('end'),
+      },
+      render: () => log.push('render'),
+    } satisfies Partial<TransportOptions>,
+  }
+}
+
+const block = (v: number) => [new Float32Array([v])]
+
+/** Records one take: Rec, `during` blocks, Stop, then `after` blocks before the worklet answers. */
+async function take(t: Transport, during: unknown[], after: unknown[] = []) {
+  t.toggleRecord()
+  await settle()
+  audio.release()
+  await settle()
+  audio.grant()
+  await settle()
+  const node = worklets.nodes[0]
+  during.forEach((d) => node.send(d))
+  worklets.onStop = (n, id) => {
+    after.forEach((d) => n.send(d))
+    n.send({ stopped: id })
+  }
+  t.stop()
+  await settle()
+}
+
+test('Rec tells the live hook the take started, with the mic channels and the record mode', async () => {
+  const { log, options } = liveLog()
+  const t = transport(options)
+  format.channels = 2
+  t.setRecordMode('new')
+  t.toggleRecord()
+  await settle()
+  audio.release()
+  await settle()
+  audio.grant()
+  await settle()
+  assert.equal(log.filter((l) => l.startsWith('start')).join(), 'start 2 new')
+})
+
+test('each recorded block reaches the live hook in order, the tail after Stop too, and a peaks-only message not', async () => {
+  const { blocks, options } = liveLog()
+  const t = transport(options)
+  await take(
+    t,
+    [{ peaks: [0.1], samples: block(1) }, { peaks: [0.2] }, { peaks: [0.3], samples: block(2) }],
+    [{ peaks: [0.4], samples: block(3) }, { peaks: [0.5] }],
+  )
+  assert.deepEqual(
+    blocks.map((b) => b[0][0]),
+    [1, 2, 3],
+  )
+})
+
+test('the live hook ends once, after recorded settles and before the last render', async () => {
+  const { log, options } = liveLog()
+  const t = transport({
+    ...options,
+    recorded: async () => {
+      log.push('recorded')
+    },
+  })
+  await take(t, [{ peaks: [0], samples: block(1) }])
+  assert.equal(log.filter((l) => l === 'end').length, 1)
+  assert.ok(log.indexOf('recorded') < log.indexOf('end'))
+  assert.equal(log.lastIndexOf('render'), log.length - 1)
+  assert.equal(log.at(-2), 'end')
+})
+
+test('the live hook ends once when recorded rejects', async () => {
+  const { log, options } = liveLog()
+  const t = transport({
+    ...options,
+    recorded: async () => {
+      throw new Error('no')
+    },
+  })
+  await take(t, [{ peaks: [0], samples: block(1) }])
+  assert.equal(log.filter((l) => l === 'end').length, 1)
+})
+
+test('the live hook ends once for a take with no blocks', async () => {
+  const { log, options } = liveLog()
+  const t = transport(options)
+  await take(t, [])
+  assert.equal(log.filter((l) => l === 'end').length, 1)
+  assert.equal(log.filter((l) => l === 'push').length, 0)
+})
+
+test('recording works without a live hook', async () => {
+  let kept = 0
+  const t = transport({
+    recorded: async (chunks) => {
+      kept = chunks.length
+    },
+  })
+  await take(t, [{ peaks: [0], samples: block(1) }])
+  assert.equal(kept, 1)
+  assert.equal(t.recording, false)
 })

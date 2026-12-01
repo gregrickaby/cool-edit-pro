@@ -2,7 +2,9 @@
 
 What the app does today, feature by feature. Update the paragraph for a feature when a change alters what it does.
 
-The app started as a voice-over recorder. It records and comes with two Rickaby presets:
+In the Edit View, the wave draws as a take records: from the start for a new take or an empty file, at the cursor or over the selection for Insert at cursor, with the rest of the file shifted as Stop will save it. A new take shows about 10 seconds across, and the view follows the record point like the playhead. Clicks and drags on the wave do nothing until Stop, and nothing is saved until then.
+
+The app started as a voice-over recorder. It comes with two Rickaby presets:
 
 1. **Rickaby (Gump - FFT)**: FFT Filter
 2. **Rickaby (Gump - Comp)**: Dynamics Processing

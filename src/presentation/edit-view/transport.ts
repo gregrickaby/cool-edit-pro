@@ -42,10 +42,19 @@ export interface TransportOptions {
   view: () => { start: number; end: number }
   /** Peak amplitude per channel (1 is full scale) from the mic, or from the output while playing. */
   level: (peaks: number[], source: LevelSource) => void
-  /** Called on every animation frame while playing, and once after playback stops. */
+  /** Called on every animation frame while playing or recording, and once after playback stops. */
   render: () => void
   /** Called when playing or recording starts or stops, with whether either still runs. */
   busy?: (on: boolean) => void
+  /** Told about a take as it records, so the view can draw it before Stop. */
+  live?: {
+    /** A take started, in this mode, with this many channels per block. */
+    start: (channels: 1 | 2, mode: RecordMode) => void
+    /** A block arrived, one array per channel; also the blocks that arrive after Stop until the take is kept. */
+    push: (block: Float32Array[]) => void
+    /** The take ended and `recorded` has settled (or failed), before the final render. */
+    end: () => void
+  }
 }
 
 type PlayButton = 'play' | 'playEnd' | 'playLoop'
@@ -431,7 +440,11 @@ export class Transport {
       if ('stopped' in data) return data.stopped === this.#stopId ? this.#tailDone?.() : undefined
       if (this.#chunks) this.#o.level(data.peaks, 'record')
       else if (this.#monitoring) this.#o.level(data.peaks, 'monitor')
-      if (data.samples) (this.#chunks ?? this.#tail)?.push(data.samples)
+      const take = this.#chunks ?? this.#tail
+      if (data.samples && take) {
+        take.push(data.samples)
+        this.#o.live?.push(data.samples)
+      }
     }
     await this.listDevices()
     const rate = this.#stream.getAudioTracks()[0].getSettings().sampleRate
@@ -479,6 +492,7 @@ export class Transport {
       if (run !== this.#recRun) return
     }
     this.#chunks = []
+    this.#o.live?.start(this.#micFormat!.channels, this.#mode)
     this.#busy()
     this.#micNode!.port.postMessage('start')
     this.#recStart = performance.now()
@@ -493,6 +507,7 @@ export class Transport {
   #tickRecording = () => {
     if (!this.#chunks) return
     this.#el.time.textContent = formatTime((performance.now() - this.#recStart) / 1000)
+    this.#o.render()
     requestAnimationFrame(this.#tickRecording)
   }
 
@@ -518,6 +533,7 @@ export class Transport {
     } finally {
       this.#tail = null
       this.#busy()
+      this.#o.live?.end()
       this.#o.render()
     }
   }

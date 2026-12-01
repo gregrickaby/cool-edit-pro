@@ -5,6 +5,8 @@ import type { EditChannel } from '../../domain/audio.ts'
 import type { Editor } from '../../domain/editor.ts'
 import type { Tempo } from '../../domain/tempo.ts'
 import { openContextMenu } from '../shell/context-menu.ts'
+import { liveChannels, liveClampLength, liveStartView, liveStartsEmpty, recordPoint } from './live-model.ts'
+import { liveLength, livePeaks, type LiveLayout, type LiveTake } from './live-take.ts'
 import { viewPeaks } from './peak-pyramid.ts'
 import {
   AMP_FORMATS,
@@ -87,6 +89,13 @@ export interface WaveViewOptions {
   formatsChanged: (formats: RulerFormats) => void
 }
 
+/** A take being recorded, drawn as it will be saved. `layout` is read on every draw, since the cursor can move. */
+export interface LiveSource {
+  take: LiveTake
+  layout: () => LiveLayout
+  sampleRate: number
+}
+
 type PeakCache = { samples: Float32Array; start: number; spp: number; width: number; peaks: Float32Array }
 
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
@@ -140,6 +149,9 @@ export class WaveView {
   #autoScrollHeld = false
   #customFps = 30
   #pointer: 'arrow' | 'ibeam' = 'ibeam'
+  #live: LiveSource | null = null
+  // Frames of room past a take, fixed when it starts, so zooming out stays bounded.
+  #liveRoom = 0
 
   constructor(o: WaveViewOptions) {
     this.#o = o
@@ -160,18 +172,43 @@ export class WaveView {
     }).observe(this.#el.waveWrap)
   }
 
+  // The length the view is clamped against. A take leaves a view of room past it, so the view pages ahead.
   get #length() {
-    return this.#editor.length
+    const live = this.#live
+    return live ? liveClampLength(live.layout(), live.take, this.#liveRoom) : this.#editor.length
+  }
+
+  // The frames the file has, or will have once the take is saved.
+  get #displayLength() {
+    const live = this.#live
+    return live ? liveLength(live.layout(), live.take) : this.#editor.length
+  }
+
+  get #channelCount() {
+    const live = this.#live
+    return live ? liveChannels(live.layout(), live.take) : this.#editor.data.length
+  }
+
+  get #sampleRate() {
+    return this.#live?.sampleRate ?? this.#editor.format.sampleRate
+  }
+
+  /** Draws a take as it comes in, in place of the editor's data, or goes back to the editor's data with null. */
+  setLive(source: LiveSource | null): void {
+    this.#live = source
+    this.#autoScrollHeld = false
+    if (source && liveStartsEmpty(source.layout())) this.#view = liveStartView(source.sampleRate, this.#width)
+    this.#liveRoom = this.#view.spp * this.#width
   }
 
   render(): void {
-    const samples = this.#editor.data[0] ?? new Float32Array(0)
-    this.#el.empty.hidden = samples.length > 0
-    this.#view = clampView(this.#view, samples.length, this.#width)
+    const length = this.#displayLength
+    this.#el.empty.hidden = this.#live !== null || length > 0
+    this.#view = clampView(this.#view, this.#length, this.#width)
     this.#drawWave()
     this.#drawAmp()
-    this.#drawRuler(samples.length)
-    this.#drawOverview(samples.length)
+    this.#drawRuler(length)
+    this.#drawOverview(length)
     this.#el.corner.textContent =
       this.#timeFormat === 'custom'
         ? `${this.#customFps} fps`
@@ -210,9 +247,15 @@ export class WaveView {
     this.#view = clampView({ start: sample, spp: this.#view.spp }, this.#length, this.#width)
   }
 
-  /** Scrolls to keep the playhead on screen, unless a manual scroll or zoom holds it by the resume setting. */
+  // The playhead, or the record point while a take is being drawn.
+  #followPoint(): number | null {
+    const live = this.#live
+    return live ? recordPoint(live.layout(), live.take) : this.#o.playhead()
+  }
+
+  /** Scrolls to keep the playhead or record point on screen, unless a manual scroll or zoom holds it. */
   followPlayhead(): void {
-    const ph = this.#o.playhead()
+    const ph = this.#followPoint()
     if (ph === null) {
       this.#autoScrollHeld = false
       return
@@ -223,9 +266,9 @@ export class WaveView {
     if (!this.#autoScrollHeld) this.#reveal(ph)
   }
 
-  // A scroll or zoom the user made during playback holds auto-scroll.
+  // A scroll or zoom the user made during playback or a take holds auto-scroll.
   #manualView() {
-    if (this.#o.playhead() !== null) this.#autoScrollHeld = true
+    if (this.#followPoint() !== null) this.#autoScrollHeld = true
   }
 
   #reveal(sample: number) {
@@ -283,7 +326,7 @@ export class WaveView {
   /** The sample under a screen x position, or null when it's past either end of the file. */
   sampleAtClientX(clientX: number): number | null {
     const s = Math.floor(xToSample(this.#view, clientX - this.#el.wave.getBoundingClientRect().left))
-    return s >= 0 && s < this.#length ? s : null
+    return s >= 0 && s < this.#displayLength ? s : null
   }
 
   #sampleAt(e: MouseEvent) {
@@ -318,8 +361,9 @@ export class WaveView {
   #bindInput() {
     const { wave } = this.#el
     const editor = this.#editor
+    // While a take is drawn, a click would move where it lands, so the wave ignores clicks and drags.
     wave.addEventListener('mousedown', (e) => {
-      if (!editor.length || e.button !== 0) return
+      if (this.#live || !editor.length || e.button !== 0) return
       const s = this.#sampleAt(e)
       editor.setChannel(this.#channelFor(this.#zoneAt(e).zone))
       const sel = editor.selection
@@ -354,6 +398,7 @@ export class WaveView {
     })
 
     wave.addEventListener('dblclick', (e) => {
+      if (this.#live) return
       const { zone } = this.#zoneAt(e)
       if (zone === 'both') editor.selectAll()
       else {
@@ -399,7 +444,7 @@ export class WaveView {
       e.preventDefault()
       wave.setPointerCapture(e.pointerId)
       this.#touches.set(e.pointerId, localX(e))
-      if (this.#touches.size === 1) {
+      if (this.#touches.size === 1 && !this.#live) {
         const s = xToSample(this.#view, localX(e))
         editor.setChannel(this.#channelFor(this.#zoneAt(e).zone))
         this.#touchAnchor = s
@@ -575,12 +620,16 @@ export class WaveView {
   #drawWave() {
     const view = this.#view
     const editor = this.#editor
+    const live = this.#live
+    const layout = live?.layout()
+    const total = layout && live ? liveLength(layout, live.take) : editor.length
     const { g, w, h } = sizeCanvas(this.#el.wave)
     g.fillStyle = css('--wave-bg')
     g.fillRect(0, 0, w, h)
-    const lanes = laneLayout(h, editor.data.length)
-    const sel = editor.selection
-    const lit = highlightedChannels(editor.channel, editor.data.length)
+    const channels = layout && live ? liveChannels(layout, live.take) : editor.data.length
+    const lanes = laneLayout(h, channels)
+    const sel = live ? null : editor.selection
+    const lit = highlightedChannels(editor.channel, channels)
     const x0 = sel ? sampleToX(view, sel.start) : 0
     const x1 = sel ? sampleToX(view, sel.end) : 0
     for (const lane of lanes) {
@@ -613,14 +662,21 @@ export class WaveView {
       }
 
       const samples = editor.data[lane.channel]
-      if (samples?.length) {
-        const peaks = this.#cachedPeaks(lane.channel, samples, Math.ceil(w))
+      const peaks =
+        layout && live
+          ? total > 0
+            ? livePeaks(layout, live.take, lane.channel, view, Math.ceil(w))
+            : null
+          : samples?.length
+            ? this.#cachedPeaks(lane.channel, samples, Math.ceil(w))
+            : null
+      if (peaks) {
         const color = css('--wave')
         const selColor = css('--wave-sel')
         for (let x = 0; x < w; x++) {
           const lo = peaks[x * 2]
           const hi = peaks[x * 2 + 1]
-          if (lo === 0 && hi === 0 && xToSample(view, x) >= samples.length) break
+          if (lo === 0 && hi === 0 && xToSample(view, x) >= total) break
           const y0 = mid - Math.min(1, hi) * scale
           const y1 = mid - Math.max(-1, lo) * scale
           g.fillStyle = highlighted && x >= Math.floor(x0) && x < x1 ? selColor : color
@@ -661,9 +717,10 @@ export class WaveView {
     if (sel) {
       line(sel.start, css('--wave-sel-line'))
       line(sel.end, css('--wave-sel-line'))
-    } else if (editor.length) {
+    } else if (!live && editor.length) {
       line(editor.cursor, css('--cursor'))
     }
+    if (layout && live) line(recordPoint(layout, live.take), css('--play'))
     const ph = this.#o.playhead()
     if (ph !== null) line(ph, css('--play'))
   }
@@ -677,7 +734,7 @@ export class WaveView {
     g.font = css('--axis-font')
     g.textAlign = 'right'
     g.textBaseline = 'middle'
-    const lanes = laneLayout(h, this.#editor.data.length)
+    const lanes = laneLayout(h, this.#channelCount)
     g.beginPath()
     for (const { topPx, heightPx, midPx: mid } of lanes) {
       const scale = ampScale(heightPx, this.#ampZoom)
@@ -704,7 +761,7 @@ export class WaveView {
 
   #drawRuler(length: number) {
     const view = this.#view
-    const sr = this.#editor.format.sampleRate
+    const sr = this.#sampleRate
     const { g, w, h } = sizeCanvas(this.#el.ruler)
     g.fillStyle = css('--axis-bg')
     g.fillRect(0, 0, w, h)
@@ -738,7 +795,7 @@ export class WaveView {
     g.fillStyle = css('--overview-track')
     g.fillRect(0, 0, w, h)
     if (!length) return
-    const t = overviewThumb(this.#view, length, this.#width, w)
+    const t = overviewThumb(this.#view, this.#length, this.#width, w)
     g.fillStyle = css('--overview')
     g.fillRect(Math.round(t.x), 1, Math.max(1, Math.round(t.w)), h - 2)
   }
@@ -746,13 +803,13 @@ export class WaveView {
   #updateTime() {
     const el = this.#el
     const editor = this.#editor
-    const rate = this.#editor.format.sampleRate
+    const rate = this.#sampleRate
     const tempo = this.#o.tempo()
     const t = (samples: number) => formatTimeAs(this.#timeFormat, samples, rate, this.#customFps, tempo)
     const len = (samples: number) => formatLengthAs(this.#timeFormat, samples, rate, this.#customFps, tempo)
     const sel = editor.selection
     const ph = this.#o.playhead()
-    const length = editor.length
+    const length = this.#displayLength
     if (!this.#o.recording()) el.time.textContent = t(ph ?? sel?.start ?? editor.cursor)
     const vis = visibleRange(this.#view, length, this.#width)
     const fields: [HTMLInputElement, string][] = [

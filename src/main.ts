@@ -73,6 +73,7 @@ import { createTrackFxRenderer } from './presentation/multitrack/track-fx.ts'
 import { createMultitrackDialogs } from './presentation/multitrack/multitrack-dialogs.ts'
 import { createEditDialogs } from './presentation/edit-dialogs/edit-dialogs.ts'
 import { createFileCommands } from './presentation/edit-view/file-commands.ts'
+import { LiveTake } from './presentation/edit-view/live-take.ts'
 import { createMultitrackActions } from './presentation/multitrack/multitrack-actions.ts'
 import { createBatchController } from './presentation/scripts/batch-controller.ts'
 import { openLoopDuplicate } from './presentation/multitrack/loop-duplicate-dialog.ts'
@@ -170,6 +171,7 @@ const statusEl = $('status')
 let multitrackShown = false
 /** Whether the take being recorded goes into the Multitrack View's armed tracks, set when recording starts. */
 let takeToMultitrack = false
+let liveTake: LiveTake | null = null
 
 // The menus come first: the `[data-act]` binding and the first button update need their items.
 const menuBars = createMenuBars({
@@ -272,6 +274,23 @@ const transport = new Transport({
   recordFormat: (mode) => {
     takeToMultitrack = multitrackShown
     return session.recordFormat(takeToMultitrack ? 'new' : mode)
+  },
+  live: {
+    start: (channels, mode) => {
+      if (takeToMultitrack) return
+      const take = new LiveTake(channels)
+      liveTake = take
+      wave.setLive({
+        take,
+        layout: () => session.liveLayout(mode),
+        sampleRate: session.recordFormat(mode).sampleRate,
+      })
+    },
+    push: (block) => liveTake?.push(block),
+    end: () => {
+      liveTake = null
+      wave.setLive(null)
+    },
   },
   workletUrl: 'dist/infrastructure/recorder-worklet.js',
   status: setStatus,

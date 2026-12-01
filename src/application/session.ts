@@ -4,7 +4,7 @@
 import { silentAudio, type Audio, type Channels, type SampleFormat } from '../domain/audio.ts'
 import { convertAudio, type ConvertOptions } from '../domain/convert.ts'
 import { safeFileName } from '../domain/file-name.ts'
-import { concat } from '../domain/edits.ts'
+import { concat, type LiveLayout } from '../domain/edits.ts'
 import { Editor } from '../domain/editor.ts'
 import { chainHeadFrames, chainTailFrames } from '../domain/dsp.ts'
 import { CROSSFADED_EFFECTS, crossfadeEdges, crossfadeFrames } from '../domain/edge-crossfade.ts'
@@ -270,6 +270,22 @@ export class Session {
     if (meta) meta.tempo = held
     await this.#d.store.setTempo(id, held)
     await this.refresh()
+  }
+
+  /** Where a recording started now will land, for drawing it live: in the open file, or as a new take. */
+  liveLayout(mode: RecordMode): LiveLayout {
+    if (this.#recordMode(mode) === 'insert' && this.openId) {
+      const { editor } = this
+      const sel = editor.selection
+      return {
+        file: editor.data,
+        at: sel?.start ?? editor.cursor,
+        replaced: sel ? sel.end - sel.start : 0,
+        lanes: editor.lanes,
+      }
+    }
+    const { channels } = this.recordFormat(mode)
+    return { file: [], at: 0, replaced: 0, lanes: Array.from({ length: channels }, (_, c) => c) }
   }
 
   /** Inserts recorded blocks (one array per channel each) into the open file, or saves them as a new take. */

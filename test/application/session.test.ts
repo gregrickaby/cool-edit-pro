@@ -33,6 +33,9 @@ import { applyEcho, echoDefaults } from '../../src/domain/effects/echo.ts'
 import { stretchDefaults } from '../../src/domain/effects/stretch.ts'
 import { memoryBackend } from '../../src/infrastructure/store.ts'
 import { crossfadeEdges } from '../../src/domain/edge-crossfade.ts'
+import { LiveTake, liveLength, livePeaks } from '../../src/presentation/edit-view/live-take.ts'
+import { liveChannels } from '../../src/presentation/edit-view/live-model.ts'
+import { computePeaks } from '../../src/presentation/waveform.ts'
 import { parametricEqualizerDefaults } from '../../src/domain/effects/parametric-equalizer.ts'
 
 const SR = 48000
@@ -290,6 +293,54 @@ test('insert mode with no open file makes a new take', async () => {
     kind: 'created',
     name: 'Take 1',
   })
+})
+
+test('liveLayout: a new take when no file is open, or in new mode over a file with audio', async () => {
+  const { session } = setup(stereoFmt)
+  const fresh = { file: [], at: 0, replaced: 0, lanes: [0, 1] }
+  assert.deepEqual(session.liveLayout('new'), fresh)
+  assert.deepEqual(session.liveLayout('insert'), fresh)
+  await session.create('A', mono(1, 2, 3))
+  assert.deepEqual(session.liveLayout('new'), fresh)
+})
+
+test('liveLayout: an empty open file takes the take at 0 in its own format', async () => {
+  const { session } = setup(stereoFmt)
+  await session.newFile(fmt)
+  const layout = session.liveLayout('new')
+  assert.equal(layout.file.length, 1)
+  assert.equal(layout.file[0].length, 0)
+  assert.deepEqual(
+    { at: layout.at, replaced: layout.replaced, lanes: layout.lanes },
+    { at: 0, replaced: 0, lanes: [0] },
+  )
+})
+
+test('liveLayout: insert mode starts at the cursor, or replaces the selection', async () => {
+  const { session } = setup()
+  await session.create('A', mono(1, 2, 3, 4))
+  session.editor.setCursor(2)
+  let layout = session.liveLayout('insert')
+  assert.equal(layout.file, session.editor.data)
+  assert.deepEqual(
+    { at: layout.at, replaced: layout.replaced, lanes: layout.lanes },
+    { at: 2, replaced: 0, lanes: [0] },
+  )
+  session.editor.select(1, 3)
+  layout = session.liveLayout('insert')
+  assert.deepEqual({ at: layout.at, replaced: layout.replaced }, { at: 1, replaced: 2 })
+})
+
+test('liveLayout: a 44.1 kHz stereo file follows its channel choice, and a new take its default format', async () => {
+  const { session } = setup(fmt)
+  const stereo44: SampleFormat = { sampleRate: 44100, bits: 16, channels: 2 }
+  await session.create('B', { format: stereo44, data: [new Float32Array(5), new Float32Array(5)] })
+  session.editor.setCursor(5)
+  assert.deepEqual(session.liveLayout('insert').lanes, [0, 1])
+  assert.equal(session.liveLayout('insert').at, 5)
+  session.editor.setChannel('right')
+  assert.deepEqual(session.liveLayout('insert').lanes, [1])
+  assert.deepEqual(session.liveLayout('new'), { file: [], at: 0, replaced: 0, lanes: [0] })
 })
 
 test('importFile keeps the decoded format and names the file without its extension', async () => {
@@ -1099,4 +1150,50 @@ test('the open file keeps a tempo of its own', async () => {
   assert.equal((await store.get(b.id))!.tempo?.bpm, 90)
   await session.setTempo({ bpm: 9999, beatsPerBar: 0, beatLength: 4, ticksPerBeat: 16, startMs: 0 })
   assert.deepEqual([session.tempo.bpm, session.tempo.beatsPerBar], [1280, 1])
+})
+
+test('a take drawn with liveLayout matches what finishRecording saves', async () => {
+  const blocks = [block([0.5, -0.25, 0.75], [0.1, 0.2, -0.3]), block([-0.9, 0.4], [0.6, -0.7])]
+  const cases: { name: string; prepare: (s: Session) => Promise<void>; mode: 'new' | 'insert' }[] = [
+    { name: 'new take', prepare: async () => {}, mode: 'new' },
+    {
+      name: 'insert at the cursor',
+      prepare: async (s) => {
+        await s.newFile(stereoFmt)
+        await s.finishRecording([block([0.1, 0.2, 0.3, 0.4], [-0.1, -0.2, -0.3, -0.4])], 'insert')
+        s.editor.setCursor(2)
+      },
+      mode: 'insert',
+    },
+    {
+      name: 'insert over a selection',
+      prepare: async (s) => {
+        await s.newFile(stereoFmt)
+        await s.finishRecording([block([0.1, 0.2, 0.3, 0.4], [-0.1, -0.2, -0.3, -0.4])], 'insert')
+        s.editor.select(1, 3)
+      },
+      mode: 'insert',
+    },
+    { name: 'empty file', prepare: async (s) => void (await s.newFile(stereoFmt)), mode: 'new' },
+  ]
+  for (const c of cases) {
+    const { session } = setup(stereoFmt)
+    await c.prepare(session)
+    const take = new LiveTake(2)
+    for (const b of blocks) take.push(b)
+    const layout = session.liveLayout(c.mode)
+    const length = liveLength(layout, take)
+    const channels = liveChannels(layout, take)
+    const view = { start: 0, spp: 1 }
+    const drawn = Array.from({ length: channels }, (_, ch) => Array.from(livePeaks(layout, take, ch, view, length)))
+    await session.finishRecording(blocks, c.mode)
+    const saved = session.editor.data
+    assert.equal(saved.length, channels, c.name)
+    assert.equal(saved[0].length, length, c.name)
+    assert.deepEqual(
+      drawn,
+      saved.map((s) => Array.from(computePeaks(s, view, length))),
+      c.name,
+    )
+  }
 })

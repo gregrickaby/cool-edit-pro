@@ -261,6 +261,23 @@ test('FLAC and chain jobs share one worker', async () => {
   c.close()
 })
 
+test('aborting a running encode stops its worker, and the next job runs on a new one', async () => {
+  let first = true
+  const c = client(direct, (p) => {
+    if (first) first = false
+    else serveChain(p)
+  })
+  const { signal, abort } = abortable()
+  const audio: Audio = { format: { sampleRate: 44100, bits: 16, channels: 1 }, data: wave() }
+  const run = c.run.encode(audio, 'mp3', signal)
+  await new Promise((r) => setTimeout(r, 0))
+  abort()
+  await assert.rejects(run, { name: 'AbortError' })
+  assert.deepEqual(Array.from(await c.run.encode(audio, 'flac')), Array.from(encodeFlac(audio)))
+  assert.deepEqual(c.counts, { connects: 2, stops: 1 })
+  c.close()
+})
+
 test('a FLAC error rejects with its message', async () => {
   const c = client(direct)
   await assert.rejects(

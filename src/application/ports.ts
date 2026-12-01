@@ -52,8 +52,11 @@ export type DiskSaveResult = { kind: 'disk'; file: DiskFile } | { kind: 'downloa
 export interface AudioEncoders {
   /** The codecs this browser can encode. */
   supported(): Promise<readonly AudioCodec[]>
-  /** The bytes of `audio` as an Ogg Opus, M4A (AAC), FLAC or MP3 file. Rejects when the codec isn't supported. */
-  encode(audio: Audio, codec: AudioCodec): Promise<Uint8Array>
+  /**
+   * The bytes of `audio` as an Ogg Opus, M4A (AAC), FLAC or MP3 file. Rejects when the codec isn't supported, and with
+   * an AbortError when `signal` aborts a FLAC or MP3 encode on the worker.
+   */
+  encode(audio: Audio, codec: AudioCodec, signal?: AbortSignalLike): Promise<Uint8Array>
 }
 
 /** Opening and saving files on disk: WAV, and Opus, M4A, FLAC or MP3 files through Save As. */

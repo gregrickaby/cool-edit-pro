@@ -222,13 +222,16 @@ export function chainClient(connect: (crash: (message: string) => void) => Chain
       },
       signal,
     )
-  const encode = (audio: Audio, codec: DomainCodec) =>
-    enqueue<Uint8Array>({
-      message: (id) => {
-        const data = audio.data.map((ch) => Float32Array.from(ch))
-        return { message: { type: 'encode', job: id, codec, data, format: audio.format }, transfer: buffers(data) }
+  const encode = (audio: Audio, codec: DomainCodec, signal?: AbortSignalLike) =>
+    enqueue<Uint8Array>(
+      {
+        message: (id) => {
+          const data = audio.data.map((ch) => Float32Array.from(ch))
+          return { message: { type: 'encode', job: id, codec, data, format: audio.format }, transfer: buffers(data) }
+        },
+        result: (msg) => (msg.type === 'encoded' ? { value: msg.bytes } : undefined),
       },
-      result: (msg) => (msg.type === 'encoded' ? { value: msg.bytes } : undefined),
-    })
+      signal,
+    )
   return Object.assign(chain, { multi, encode })
 }

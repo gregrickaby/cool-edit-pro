@@ -1,5 +1,5 @@
 import type { DomainCodec } from '../application/audio-codec.ts'
-import type { ChainRunner, MultiRunner } from '../application/ports.ts'
+import type { AbortSignalLike, ChainRunner, MultiRunner } from '../application/ports.ts'
 import type { Audio } from '../domain/audio.ts'
 import { processChain } from '../domain/dsp.ts'
 import { processMulti } from '../domain/multi.ts'
@@ -12,12 +12,12 @@ const noWorker = () => typeof Worker === 'undefined'
 /**
  * Runs effect chains and multitrack effects one at a time in a module worker, with convolution done on the page. The
  * worker is made on the first run and kept for the next; aborting a run terminates it, and the next run makes a new
- * one. `encode` encodes a FLAC or MP3 file on the same worker. Without Worker they all run on the page.
+ * one. `encode` encodes a FLAC or MP3 file on the same worker, and aborting it terminates the worker too. Without Worker they all run on the page.
  */
 export function workerRunners(url: URL = new URL('./chain-worker.js', import.meta.url)): {
   runChain: ChainRunner
   runMulti: MultiRunner
-  encode: (audio: Audio, codec: DomainCodec) => Promise<Uint8Array>
+  encode: (audio: Audio, codec: DomainCodec, signal?: AbortSignalLike) => Promise<Uint8Array>
 } {
   const client = chainClient((crash) => {
     const worker = new Worker(url, { type: 'module' })
@@ -36,6 +36,7 @@ export function workerRunners(url: URL = new URL('./chain-worker.js', import.met
       noWorker()
         ? processMulti(inputs, sampleRate, step)
         : client.multi({ inputs: inputs.map((w) => [...w]), sampleRate, step }, signal),
-    encode: async (audio, codec) => (noWorker() ? encodeDomain(audio, codec) : client.encode(audio, codec)),
+    encode: async (audio, codec, signal) =>
+      noWorker() ? encodeDomain(audio, codec) : client.encode(audio, codec, signal),
   }
 }

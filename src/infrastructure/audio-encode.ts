@@ -2,7 +2,7 @@
 // FLAC and MP3 are encoded in the domain, so they need no WebCodecs.
 
 import type { AudioCodec, DomainCodec } from '../application/audio-codec.ts'
-import type { AudioEncoders } from '../application/ports.ts'
+import type { AbortSignalLike, AudioEncoders } from '../application/ports.ts'
 import type { Audio } from '../domain/audio.ts'
 import { muxM4a } from '../domain/mp4-aac.ts'
 import { encodeDomain } from './domain-encode.ts'
@@ -77,10 +77,10 @@ function configFor(codec: WebCodec, sampleRate: number, channels: number): Encod
 const toBytes = (b: BufferSource) =>
   b instanceof ArrayBuffer ? new Uint8Array(b) : new Uint8Array(b.buffer, b.byteOffset, b.byteLength)
 
-/** `domain` encodes FLAC and MP3 files; main.ts passes one that runs on a worker. */
+/** `domain` encodes FLAC and MP3 files; main.ts passes one that runs on a worker and stops when `signal` aborts. */
 export function createAudioEncoders(
   host: EncoderHost | undefined,
-  domain: (audio: Audio, codec: DomainCodec) => Promise<Uint8Array> = async (audio, codec) =>
+  domain: (audio: Audio, codec: DomainCodec, signal?: AbortSignalLike) => Promise<Uint8Array> = async (audio, codec) =>
     encodeDomain(audio, codec),
 ): AudioEncoders {
   async function canEncode(codec: WebCodec, rate: number, channels: number): Promise<boolean> {
@@ -101,8 +101,8 @@ export function createAudioEncoders(
       return out
     },
 
-    async encode(audio: Audio, codec: AudioCodec): Promise<Uint8Array> {
-      if (codec === 'flac' || codec === 'mp3') return domain(audio, codec)
+    async encode(audio: Audio, codec: AudioCodec, signal?: AbortSignalLike): Promise<Uint8Array> {
+      if (codec === 'flac' || codec === 'mp3') return domain(audio, codec, signal)
       const { channels, sampleRate: inputRate } = audio.format
       const rate = codec === 'opus' ? OPUS_RATE : inputRate
       if (!host || !(await canEncode(codec, rate, channels)))

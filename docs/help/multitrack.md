@@ -154,7 +154,7 @@ A `.ses` file keeps the tempo and the metronome settings. See [Advanced Session 
 1. Arm one or more tracks with **R**. The **Record** button and `R` stay greyed until a track is armed.
 2. Put the cursor where the take should start. Select a time range to punch in.
 3. Press **Record**. The session plays while you record, so you can play along.
-4. Press **Stop**. The take is saved as a new file in the Files tab. It lands at the cursor on every armed track.
+4. Press **Stop**. The take is saved as a new file in the Files tab. It lands at the cursor on every armed track. **Edit > Undo** takes the take off every track; the file stays in the Files tab.
 
 While you record, a block grows on each armed track, in the place the take will land, and the view pages to keep the record point on screen. Scroll or zoom to take over the view for the rest of the take. Clicks on the tracks do nothing until you press Stop, and nothing joins the session until then. Turn off **Live update during recording** in [Settings](settings.md) to skip the drawing.
 

@@ -308,7 +308,8 @@ export class Multitrack {
   /**
    * Places a recorded take at the cursor on every armed track, over any blocks there, as one source the blocks share.
    * With a time range it punches in: the take goes at the range's start, cut to the range's length.
-   * Makes the first armed track current and selects the new blocks. Returns [] for an empty take or no armed track.
+   * Makes the first armed track current and selects the new blocks. One undo step, which drops the take's sources too.
+   * Returns [] for an empty take or no armed track.
    */
   record(id: string, name: string, audio: Audio): BlockRef[] {
     const armed = this.session.tracks.flatMap((t, i) => (t.armed ? [i] : []))
@@ -330,11 +331,15 @@ export class Multitrack {
       keys.set(want, key)
       return key
     }
-    const refs = armed.map((track) => {
-      const { blocks, input } = this.session.tracks[track]
-      blocks.push(createBlock(sourceFor(input), start, length))
-      return { track, index: blocks.length - 1 }
-    })
+    const sources = armed.map((track) => sourceFor(this.session.tracks[track].input))
+    const refs: BlockRef[] = []
+    this.#blockEdit(() => {
+      armed.forEach((track, i) => {
+        const { blocks } = this.session.tracks[track]
+        blocks.push(createBlock(sources[i], start, length))
+        refs.push({ track, index: blocks.length - 1 })
+      })
+    }, [...keys.values()])
     this.currentTrack = armed[0]
     this.selected = refs.map((r) => this.session.tracks[r.track].blocks[r.index])
     return refs

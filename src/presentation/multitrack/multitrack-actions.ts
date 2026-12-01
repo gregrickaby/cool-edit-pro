@@ -223,6 +223,7 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
     deps.scheduleSave()
     deps.render()
     deps.updateTrackControls()
+    deps.updateButtons()
     setStatus(`Recorded “${f.name}” into the armed tracks.`)
   }
 

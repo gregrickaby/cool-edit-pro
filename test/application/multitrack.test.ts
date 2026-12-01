@@ -280,6 +280,26 @@ test('record puts one take at the cursor on every armed track and selects the bl
   assert.equal(m.currentTrack, 0)
 })
 
+test('one undo takes a recorded take off every armed track and drops its sources', () => {
+  const m = new Multitrack()
+  m.insert('old', 'Old', mono(100))
+  m.session.tracks[0].armed = true
+  m.session.tracks[2].armed = true
+  m.setRecordInput(2, { channel: 'left', bits: 16 })
+  m.record('take', 'Take 1', mono(40))
+  const sources = m.session.tracks.flatMap((t) => t.blocks.map((b) => b.source)).filter((s) => s !== 'old')
+  assert.equal(new Set(sources).size, 2)
+  assert.equal(m.canUndo, true)
+  assert.equal(m.undo(), true)
+  assert.deepEqual(
+    m.session.tracks.map((t) => t.blocks.map((b) => b.source)),
+    m.session.tracks.map((_, i) => (i === 0 ? ['old'] : [])),
+  )
+  for (const s of sources) assert.equal(m.sourceChannels(s), undefined)
+  assert.ok(m.sourceChannels('old'))
+  assert.deepEqual(m.selected, [])
+})
+
 test('record does nothing with no armed track or an empty take', () => {
   const m = new Multitrack()
   assert.deepEqual(m.record('take', 'Take 1', mono(40)), [])

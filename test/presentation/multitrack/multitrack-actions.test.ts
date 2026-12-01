@@ -195,6 +195,7 @@ test('a take is placed on the armed tracks', async () => {
   const t = setup()
   await t.actions.recordedIntoTracks([])
   assert.deepEqual(t.status, ['Recorded “Take 1” into the armed tracks.'])
+  assert.ok(t.log.includes('buttons'), 'Undo turns on')
 })
 
 test('a recording that was not created places nothing', async () => {

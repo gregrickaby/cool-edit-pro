@@ -156,6 +156,8 @@ A `.ses` file keeps the tempo and the metronome settings. See [Advanced Session 
 3. Press **Record**. The session plays while you record, so you can play along.
 4. Press **Stop**. The take is saved as a new file in the Files tab. It lands at the cursor on every armed track.
 
+While you record, a block grows on each armed track, in the place the take will land, and the view pages to keep the record point on screen. Scroll or zoom to take over the view for the rest of the take. Clicks on the tracks do nothing until you press Stop, and nothing joins the session until then. Turn off **Live update during recording** in [Settings](settings.md) to skip the drawing.
+
 With a time range, the take goes at the start of the range and is cut to its length. The app doesn't shift the take for the delay of your audio hardware. The metronome plays while you record, if it is on.
 
 ## Windows and dialogs

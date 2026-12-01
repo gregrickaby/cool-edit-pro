@@ -20,6 +20,7 @@ export const FRAME_ID = { ok: 1, cancel: 2, help: 222, tab: 9000 } as const
 
 /** Settings controls the app honors. Each id is on one page only. */
 export const SETTING_ID = {
+  liveUpdate: 3104,
   autoScroll: 3105,
   centerLines: 3614,
   symmetricDither: 3644,
@@ -135,6 +136,8 @@ export function greyedIds(pages: Record<string, DialogTemplate> = dialogs): numb
 
 /** Display preferences the Settings dialog changes. */
 export interface DisplayPrefs {
+  /** Draw a take on the wave, or on the armed tracks, while it records. */
+  liveUpdate: boolean
   /** Scroll the view to keep the play cursor on screen during playback and recording. */
   autoScroll: boolean
   /** Draw the line at zero amplitude. */
@@ -183,6 +186,7 @@ export interface DisplayPrefs {
 }
 
 export const DEFAULT_DISPLAY_PREFS: DisplayPrefs = {
+  liveUpdate: true,
   autoScroll: true,
   centerLines: true,
   symmetricDither: true,
@@ -507,6 +511,7 @@ export function parseDisplayPrefs(text: string | null): DisplayPrefs {
   const bool = (k: keyof DisplayPrefs, fallback: boolean) => (typeof o[k] === 'boolean' ? o[k] : fallback)
   const levels = o.undoLevels
   return {
+    liveUpdate: bool('liveUpdate', d.liveUpdate),
     autoScroll: bool('autoScroll', d.autoScroll),
     centerLines: bool('centerLines', d.centerLines),
     symmetricDither: bool('symmetricDither', d.symmetricDither),

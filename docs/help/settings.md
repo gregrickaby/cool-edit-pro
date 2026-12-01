@@ -8,6 +8,7 @@
 
 ## General
 
+- **Live update during recording** draws a take as it records, on the wave in the Edit View and on the armed tracks in the Multitrack View. It is on by default. Turn it off if a long recording gets choppy. The take still records and saves the same.
 - **Auto-scroll during playback and recording** keeps the play cursor on screen. When it is off, the three choices below stay greyed.
 - **Upon a manual scroll/zoom/selection change** says what auto-scroll does after you scroll or zoom during playback:
   - **Abort auto-scrolling until next play/record** stops it until you press Play or Record again.
@@ -18,7 +19,7 @@
 - **Default Selection Range** says what an effect runs on when nothing is selected. **Entire Wave** is the whole file, and it is the default. **View** is the part of the wave on screen.
 - **Highlight after Paste** selects the audio you paste.
 
-These stay greyed: **Show Tip of the Day**, **Use shiny look**, **Live update during recording**, **Restore Default Window Layouts**, **Zoom Factor**, and the two **Edit View Right-Clicks** choices. The app has no tips, no skins and no docked windows.
+These stay greyed: **Show Tip of the Day**, **Use shiny look**, **Restore Default Window Layouts**, **Zoom Factor**, and the two **Edit View Right-Clicks** choices. The app has no tips, no skins and no docked windows.
 
 ## System
 

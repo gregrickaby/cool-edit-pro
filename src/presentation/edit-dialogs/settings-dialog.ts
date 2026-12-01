@@ -46,6 +46,7 @@ export function openSettings(o: SettingsOptions): DialogHandle {
   h.onHelp(() => openHelp(SETTINGS_HELP))
   const p = o.prefs
   for (const id of FIXED_ON_IDS) h.setValue(id, true)
+  h.setValue(SETTING_ID.liveUpdate, p.liveUpdate)
   h.setValue(SETTING_ID.autoScroll, p.autoScroll)
   h.setValue(SETTING_ID.centerLines, p.centerLines)
   h.setValue(SETTING_ID.symmetricDither, p.symmetricDither)
@@ -148,6 +149,7 @@ export function openSettings(o: SettingsOptions): DialogHandle {
   h.onCommand(FRAME_ID.ok, () => {
     const on = (id: number) => h.value(id) === true
     o.apply({
+      liveUpdate: on(SETTING_ID.liveUpdate),
       autoScroll: on(SETTING_ID.autoScroll),
       centerLines: on(SETTING_ID.centerLines),
       symmetricDither: on(SETTING_ID.symmetricDither),

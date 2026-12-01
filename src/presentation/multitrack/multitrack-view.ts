@@ -13,6 +13,8 @@ import {
   removeEnvelopePoint,
 } from '../../domain/multitrack-envelope.ts'
 import {
+  createBlock,
+  DEFAULT_BLOCK_HUE,
   envelopeCurve,
   groupHue,
   sessionFrames,
@@ -37,7 +39,9 @@ import {
   trackTop,
   typedSelection,
 } from './multitrack-view-model.ts'
+import type { LiveTake } from '../edit-view/live-take.ts'
 import { viewPeaks } from '../edit-view/peak-pyramid.ts'
+import { liveBlockPeaks, liveBlocks, type LiveBlock } from './live-blocks.ts'
 import {
   clampView,
   fitView,
@@ -66,6 +70,12 @@ export interface MultitrackViewElements {
   numbers: HTMLCanvasElement
 }
 
+/** A take being recorded: drawn as one growing block on each armed track. `takeRate` is the take's sample rate. */
+export interface LiveSource {
+  take: LiveTake
+  takeRate: number
+}
+
 export interface MultitrackViewOptions {
   multitrack: Multitrack
   elements: MultitrackViewElements
@@ -83,7 +93,12 @@ export interface MultitrackViewOptions {
   envelopes?: EnvelopeDisplay
   /** Called when a file dragged from the Files tab is dropped on a track, with the frame under the pointer. */
   dropFile?: (id: string, track: number, frame: number) => void
+  /** True while a take records. The tracks ignore presses then, even with live drawing off. */
+  recording?: () => boolean
 }
+
+// While a take records, the view pages so the record point sits this far in from the left, as a share of the view.
+const LIVE_PAGE_LEAD = 0.1
 
 // A block snaps to another block's edge within this many pixels.
 const SNAP_PX = 8
@@ -172,9 +187,16 @@ export class MultitrackView {
   #rangeDrag: { pointerId: number; anchor: number } | null = null
   #envelopes: EnvelopeDisplay = { volume: false, pan: false, edit: false }
   #frame = 0
+  #live: LiveSource | null = null
+  #recording: () => boolean
+  // Frames of room past the take, fixed when it starts, so zooming out stays bounded.
+  #liveRoom = 0
+  // A scroll or zoom during the take stops the view following it.
+  #liveHeld = false
 
   constructor(o: MultitrackViewOptions) {
     this.#m = o.multitrack
+    this.#recording = o.recording ?? (() => false)
     this.#el = o.elements
     this.#changed = o.changed
     this.#drawn = o.drawn ?? (() => {})
@@ -226,7 +248,48 @@ export class MultitrackView {
   }
 
   get #extent(): number {
-    return sessionExtent(sessionFrames(this.#m.session), this.#m.session.sampleRate)
+    const base = sessionExtent(sessionFrames(this.#m.session), this.#m.session.sampleRate)
+    const point = this.#recordPoint()
+    return point === null ? base : Math.max(base, point + this.#liveRoom)
+  }
+
+  /** Draws a take as it records, as a block on each armed track, or stops with null. Nothing enters the session. */
+  setLive(live: LiveSource | null): void {
+    this.#live = live
+    this.#liveHeld = false
+    this.#liveRoom = live ? this.#view.spp * this.#width : 0
+    this.render()
+  }
+
+  // The blocks the take will make, from the session as it is now.
+  #liveBlocks(): LiveBlock[] {
+    const live = this.#live
+    if (!live) return []
+    const { tracks, sampleRate } = this.#m.session
+    return liveBlocks({ tracks, cursor: this.#m.cursor, range: this.#m.range, sampleRate }, live.take, live.takeRate)
+  }
+
+  // The frame the take has reached: the furthest end of its blocks, or null with no block.
+  #recordPoint(): number | null {
+    const blocks = this.#liveBlocks()
+    return blocks.length ? Math.max(...blocks.map((b) => b.start + b.length)) : null
+  }
+
+  // Pages the view ahead when the record point leaves it, unless the user took the view.
+  #followLive(w: number) {
+    const point = this.#recordPoint()
+    if (point === null || this.#liveHeld) return
+    const v = this.#view
+    if (point > v.start + w * v.spp || point < v.start)
+      this.#view = { start: point - LIVE_PAGE_LEAD * w * v.spp, spp: v.spp }
+  }
+
+  get #taking(): boolean {
+    return this.#live !== null || this.#recording()
+  }
+
+  #manualView() {
+    if (this.#live) this.#liveHeld = true
   }
 
   /** Scrolls the tracks by `dy` pixels, held to the first and last track. */
@@ -256,6 +319,9 @@ export class MultitrackView {
 
   /** Applies a time, in frames, typed into a Sel box (`sel`) or a View box (`view`). */
   typeTime(kind: 'sel' | 'view', field: SelectionField, frames: number): void {
+    // A typed selection would move where the take lands.
+    if (kind === 'sel' && this.#taking) return
+    if (kind === 'view') this.#manualView()
     const m = this.#m
     if (kind === 'sel') {
       const next = typedSelection(field, frames, m.range, m.cursor)
@@ -284,6 +350,7 @@ export class MultitrackView {
 
   /** Zooms by `factor` (below 1 zooms in) around the middle of the view. */
   zoom(factor: number): void {
+    this.#manualView()
     this.#view = zoomAt(this.#view, factor, this.#width / 2, this.#extent, this.#width)
     this.render()
   }
@@ -292,6 +359,7 @@ export class MultitrackView {
   zoomToRange(): void {
     const r = this.#m.range
     if (!r) return
+    this.#manualView()
     const pad = (r.end - r.start) * 0.05
     this.#view = clampView(
       { start: r.start - pad, spp: (r.end - r.start + 2 * pad) / this.#width },
@@ -305,12 +373,14 @@ export class MultitrackView {
   zoomToEdge(edge: 'left' | 'right'): void {
     const r = this.#m.range
     if (!r) return
+    this.#manualView()
     this.#view = edgeView(this.#view, edge === 'left' ? r.start : r.end, this.#extent, this.#width)
     this.render()
   }
 
   /** Shows the whole session. */
   fit(): void {
+    this.#manualView()
     this.#view = fitView(this.#extent, this.#width)
     this.render()
   }
@@ -338,6 +408,7 @@ export class MultitrackView {
       this.#fitted = true
       this.#view = fitView(this.#extent, w)
     }
+    this.#followLive(w)
     this.#view = clampView(this.#view, this.#extent, w)
     this.#scrollPx = Math.min(this.#scrollPx, maxScroll(this.#m.session.tracks.length, this.#pitch, h))
     this.#drawTracks(g, w, h)
@@ -360,6 +431,9 @@ export class MultitrackView {
     g.fillStyle = css('--mt-track')
     g.fillRect(0, 0, w, h)
     const area = this.#pitch - TRACK_SEPARATOR
+    const live = new Map(this.#liveBlocks().map((b) => [b.track, b]))
+    // Armed tracks share a take, so each take channel's peaks are worked out once a frame.
+    const livePeaks = new Map<string, Float32Array>()
     for (const t of this.#visibleTracks(h)) {
       const top = trackTop(t, this.#scrollPx, this.#pitch)
       g.fillStyle = css(t === m.currentTrack ? '--mt-track-current' : '--mt-track')
@@ -369,6 +443,8 @@ export class MultitrackView {
       g.fillStyle = css('--mt-sep-dark')
       g.fillRect(0, top + this.#pitch - 1, w, 1)
       for (const b of m.session.tracks[t].blocks) this.#drawBlock(g, b, t, w)
+      const taking = live.get(t)
+      if (taking) this.#drawLiveBlock(g, taking, w, livePeaks)
     }
     if (m.range) {
       const x0 = Math.round(sampleToX(this.#view, m.range.start))
@@ -408,22 +484,68 @@ export class MultitrackView {
       b.mute,
     )
     g.save()
+    const data = this.#m.sourceChannels(b.source) ?? []
+    this.#drawBlockBody(g, r, x0, x1, b.start - b.offset, colors, data.length, (i, view, cols) =>
+      viewPeaks(data[i], view, cols),
+    )
+    this.#drawEnvelopes(g, b, r.y, r.h, x0, x1)
+    this.#drawLabel(g, b, r.x, r.y)
+    g.restore()
+  }
+
+  // The block being recorded on an armed track: the take's levels in the colours of a new, selected block.
+  #drawLiveBlock(g: CanvasRenderingContext2D, b: LiveBlock, w: number, cache: Map<string, Float32Array>) {
+    const live = this.#live
+    if (!live) return
+    const r = blockRect(createBlock('', b.start, b.length), b.track, this.#view, this.#scrollPx, this.#pitch)
+    const x0 = Math.max(0, Math.floor(r.x))
+    const x1 = Math.min(w, Math.ceil(r.x + r.w))
+    if (x1 <= x0) return
+    const rate = this.#m.session.sampleRate
+    const colors = blockColors(DEFAULT_BLOCK_HUE, true, false)
+    g.save()
+    this.#drawBlockBody(g, r, x0, x1, b.start, colors, b.channels.length, (i, view, cols) => {
+      const ch = b.channels[i]
+      const key = `${ch}:${view.start}:${view.spp}:${cols}:${b.length}`
+      let peaks = cache.get(key)
+      if (!peaks) {
+        peaks = liveBlockPeaks(live.take, live.takeRate, rate, ch, view, cols, b.length)
+        cache.set(key, peaks)
+      }
+      return peaks
+    })
+    g.restore()
+  }
+
+  /**
+   * Fills a block's rectangle between columns `x0` and `x1`: background, then each lane's wave from `peaksOf(lane, view,
+   * columns)`, where `view` counts frames from the source's start, which sits at session frame `origin`.
+   */
+  #drawBlockBody(
+    g: CanvasRenderingContext2D,
+    r: { x: number; y: number; h: number },
+    x0: number,
+    x1: number,
+    origin: number,
+    colors: ReturnType<typeof blockColors>,
+    channels: number,
+    peaksOf: (lane: number, view: View, cols: number) => Float32Array,
+  ) {
     g.beginPath()
     g.rect(x0, r.y, x1 - x0, r.h)
     g.clip()
     g.fillStyle = colors.background
     g.fillRect(x0, r.y, x1 - x0, r.h)
-    const data = this.#m.sourceChannels(b.source) ?? []
     const cols = x1 - x0
-    const peakView = { start: Math.max(0, xToSample(this.#view, x0) - b.start + b.offset), spp: this.#view.spp }
-    for (const [i, lane] of lanes(r.h, data.length).entries()) {
+    const peakView = { start: Math.max(0, xToSample(this.#view, x0) - origin), spp: this.#view.spp }
+    for (const [i, lane] of lanes(r.h, channels).entries()) {
       const top = r.y + lane.top
       const half = (lane.height - 1) / 2
       const mid = top + half
       g.fillStyle = colors.line
       g.fillRect(x0, Math.round(mid), cols, 1)
       g.fillStyle = colors.wave
-      const peaks = viewPeaks(data[i], peakView, cols)
+      const peaks = peaksOf(i, peakView, cols)
       for (let c = 0; c < cols; c++) {
         const lo = peaks[c * 2]
         const hi = peaks[c * 2 + 1]
@@ -436,9 +558,6 @@ export class MultitrackView {
     }
     g.fillStyle = colors.line
     g.fillRect(Math.round(r.x), r.y, 1, r.h)
-    this.#drawEnvelopes(g, b, r.y, r.h, x0, x1)
-    this.#drawLabel(g, b, r.x, r.y)
-    g.restore()
   }
 
   #drawEnvelopes(g: CanvasRenderingContext2D, b: WaveBlock, top: number, height: number, x0: number, x1: number) {
@@ -574,6 +693,8 @@ export class MultitrackView {
   }
 
   #down(e: PointerEvent) {
+    // A press while a take records would move where it lands, so the tracks ignore it.
+    if (this.#taking) return
     const { track, frame, index } = this.#hit(e)
     if (track < 0) return
     const m = this.#m
@@ -727,6 +848,7 @@ export class MultitrackView {
   }
 
   #double(e: MouseEvent) {
+    if (this.#taking) return
     const { track, index } = this.#hit(e)
     if (track < 0 || index >= 0) return
     const m = this.#m
@@ -741,12 +863,14 @@ export class MultitrackView {
     e.preventDefault()
     const extent = this.#extent
     if (e.ctrlKey || e.metaKey) {
+      this.#manualView()
       const x = e.clientX - this.#el.tracks.getBoundingClientRect().left
       this.#view = zoomAt(this.#view, Math.exp(e.deltaY * 0.01), x, extent, this.#width)
       this.render()
       return
     }
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) {
+      this.#manualView()
       const dx = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
       this.#view = clampView(
         { start: this.#view.start + dx * this.#view.spp, spp: this.#view.spp },
@@ -760,6 +884,7 @@ export class MultitrackView {
   }
 
   #scrollToThumb(x: number) {
+    this.#manualView()
     const w = this.#el.overview.getBoundingClientRect().width
     const t = overviewThumb(this.#view, this.#extent, this.#width, w)
     const start = overviewStartAt(x - t.w / 2, this.#view.spp, this.#extent, this.#width, w)

@@ -277,9 +277,13 @@ const transport = new Transport({
   },
   live: {
     start: (channels, mode) => {
-      if (takeToMultitrack) return
+      if (!displayPrefs.liveUpdate) return
       const take = new LiveTake(channels)
       liveTake = take
+      if (takeToMultitrack) {
+        mtView.setLive({ take, takeRate: session.recordFormat('new').sampleRate })
+        return
+      }
       wave.setLive({
         take,
         layout: () => session.liveLayout(mode),
@@ -289,6 +293,7 @@ const transport = new Transport({
     push: (block) => liveTake?.push(block),
     end: () => {
       liveTake = null
+      mtView.setLive(null)
       wave.setLive(null)
     },
   },
@@ -564,6 +569,7 @@ const multitrackMenus = createMultitrackMenus({
 })
 const mtView = new MultitrackView({
   multitrack,
+  recording: () => transport.recording,
   envelopes: uiPrefs.envelopes,
   elements: {
     tracks: $<HTMLCanvasElement>('mt-tracks'),

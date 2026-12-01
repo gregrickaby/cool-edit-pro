@@ -96,6 +96,7 @@ test('Use Symmetric Dithering is live and on by default', () => {
 test('display prefs round-trip and fall back to the defaults', () => {
   const prefs = {
     ...DEFAULT_DISPLAY_PREFS,
+    liveUpdate: false,
     autoScroll: false,
     symmetricDither: false,
     gridLines: false,
@@ -389,4 +390,13 @@ test('saved user schemes read back, and bad ones are dropped', () => {
   const many = Array.from({ length: 150 }, (_, i) => [`s${i}`, 'WvFg=1'])
   assert.equal(parseDisplayPrefs(JSON.stringify({ userSchemes: many })).userSchemes.length, 100)
   assert.deepEqual(parseDisplayPrefs(JSON.stringify({ userSchemes: 'no' })).userSchemes, [])
+})
+
+test('Live update during recording is live, on by default and not greyed', () => {
+  assert.equal(SETTING_ID.liveUpdate, 3104)
+  assert.ok(dialogs['app/692'].controls.some((c) => c[1] === 3104 && c[6] === '&Live update during recording'))
+  assert.equal(DEFAULT_DISPLAY_PREFS.liveUpdate, true)
+  assert.ok(!greyedIds().includes(3104))
+  assert.equal(parseDisplayPrefs('{"liveUpdate":false}').liveUpdate, false)
+  assert.equal(parseDisplayPrefs('{"liveUpdate":"no"}').liveUpdate, true)
 })

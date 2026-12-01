@@ -150,6 +150,11 @@ export class WaveView {
   #customFps = 30
   #pointer: 'arrow' | 'ibeam' = 'ibeam'
   #live: LiveSource | null = null
+
+  // True while a take records, or is still drawn while it saves. Live drawing can be off, so both count.
+  get #taking(): boolean {
+    return this.#live !== null || this.#o.recording()
+  }
   // Frames of room past a take, fixed when it starts, so zooming out stays bounded.
   #liveRoom = 0
 
@@ -361,9 +366,9 @@ export class WaveView {
   #bindInput() {
     const { wave } = this.#el
     const editor = this.#editor
-    // While a take is drawn, a click would move where it lands, so the wave ignores clicks and drags.
+    // While a take records, a click would move where it lands, so the wave ignores clicks and drags.
     wave.addEventListener('mousedown', (e) => {
-      if (this.#live || !editor.length || e.button !== 0) return
+      if (this.#taking || !editor.length || e.button !== 0) return
       const s = this.#sampleAt(e)
       editor.setChannel(this.#channelFor(this.#zoneAt(e).zone))
       const sel = editor.selection
@@ -398,7 +403,7 @@ export class WaveView {
     })
 
     wave.addEventListener('dblclick', (e) => {
-      if (this.#live) return
+      if (this.#taking) return
       const { zone } = this.#zoneAt(e)
       if (zone === 'both') editor.selectAll()
       else {
@@ -444,7 +449,7 @@ export class WaveView {
       e.preventDefault()
       wave.setPointerCapture(e.pointerId)
       this.#touches.set(e.pointerId, localX(e))
-      if (this.#touches.size === 1 && !this.#live) {
+      if (this.#touches.size === 1 && !this.#taking) {
         const s = xToSample(this.#view, localX(e))
         editor.setChannel(this.#channelFor(this.#zoneAt(e).zone))
         this.#touchAnchor = s

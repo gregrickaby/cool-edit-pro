@@ -278,11 +278,16 @@ export class Editor {
 
   // Inserts at the cursor, or replaces the selection. The new audio ends up selected.
   insert(clipIn: Channels): void {
-    const clip = matchChannels(clipIn, this.#lanes.length as 1 | 2)
-    const frames = frameCount(clip)
     const { start, end } = this.selection ?? { start: this.cursor, end: this.cursor }
+    this.insertAt(clipIn, start, end, this.#lanes)
+  }
+
+  /** Replaces frames `start` to `end` of `lanes` with the clip, as one undo step, and selects the new audio. */
+  insertAt(clipIn: Channels, start: number, end: number, lanes: readonly number[]): void {
+    const clip = matchChannels(clipIn, lanes.length as 1 | 2)
+    const frames = frameCount(clip)
     this.#edit(
-      replaceInLanes(this.data, this.#lanes, start, end, clip),
+      replaceInLanes(this.data, lanes, start, end, clip),
       start,
       frames ? { start, end: start + frames } : null,
     )

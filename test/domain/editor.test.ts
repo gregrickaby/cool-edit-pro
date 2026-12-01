@@ -81,6 +81,22 @@ test('insert puts a recording at the cursor or over the selection', () => {
   assert.deepEqual(arr(e), [7])
 })
 
+test('insertAt replaces a given range in the given lanes, selects the new audio, and one undo restores it', () => {
+  const e = stereo(f(1, 2, 3), f(4, 5, 6))
+  e.select(0, 3)
+  e.insertAt([f(9, 9)], 1, 2, [1])
+  assert.deepEqual(arr2(e), [
+    [1, 0, 0, 3],
+    [4, 9, 9, 6],
+  ])
+  assert.deepEqual(e.selection, { start: 1, end: 3 })
+  e.undo()
+  assert.deepEqual(arr2(e), [
+    [1, 2, 3],
+    [4, 5, 6],
+  ])
+})
+
 test('undo and redo restore samples, cursor and selection', () => {
   const e = ed(f(1, 2, 3, 4))
   e.select(1, 3)

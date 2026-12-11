@@ -4,6 +4,7 @@ name: Pages
 on:
   push:
     branches: [main]
+    paths: ['**', '!**.md', '!docs/**', '!.claude/**', 'docs/help/**']
   workflow_dispatch:
 
 permissions: {}

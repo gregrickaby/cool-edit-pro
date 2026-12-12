@@ -4,7 +4,6 @@ name: CI
 on:
   pull_request:
     branches: [main]
-    paths: ['**', '!**.md', '!docs/**', '!.claude/**', 'docs/help/**']
 
 permissions: {}
 

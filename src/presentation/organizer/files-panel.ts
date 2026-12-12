@@ -5,6 +5,8 @@ import type { Session } from '../../application/session.ts'
 import type { FileMeta } from '../../application/store.ts'
 import { organizerIcon } from '../icons.ts'
 import type { OrganizerIcon } from '../icons.ts'
+import { clickSelection, keepShown } from './file-selection.ts'
+import type { FileSelection } from './file-selection.ts'
 import { FILE_DRAG_TYPE, FILE_TYPES, SORT_OPTIONS, filterByType, sortFiles } from './organizer-model.ts'
 import type { SortKey } from './organizer-model.ts'
 import { formatTime } from '../waveform.ts'
@@ -69,6 +71,9 @@ export class FilesPanel {
   #sort: SortKey = 'recent'
   #showWave = true
   #autoPlay = false
+  #selection: FileSelection = { ids: [], anchor: null }
+  /** The ids shown in the list, in order. */
+  #shown: string[] = []
 
   constructor(o: FilesPanelOptions) {
     this.#o = o
@@ -84,7 +89,11 @@ export class FilesPanel {
     if (list.querySelector('input:focus')) return
     list.replaceChildren()
     const shown = filterByType(sortFiles(session.files, this.#sort), { wave: this.#showWave })
+    this.#shown = shown.map((f) => f.id)
+    this.#selection = keepShown(this.#shown, this.#selection, session.openId)
     list.setAttribute('role', fileListRole(shown.length))
+    if (shown.length) list.setAttribute('aria-multiselectable', 'true')
+    else list.removeAttribute('aria-multiselectable')
     if (!shown.length) {
       const p = document.createElement('p')
       p.className = 'muted'
@@ -93,17 +102,39 @@ export class FilesPanel {
       return
     }
     for (const f of shown) list.append(this.#row(f))
+    this.#showPicked()
   }
 
   /** Marks the open row without rebuilding the list, so a double-click still lands on the same row. */
   markOpen(): void {
-    for (const el of this.#o.list.querySelectorAll<HTMLElement>('.file')) {
-      const on = el.dataset.id === this.#o.session.openId
-      el.classList.toggle('open', on)
-      el.setAttribute('aria-selected', String(on))
-    }
+    const openId = this.#o.session.openId
+    // A file opened from elsewhere, such as the Window menu, becomes the selection.
+    if (openId !== null && !this.#selection.ids.includes(openId)) this.#selection = { ids: [openId], anchor: openId }
+    this.#markRows()
     this.#showTitle()
     this.#o.changed()
+  }
+
+  /** The files selected in the list, in list order. Close File closes these. */
+  selectedIds(): string[] {
+    return [...this.#selection.ids]
+  }
+
+  /** The selection colour shows whenever the selection is more than the open file, which `.open` already marks. */
+  #showPicked() {
+    const { ids } = this.#selection
+    this.#o.list.classList.toggle('picked', ids.length > 1 || (ids.length === 1 && ids[0] !== this.#o.session.openId))
+  }
+
+  #markRows() {
+    this.#showPicked()
+    for (const el of this.#o.list.querySelectorAll<HTMLElement>('.file')) {
+      const id = el.dataset.id ?? ''
+      el.classList.toggle('open', id === this.#o.session.openId)
+      const on = this.#selection.ids.includes(id)
+      el.classList.toggle('selected', on)
+      el.setAttribute('aria-selected', String(on))
+    }
   }
 
   /** Whether clicking a file name plays it. */
@@ -114,17 +145,27 @@ export class FilesPanel {
   #row(f: FileMeta): HTMLElement {
     const el = document.createElement('div')
     const open = f.id === this.#o.session.openId
-    el.className = 'file' + (open ? ' open' : '')
+    const selected = this.#selection.ids.includes(f.id)
+    el.className = 'file' + (open ? ' open' : '') + (selected ? ' selected' : '')
     el.dataset.id = f.id
     el.setAttribute('role', 'option')
-    el.setAttribute('aria-selected', String(open))
+    el.setAttribute('aria-selected', String(selected))
     el.title = `${formatTime(f.seconds)} · ${new Date(f.created).toLocaleString()}`
     const label = document.createElement('span')
     label.className = 'name'
     label.textContent = f.name
     label.title = 'Double-click to rename'
     label.ondblclick = () => this.#startRename(f, label)
-    el.onclick = () => {
+    // Shift-click would select the page's text too.
+    el.onmousedown = (e) => {
+      if (e.shiftKey) e.preventDefault()
+    }
+    el.onclick = (e) => {
+      const keys = { shift: e.shiftKey, toggle: e.metaKey || e.ctrlKey }
+      this.#selection = clickSelection(this.#shown, this.#selection, f.id, keys)
+      this.#markRows()
+      // Shift and Cmd or Ctrl only change the selection; a plain click opens the file, as before.
+      if (keys.shift || keys.toggle) return
       if (f.id !== this.#o.session.openId) this.#o.open(f.id)
       if (this.#autoPlay) this.#o.play()
     }

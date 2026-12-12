@@ -555,6 +555,7 @@ kbd { font: var(--font-kbd); padding: 0 3px; }
 .file .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-ico { width: 14px; height: 14px; flex: none; }
 .file.open { background: var(--file-open-bg); color: var(--ink); }
+.files-list.picked .file.selected { background: var(--title-a); color: var(--title-ink); }
 .file input { flex: 1; min-width: 0; height: 19px; color: var(--ink); }
 #panel-files:not([hidden]) { display: flex; flex-direction: column; }
 .advanced { display: flex; gap: 8px; margin-top: 8px; }

@@ -14,7 +14,20 @@ export type SaveOutcome =
   | { kind: 'written'; name: string }
   | { kind: 'downloaded'; name: string }
 
-type SessionPort = Pick<Session, 'importFile' | 'savedAudio' | 'openId'>
+export type SaveManyOutcome =
+  | { kind: 'cancelled' }
+  | {
+      kind: 'saved'
+      /** Files written to a disk file of their own. */
+      written: number
+      downloaded: number
+      /** The folder the user picked, and how many files went there. */
+      folder: { name: string; count: number } | null
+    }
+
+type SessionPort = Pick<Session, 'importFile' | 'savedAudio' | 'openId'> & {
+  readonly files: readonly { id: string; name: string }[]
+}
 
 /** Whether a file name is a WAV, the only kind Save writes back to. */
 export function isWavName(name: string): boolean {
@@ -72,5 +85,45 @@ export class DiskSaver {
     if (result.kind === 'download') return { kind: 'downloaded', name: result.name }
     if (mode !== 'save-copy' && isWavName(result.file.name)) this.#sources.set(id, result.file)
     return { kind: 'written', name: result.file.name }
+  }
+
+  /**
+   * Saves several files the way Save would, for a bulk close. Files with no remembered disk file go first, while the
+   * click that asked is still fresh: one asks like Save, more than one share a folder the user picks, where the
+   * browser can. Stops at the first cancel. Rejects when a file is gone.
+   */
+  async saveMany(ids: readonly string[]): Promise<SaveManyOutcome> {
+    const named = ids.map((id) => {
+      const meta = this.#session.files.find((f) => f.id === id)
+      if (!meta) throw new Error('A file to save is gone.')
+      return meta
+    })
+    const asking = named.filter((f) => !this.#sources.has(f.id))
+    const out = {
+      kind: 'saved' as const,
+      written: 0,
+      downloaded: 0,
+      folder: null as { name: string; count: number } | null,
+    }
+    if (asking.length > 1 && this.#disk.canSaveToFolder) {
+      const folder = await this.#disk.saveToFolder(
+        asking.map((f) => ({ name: f.name, load: async () => (await this.#session.savedAudio(f.id))?.audio ?? null })),
+      )
+      if (folder === null) return { kind: 'cancelled' }
+      out.folder = { name: folder, count: asking.length }
+    } else
+      for (const f of asking) {
+        const r = await this.save(f.id, 'save')
+        if (r.kind === 'cancelled') return r
+        if (r.kind === 'written') out.written++
+        else out.downloaded++
+      }
+    for (const f of named)
+      if (this.#sources.has(f.id) && !asking.includes(f)) {
+        const r = await this.save(f.id, 'save')
+        if (r.kind === 'cancelled') return r
+        out.written++
+      }
+    return out
   }
 }

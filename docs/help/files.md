@@ -7,6 +7,7 @@ Your files live in this browser, and your edits are kept as you work. Saving wri
 - **File > New** makes an empty file. Pick the sample rate, mono or stereo, and the resolution: 8-bit, 16-bit or 32-bit float. The default is 48 kHz stereo 32-bit float.
 - **File > Open** reads WAV files: 8, 16, 24 or 32-bit PCM, or 32 or 64-bit float, mono or stereo. It also reads MP3, AAC, Opus, Ogg and FLAC files, as far as your browser can decode them.
 - The Organizer's **Files** tab lists your files. Click one to open it.
+- To select several files, Shift-click to select a range, or Cmd-click (Ctrl-click on Windows and Linux) to add or remove one file. Selecting this way doesn't open a file.
 
 ## Save and export
 
@@ -29,13 +30,13 @@ Your files live in this browser, and your edits are kept as you work. Saving wri
 
 ## Close a file
 
-**File > Close**, or the Close button in the Files tab, removes the open file from this browser. It asks first:
+**File > Close**, or the Close button in the Files tab, removes the selected files from this browser. With one file selected, that's the open file. It asks first, once for all the selected files:
 
-- **Yes** downloads a WAV, then closes.
+- **Yes** saves each file, then closes them. A file you opened from disk is written back to it. With one file not yet on disk, you pick where it goes. With several, in Chrome and Edge, you pick one folder and they're all saved there as WAVs; a name already in the folder gets a number. Other browsers download them. If you cancel, nothing closes.
 - **No** closes without saving.
-- **Cancel** keeps the file open.
+- **Cancel** keeps the files open.
 
-The next file in the Files tab opens in its place.
+If the open file closed, the next file in the Files tab opens in its place.
 
 ## Change the format
 

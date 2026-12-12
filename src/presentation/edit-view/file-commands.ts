@@ -1,21 +1,24 @@
 // The File menu's commands on the open file: open from the Files tab, Delete, Close, Open from disk, the saves and
 // Export Raw. main.ts builds it with the session, the disk saver and the close prompt.
 
-import type { DiskSaver, SaveMode, SaveOutcome } from '../../application/disk-save.ts'
+import type { DiskSaver, SaveManyOutcome, SaveMode, SaveOutcome } from '../../application/disk-save.ts'
 import type { Session } from '../../application/session.ts'
 import { errorText } from '../../domain/error-text.ts'
 import type { CloseChoice } from './close-prompt.ts'
 
 export interface FileCommandsDeps {
-  session: Pick<Session, 'openFile' | 'openId' | 'open' | 'deleteOpen' | 'exportFile'>
-  diskSaver: Pick<DiskSaver, 'open' | 'save' | 'forget'>
+  session: Pick<
+    Session,
+    'openFile' | 'openId' | 'open' | 'deleteOpen' | 'exportFile' | 'files' | 'removeFile' | 'recordingTake'
+  >
+  diskSaver: Pick<DiskSaver, 'open' | 'save' | 'saveMany' | 'forget'>
   stopPlayback: () => void
   /** Resets the wave view and the Files tab after the open file changed. */
   fileOpened: () => void
   render: () => void
   setStatus: (text: string) => void
   confirm: (text: string) => boolean
-  askBeforeClose: (name: string) => Promise<CloseChoice>
+  askBeforeClose: (names: string | readonly string[]) => Promise<CloseChoice>
 }
 
 export interface FileCommands {
@@ -25,6 +28,8 @@ export interface FileCommands {
   deleteOpen: () => Promise<void>
   /** Closes the open file, asking whether to save it first. */
   closeOpen: () => Promise<void>
+  /** Closes the files selected in the Files tab, asking once whether to save them all. All close, or none. */
+  closeFiles: (ids: readonly string[]) => Promise<void>
   /** File > Open: reads a file from disk. */
   openFromDisk: () => Promise<void>
   /** Runs a save command on the open file and reports it. Resolves what happened. */
@@ -67,6 +72,28 @@ export function createFileCommands(deps: FileCommandsDeps): FileCommands {
     }
   }
 
+  /** Saves the files for a bulk close and reports it. Resolves whether they all saved. */
+  async function saveForClose(ids: readonly string[]): Promise<boolean> {
+    let result: SaveManyOutcome
+    try {
+      result = await diskSaver.saveMany(ids)
+    } catch (e) {
+      setStatus(`Save failed: ${errorText(e).replace(/\.$/, '')}. Nothing was closed.`)
+      return false
+    }
+    if (result.kind === 'cancelled') {
+      setStatus('Nothing was closed.')
+      return false
+    }
+    const parts = []
+    if (result.folder) parts.push(`saved ${result.folder.count} to “${result.folder.name}”`)
+    if (result.written) parts.push(`saved ${result.written} to disk`)
+    if (result.downloaded) parts.push(`downloaded ${result.downloaded}`)
+    const text = parts.join(', ')
+    setStatus(`${text.charAt(0).toUpperCase()}${text.slice(1)}.`)
+    return true
+  }
+
   async function closeOpen() {
     const f = session.openFile
     if (!f) return
@@ -77,6 +104,33 @@ export function createFileCommands(deps: FileCommandsDeps): FileCommands {
     if (await session.deleteOpen()) deps.fileOpened()
     diskSaver.forget(f.id)
     deps.render()
+  }
+
+  async function closeFiles(ids: readonly string[]) {
+    if (!ids.length) return closeOpen()
+    const closing = session.files.filter((f) => ids.includes(f.id))
+    if (!closing.length) return
+    if (closing.length === 1 && closing[0].id === session.openId) return closeOpen()
+    if (session.recordingTake) {
+      setStatus('Stop recording before closing files.')
+      return
+    }
+    const choice = await deps.askBeforeClose(closing.map((f) => f.name))
+    if (choice === 'cancel') return
+    deps.stopPlayback()
+    if (choice === 'save' && !(await saveForClose(closing.map((f) => f.id)))) return
+    const closingIds = new Set(closing.map((f) => f.id))
+    const wasOpen = session.openId !== null && closingIds.has(session.openId)
+    try {
+      for (const f of closing) {
+        await session.removeFile(f.id)
+        diskSaver.forget(f.id)
+      }
+      const next = wasOpen ? session.files.find((f) => !closingIds.has(f.id)) : undefined
+      if (next && (await session.open(next.id))) deps.fileOpened()
+    } finally {
+      deps.render()
+    }
   }
 
   async function openFromDisk() {
@@ -93,5 +147,5 @@ export function createFileCommands(deps: FileCommandsDeps): FileCommands {
       session.exportFile(session.openId, raw).catch((e: unknown) => setStatus(`Export failed: ${errorText(e)}`))
   }
 
-  return { open, deleteOpen, closeOpen, openFromDisk, save, exportOpen }
+  return { open, deleteOpen, closeOpen, closeFiles, openFromDisk, save, exportOpen }
 }

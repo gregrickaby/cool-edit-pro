@@ -7,7 +7,9 @@ import type { Audio } from '../../src/domain/audio.ts'
 
 const audio: Audio = { format: { sampleRate: 48000, bits: 16, channels: 1 }, data: [new Float32Array([0.5])] }
 
-function setup(opts: { pick?: DiskPick | null; saveAs?: DiskSaveResult | null } = {}) {
+function setup(
+  opts: { pick?: DiskPick | null; saveAs?: DiskSaveResult | null; folders?: boolean; folder?: string | null } = {},
+) {
   const log: string[] = []
   const written: { file: DiskFile; audio: Audio }[] = []
   const disk: DiskFiles = {
@@ -23,15 +25,22 @@ function setup(opts: { pick?: DiskPick | null; saveAs?: DiskSaveResult | null } 
       log.push(`saveAs ${name}`)
       return opts.saveAs ?? null
     },
+    canSaveToFolder: opts.folders ?? false,
+    saveToFolder: async (files) => {
+      log.push(`folder ${files.map((f) => f.name).join(',')}`)
+      for (const f of files) if (!(await f.load())) throw new Error(`${f.name} is gone`)
+      return opts.folder === undefined ? 'Out' : opts.folder
+    },
   }
   const session = {
     openId: null as string | null,
+    files: ['id-1', 'id-2', 'id-3'].map((id) => ({ id, name: `Take ${id.slice(3)}` })),
     importFile: async (name: string, bytes: ArrayBuffer) => {
       log.push(`import ${name} ${bytes.byteLength}`)
       session.openId = 'id-1'
       return name.replace(/\.[^.]+$/, '')
     },
-    savedAudio: async (id: string) => (id === 'id-1' ? { name: 'Take 1', audio } : null),
+    savedAudio: async (id: string) => (id.startsWith('id-') ? { name: `Take ${id.slice(3)}`, audio } : null),
   }
   return { saver: new DiskSaver(disk, session, 1000), log, written }
 }
@@ -155,4 +164,45 @@ test('a compressed Save As is never remembered as the Save target', async () => 
   await saver.save('id-1', 'save')
   assert.equal(log.filter((l) => l.startsWith('saveAs')).length, 2)
   assert.ok(!log.some((l) => l.startsWith('write')))
+})
+
+test('save many writes back files with a disk file, and asks once for a folder for the rest', async () => {
+  const { saver, log } = setup({
+    folders: true,
+    pick: { name: 'a.wav', bytes: new Uint8Array([1]), file: disk('a.wav'), exact: true },
+  })
+  await saver.open()
+  log.length = 0
+  assert.deepEqual(await saver.saveMany(['id-1', 'id-2', 'id-3']), {
+    kind: 'saved',
+    written: 1,
+    downloaded: 0,
+    folder: { name: 'Out', count: 2 },
+  })
+  assert.deepEqual(log, ['folder Take 2,Take 3', 'write a.wav'])
+})
+
+test('save many asks like Save for a single file with no disk file', async () => {
+  const { saver, log } = setup({ folders: true, saveAs: { kind: 'disk', file: disk('x.wav') } })
+  assert.deepEqual(await saver.saveMany(['id-1']), { kind: 'saved', written: 1, downloaded: 0, folder: null })
+  assert.deepEqual(log, ['saveAs Take 1.wav'])
+})
+
+test('save many without folder access saves each like Save, which downloads', async () => {
+  const { saver, log } = setup({ saveAs: { kind: 'download', name: 'x.wav' } })
+  assert.deepEqual(await saver.saveMany(['id-1', 'id-2']), { kind: 'saved', written: 0, downloaded: 2, folder: null })
+  assert.deepEqual(log, ['saveAs Take 1.wav', 'saveAs Take 2.wav'])
+})
+
+test('save many stops at a cancelled folder or save, and writes nothing after', async () => {
+  const folder = setup({ folders: true, folder: null })
+  assert.deepEqual(await folder.saver.saveMany(['id-1', 'id-2']), { kind: 'cancelled' })
+  const each = setup({ saveAs: null })
+  assert.deepEqual(await each.saver.saveMany(['id-1', 'id-2']), { kind: 'cancelled' })
+  assert.deepEqual(each.log, ['saveAs Take 1.wav'])
+})
+
+test('save many fails when a file is gone', async () => {
+  const { saver } = setup({ folders: true })
+  await assert.rejects(saver.saveMany(['id-1', 'nope']), /gone/)
 })

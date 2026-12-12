@@ -55,6 +55,6 @@ A 1:1 re-creation of Cool Edit Pro 2.1 as a browser app. TypeScript compiled by 
 
 `commit` reads this section.
 
-- Push to `main`, which deploys to GitHub Pages. Work on a GitHub issue (`start-work`) goes on an `issue-<n>` branch and a PR instead. On any other branch, stop and report.
+- Push to `main`, which deploys to GitHub Pages. On any other branch, stop and report.
 - Group `public/presets/rickaby.json` with the `src/domain/settings.ts` change it mirrors. Never commit `public/dist/`.
 - Report the Pages run ID and URL.

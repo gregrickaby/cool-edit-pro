@@ -3,6 +3,8 @@
 import { type AudioCodec, codecForName } from '../application/audio-codec.ts'
 import type { AudioEncoders, DiskFile, DiskFiles, DiskPick, DiskSaveResult } from '../application/ports.ts'
 import type { Audio } from '../domain/audio.ts'
+import { freeWavName, safeFileName } from '../domain/file-name.ts'
+import type { DirHandleLike } from './session-files.ts'
 import { encodeWav, wavSavesExactly } from './wav.ts'
 
 /** The parts of a FileSystemFileHandle this module uses. */
@@ -25,6 +27,7 @@ interface PickerType {
 export interface DiskHost {
   showOpenFilePicker?(options: { multiple: false; types: PickerType[] }): Promise<HandleLike[]>
   showSaveFilePicker?(options: { suggestedName: string; types: PickerType[] }): Promise<HandleLike>
+  showDirectoryPicker?(options: { mode: 'readwrite' }): Promise<DirHandleLike>
 }
 
 /** What runs where the File System Access API doesn't exist. */
@@ -129,6 +132,30 @@ export function createDiskFiles(host: DiskHost, fallback: DiskFallback, encoders
       await writeHandle(handle, data)
       const file: HandleFile = { name: handle.name, handle }
       return { kind: 'disk', file }
+    },
+
+    canSaveToFolder: !!host.showDirectoryPicker,
+
+    async saveToFolder(files): Promise<string | null> {
+      const show = host.showDirectoryPicker
+      if (!show) throw new Error('This browser cannot save to a folder.')
+      let dir: DirHandleLike
+      try {
+        dir = await show.call(host, { mode: 'readwrite' })
+      } catch (e) {
+        if (isAbort(e)) return null
+        throw e
+      }
+      const taken = new Set<string>()
+      for await (const [name, entry] of dir.entries()) if (entry.kind === 'file') taken.add(name.toLowerCase())
+      for (const f of files) {
+        const audio = await f.load()
+        if (!audio) throw new Error(`“${f.name}” is gone.`)
+        const name = freeWavName(safeFileName(f.name), taken)
+        taken.add(name.toLowerCase())
+        await writeHandle(await dir.getFileHandle(name, { create: true }), encodeWav(audio))
+      }
+      return dir.name
     },
   }
 }

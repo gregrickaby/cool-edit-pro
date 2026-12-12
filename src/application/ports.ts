@@ -67,6 +67,14 @@ export interface DiskFiles {
   write(file: DiskFile, audio: Audio): Promise<void>
   /** Asks where to save `audio` as a WAV, or downloads it. Resolves null when the user cancels. */
   saveAs(suggestedName: string, audio: Audio): Promise<DiskSaveResult | null>
+  /** Whether `saveToFolder` works here. */
+  readonly canSaveToFolder: boolean
+  /**
+   * Asks for one folder, then writes each file there as a WAV under a name not already in it. One picker serves them
+   * all, since each picker needs a click of its own. Resolves the folder's name, or null when the user cancels.
+   * `load` resolving null means the file is gone, which rejects.
+   */
+  saveToFolder(files: readonly { name: string; load: () => Promise<Audio | null> }[]): Promise<string | null>
 }
 
 /** A folder the user picked. Opaque to the application layer. */

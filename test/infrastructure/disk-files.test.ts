@@ -270,3 +270,68 @@ test('a failed encode writes nothing', async () => {
   await assert.rejects(createDiskFiles(host, fallback().fb, encoders).saveAs('x.wav', audio), /encoder broke/)
   assert.equal(state.written, null)
 })
+
+function fakeDir(name: string, existing: string[] = []) {
+  const files = new Map<string, ReturnType<typeof fakeHandle>>()
+  const dir = {
+    name,
+    async *entries(): AsyncIterable<[string, { kind: string }]> {
+      for (const n of existing) yield [n, { kind: 'file' }]
+      yield ['sub', { kind: 'directory' }]
+    },
+    getFileHandle: async (n: string) => {
+      const h = fakeHandle(n)
+      files.set(n, h)
+      return h.handle
+    },
+  }
+  return { dir, files }
+}
+
+test('save to folder picks one folder and writes each file as a WAV under a free name', async () => {
+  const { dir, files } = fakeDir('Out', ['Take 1.wav'])
+  let mode: unknown
+  const host: DiskHost = {
+    showDirectoryPicker: async (o) => {
+      mode = o.mode
+      return dir
+    },
+  }
+  const disk = createDiskFiles(host, fallback().fb)
+  assert.equal(disk.canSaveToFolder, true)
+  const loaded: string[] = []
+  const load = (n: string) => async () => {
+    loaded.push(n)
+    return audio
+  }
+  const folder = await disk.saveToFolder([
+    { name: 'Take 1', load: load('Take 1') },
+    { name: 'Take 1', load: load('Take 1') },
+    { name: 'a/b', load: load('a/b') },
+  ])
+  assert.equal(folder, 'Out')
+  assert.equal(mode, 'readwrite')
+  assert.deepEqual([...files.keys()], ['Take 1 (2).wav', 'Take 1 (3).wav', 'a-b.wav'])
+  for (const f of files.values()) assert.ok(f.state.closed)
+  assert.equal(decodeWav(files.get('a-b.wav')!.state.written!).data[0]?.length, 2)
+  assert.equal(loaded.length, 3)
+})
+
+test('save to folder resolves null on cancel, and is not offered without the API', async () => {
+  const host: DiskHost = {
+    showDirectoryPicker: async () => {
+      throw abort()
+    },
+  }
+  assert.equal(await createDiskFiles(host, fallback().fb).saveToFolder([{ name: 'x', load: async () => audio }]), null)
+  const none = createDiskFiles({}, fallback().fb)
+  assert.equal(none.canSaveToFolder, false)
+  await assert.rejects(none.saveToFolder([]), /folder/)
+})
+
+test('save to folder fails when a file is gone, before writing it', async () => {
+  const { dir, files } = fakeDir('Out')
+  const disk = createDiskFiles({ showDirectoryPicker: async () => dir }, fallback().fb)
+  await assert.rejects(disk.saveToFolder([{ name: 'gone', load: async () => null }]), /gone/)
+  assert.equal(files.size, 0)
+})

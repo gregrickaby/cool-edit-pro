@@ -25,3 +25,10 @@ export function safeFileName(name: string): string {
   const safe = kept.join('').trim()
   return safe === '' || /^\.+$/.test(safe) ? 'Untitled' : safe
 }
+
+/** `${base}.wav`, or `${base} (n).wav` with the first n from 2 whose lowercase name isn't in `takenLower`. */
+export function freeWavName(base: string, takenLower: ReadonlySet<string>): string {
+  let name = `${base}.wav`
+  for (let n = 2; takenLower.has(name.toLowerCase()); n++) name = `${base} (${n}).wav`
+  return name
+}

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { OpenResult, SaveOutcome } from '../../../src/application/disk-save.ts'
+import type { OpenResult, SaveManyOutcome, SaveOutcome } from '../../../src/application/disk-save.ts'
 import type { CloseChoice } from '../../../src/presentation/edit-view/close-prompt.ts'
 import { createFileCommands, type FileCommandsDeps } from '../../../src/presentation/edit-view/file-commands.ts'
 
@@ -13,19 +13,35 @@ interface Fakes {
   save?: SaveOutcome | Error
   diskOpen?: OpenResult
   exportRejects?: boolean
+  files?: { id: string; name: string }[]
+  recording?: boolean
+  saveCancels?: string
+  saveThrows?: string
+  many?: SaveManyOutcome
+  removeThrows?: string
 }
 
 function setup(f: Fakes = {}) {
   const log: string[] = []
   const status: string[] = []
   const open = f.open === undefined ? { id: 'a', name: 'Take 1' } : f.open
+  const state = { openId: open?.id ?? null }
   const deps = {
     session: {
       openFile: open,
-      openId: open?.id ?? null,
+      get openId() {
+        return state.openId
+      },
       open: async (id: string) => {
         log.push(`open ${id}`)
         return f.opened ?? true
+      },
+      files: f.files ?? (open ? [open] : []),
+      recordingTake: f.recording ?? false,
+      removeFile: async (id: string) => {
+        log.push(`remove ${id}`)
+        if (f.removeThrows === id) throw new Error('quota')
+        if (state.openId === id) state.openId = null
       },
       deleteOpen: async () => {
         log.push('deleteOpen')
@@ -46,6 +62,12 @@ function setup(f: Fakes = {}) {
         if (f.save instanceof Error) throw f.save
         return f.save ?? { kind: 'written', name: 'Take 1.wav' }
       },
+      saveMany: async (ids: string[]) => {
+        log.push(`saveMany ${ids.join(',')}`)
+        if (f.saveThrows) throw new Error('Must be handling a user gesture to show a file picker.')
+        if (f.saveCancels) return { kind: 'cancelled' }
+        return f.many ?? { kind: 'saved', written: 0, downloaded: 0, folder: { name: 'Out', count: ids.length } }
+      },
       forget: (id: string) => void log.push(`forget ${id}`),
     },
     stopPlayback: () => void log.push('stop'),
@@ -56,8 +78,8 @@ function setup(f: Fakes = {}) {
       log.push(`confirm ${text}`)
       return f.confirm ?? true
     },
-    askBeforeClose: async (name: string) => {
-      log.push(`ask ${name}`)
+    askBeforeClose: async (name: string | readonly string[]) => {
+      log.push(`ask ${String(name)}`)
       return f.choice ?? 'discard'
     },
   }
@@ -153,4 +175,112 @@ test('export runs on the open file and shows a failure', async () => {
   const none = setup({ open: null })
   none.files.exportOpen(false)
   assert.deepEqual(none.log, [])
+})
+
+const three = [
+  { id: 'a', name: 'Take 1' },
+  { id: 'b', name: 'Take 2' },
+  { id: 'c', name: 'Take 3' },
+]
+
+test('closing one selected file is Close File', async () => {
+  const s = setup({ files: three })
+  await s.files.closeFiles(['a'])
+  assert.deepEqual(s.log, ['ask Take 1', 'stop', 'deleteOpen', 'fileOpened', 'forget a', 'render'])
+})
+
+test('with nothing selected, Close File closes the open file', async () => {
+  const s = setup({ files: three })
+  await s.files.closeFiles([])
+  assert.deepEqual(s.log, ['ask Take 1', 'stop', 'deleteOpen', 'fileOpened', 'forget a', 'render'])
+})
+
+test('closing several files asks once, then removes each and opens the first file left', async () => {
+  const s = setup({ files: three })
+  await s.files.closeFiles(['a', 'b'])
+  assert.deepEqual(s.log, [
+    'ask Take 1,Take 2',
+    'stop',
+    'remove a',
+    'forget a',
+    'remove b',
+    'forget b',
+    'open c',
+    'fileOpened',
+    'render',
+  ])
+})
+
+test('closing several files that leave the open one keeps it open', async () => {
+  const s = setup({ files: three })
+  await s.files.closeFiles(['b', 'c'])
+  assert.deepEqual(s.log, ['ask Take 2,Take 3', 'stop', 'remove b', 'forget b', 'remove c', 'forget c', 'render'])
+})
+
+test('Cancel on the prompt for several files closes nothing', async () => {
+  const s = setup({ files: three, choice: 'cancel' })
+  await s.files.closeFiles(['a', 'b'])
+  assert.deepEqual(s.log, ['ask Take 1,Take 2'])
+})
+
+test('Yes saves every file first, reports it, and closes none when the save is cancelled', async () => {
+  const saved = setup({ files: three, choice: 'save' })
+  await saved.files.closeFiles(['b', 'c'])
+  assert.deepEqual(saved.log, [
+    'ask Take 2,Take 3',
+    'stop',
+    'saveMany b,c',
+    'remove b',
+    'forget b',
+    'remove c',
+    'forget c',
+    'render',
+  ])
+  assert.equal(saved.status.at(-1), 'Saved 2 to “Out”.')
+  const kept = setup({ files: three, choice: 'save', saveCancels: 'c' })
+  await kept.files.closeFiles(['b', 'c'])
+  assert.deepEqual(kept.log, ['ask Take 2,Take 3', 'stop', 'saveMany b,c'])
+  assert.equal(kept.status.at(-1), 'Nothing was closed.')
+})
+
+test('the status counts saves to disk and downloads', async () => {
+  const s = setup({ files: three, choice: 'save', many: { kind: 'saved', written: 1, downloaded: 2, folder: null } })
+  await s.files.closeFiles(['a', 'b', 'c'])
+  assert.equal(s.status.at(-1), 'Saved 1 to disk, downloaded 2.')
+  const both = setup({
+    files: three,
+    choice: 'save',
+    many: { kind: 'saved', written: 1, downloaded: 0, folder: { name: 'Takes', count: 2 } },
+  })
+  await both.files.closeFiles(['a', 'b', 'c'])
+  assert.equal(both.status.at(-1), 'Saved 2 to “Takes”, saved 1 to disk.')
+  const d = setup({ files: three, choice: 'save', many: { kind: 'saved', written: 0, downloaded: 2, folder: null } })
+  await d.files.closeFiles(['b', 'c'])
+  assert.equal(d.status.at(-1), 'Downloaded 2.')
+})
+
+test('closing several files skips ids that are gone, and waits while a take records', async () => {
+  const gone = setup({ files: three })
+  await gone.files.closeFiles(['x', 'y'])
+  assert.deepEqual(gone.log, [])
+  const rec = setup({ files: three, recording: true })
+  await rec.files.closeFiles(['b', 'c'])
+  assert.deepEqual(rec.log, [])
+  assert.deepEqual(rec.status, ['Stop recording before closing files.'])
+})
+
+test('a save that fails keeps its reason and closes nothing', async () => {
+  const s = setup({ files: three, choice: 'save', saveThrows: 'c' })
+  await s.files.closeFiles(['b', 'c'])
+  assert.deepEqual(s.log, ['ask Take 2,Take 3', 'stop', 'saveMany b,c'])
+  assert.equal(
+    s.status.at(-1),
+    'Save failed: Must be handling a user gesture to show a file picker. Nothing was closed.',
+  )
+})
+
+test('the list redraws even when a remove fails partway', async () => {
+  const s = setup({ files: three, removeThrows: 'c' })
+  await assert.rejects(s.files.closeFiles(['b', 'c']), /quota/)
+  assert.deepEqual(s.log, ['ask Take 2,Take 3', 'stop', 'remove b', 'forget b', 'remove c', 'render'])
 })

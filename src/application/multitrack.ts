@@ -2,7 +2,7 @@
 // current track, the cursor and the selected blocks.
 
 import type { Audio, Bits, Channels } from '../domain/audio.ts'
-import { safeFileName } from '../domain/file-name.ts'
+import { freeWavName, safeFileName } from '../domain/file-name.ts'
 import { readSes, sesToSession, sessionToSes, writeSes } from '../domain/ses.ts'
 import {
   MAX_TRACKS,
@@ -725,8 +725,7 @@ export class Multitrack {
     const file = sessionToSes(this.session, (id) => {
       const s = this.#sources.get(id)
       const base = safeFileName((s?.name ?? id).replace(/ \(missing\)$/, '').replace(/\.wav$/i, ''))
-      let name = `${base}.wav`
-      for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} (${n}).wav`
+      const name = freeWavName(base, taken)
       taken.add(name.toLowerCase())
       const data = s?.data ?? []
       const frames = data[0]?.length ?? this.#extent(id)

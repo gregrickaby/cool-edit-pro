@@ -44,3 +44,20 @@ for (const [id, want] of [
     assert.equal(h.closed, true)
   })
 }
+
+test('the prompt for several files counts and lists them, with at most five names', () => {
+  const t = closePromptTemplate(['A', 'B'])
+  const texts = new Set(t.controls.map((c) => c[6]))
+  assert.ok(texts.has('Save these 2 files before closing?'))
+  assert.ok(texts.has('“A”') && texts.has('“B”'))
+  const many = closePromptTemplate(['1', '2', '3', '4', '5', '6', '7'])
+  const manyTexts = new Set(many.controls.map((c) => c[6]))
+  assert.ok(manyTexts.has('“5”') && !manyTexts.has('“6”'))
+  assert.ok(manyTexts.has('and 2 more'))
+  assert.ok(many.h > t.h)
+  for (const c of many.controls) assert.ok(c[3] + c[5] <= many.h, `${c[6]} fits`)
+})
+
+test('one name in a list asks as for one file', () => {
+  assert.deepEqual(closePromptTemplate(['Take 1']), closePromptTemplate('Take 1'))
+})

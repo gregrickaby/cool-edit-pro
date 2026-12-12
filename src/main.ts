@@ -826,7 +826,7 @@ const actions = {
   'save-copy': () => void fileCommands.save('save-copy'),
   'export-raw': () => fileCommands.exportOpen(true),
   'delete-file': () => void fileCommands.deleteOpen().catch((e: unknown) => setStatus(errorText(e))),
-  'close-file': () => void fileCommands.closeOpen().catch((e: unknown) => setStatus(errorText(e))),
+  'close-file': () => void fileCommands.closeFiles(files.selectedIds()).catch((e: unknown) => setStatus(errorText(e))),
   rewind: () => shuttle(-1),
   ff: () => shuttle(1),
   play: () => transport.togglePlay(),

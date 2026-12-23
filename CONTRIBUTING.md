@@ -44,6 +44,6 @@ Some rules that are easy to miss:
 
 ## Open a pull request
 
-Open it against `main`. Keep it to one change and explain what it does and why. Use a [Conventional Commits](https://www.conventionalcommits.org/) title, such as `fix: keep the selection after undo`. CI runs `npm run check` and the build on every pull request.
+Open it against `main`. Keep it to one change and explain what it does and why. Use a [Conventional Commits](https://www.conventionalcommits.org/) title, such as `fix: keep the selection after undo`. CI runs `npm run check`, the build and the browser tests (`npm run test:browser`) on every pull request.
 
 By contributing, you agree that your work is released under the [MIT License](LICENSE).

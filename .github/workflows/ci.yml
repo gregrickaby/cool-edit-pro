@@ -14,6 +14,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -22,7 +23,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: 26
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci --ignore-scripts
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
@@ -30,7 +31,7 @@ jobs:
       - run: npm run build
       - run: npm run bundle
 
-  browser:
+  e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -41,7 +42,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: 26
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium

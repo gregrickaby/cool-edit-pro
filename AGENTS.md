@@ -25,7 +25,7 @@ A 1:1 re-creation of Cool Edit Pro 2.1 as a browser app. TypeScript compiled by 
 - `npm run help`: builds the help pages into `public/help/`, which `serve.mjs` serves and the Pages deploy publishes.
 - `npm run precache`: writes the gitignored `public/sw.js` from `tools/precache.ts`, the service worker with a precache manifest of every published file. Run it after the build and `npm run help`.
 - `npm run mcp`: starts the MCP server on stdio (`node mcp/server.ts`).
-- CI: `.github/workflows/ci.yml` runs `npm run check`, `npm run build` and `npm run bundle` on each pull request to `main`, and `npm run test:browser` in a second job. `.github/dependabot.yml` opens weekly grouped updates, 7 days after each release.
+- CI: `.github/workflows/ci.yml` runs `npm run check`, `npm run build` and `npm run bundle` on each pull request to `main`, and `npm run test:browser` in the `e2e` job. Run it locally before a push that changes the app. The Node version is in `.nvmrc`. `.github/dependabot.yml` opens weekly grouped updates, 7 days after each release.
 - Deploy: `.github/workflows/pages.yml` runs the checks, runs `npm run bundle`, runs `npm run help` and `npm run precache`, and publishes `public/` to GitHub Pages on each push to `main`. Pages can't set headers, so the Content Security Policy is a `<meta>` tag in `public/index.html`.
 
 ## Rules

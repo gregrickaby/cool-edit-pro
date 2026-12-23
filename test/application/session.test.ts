@@ -1291,3 +1291,32 @@ test('a held session is busy, refuses effects and a second hold, and still saves
   release()
   assert.equal(session.busy, false)
 })
+
+test('a save stays pending while the file is being written', async () => {
+  const backend = memoryBackend()
+  const write = backend.write
+  let held: Promise<void> | undefined
+  backend.write = async (id, changes) => {
+    await held
+    return write(id, changes)
+  }
+  const session = new Session({
+    store: new Store(backend, () => 'a', Date.now),
+    files: { decode: async () => mono(), download: () => {} },
+    runChain: async (data) => data.map((c) => c.slice()),
+    timers: { set: () => 0, clear: () => {} },
+    clock: () => 0,
+    defaultFormat: fmt,
+  })
+  await session.create('A', mono(1, 2))
+  const gate = { release: () => {} }
+  held = new Promise<void>((resolve) => (gate.release = resolve))
+  session.editor.selectAll()
+  session.editor.silence()
+  const flushed = session.flush()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(session.savePending, true)
+  gate.release()
+  await flushed
+  assert.equal(session.savePending, false)
+})

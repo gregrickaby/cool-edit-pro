@@ -371,3 +371,65 @@ test('a save, create or remove that fails does not block the changes after it', 
   assert.equal(got!.name, 'Intro')
   assert.deepEqual(ch0(got!.audio), [9])
 })
+
+/** Lets a save that was just flushed start. */
+const started = () => new Promise((resolve) => setImmediate(resolve))
+
+/** An autosaver that only saves on `flush`, whose running save waits until it is let go or failed. */
+function heldSaver() {
+  const saved: number[] = []
+  let done = { resolve: () => {}, reject: (_e: Error) => {} }
+  const a = autosaver(
+    async (v: number) => {
+      await new Promise<void>((resolve, reject) => (done = { resolve, reject }))
+      saved.push(v)
+    },
+    500,
+    { set: () => 0, clear: () => {} },
+  )
+  return { a, saved, release: () => done.resolve(), fail: () => done.reject(new Error('quota')) }
+}
+
+test('a running save that fails leaves the value pending', async () => {
+  const { a, saved, release, fail } = heldSaver()
+  a.schedule(1)
+  const first = a.flush()
+  await started()
+  assert.equal(a.pending, true)
+  fail()
+  await assert.rejects(first, /quota/)
+  assert.equal(a.pending, true)
+  const retry = a.flush()
+  await started()
+  release()
+  await retry
+  assert.deepEqual(saved, [1])
+  assert.equal(a.pending, false)
+})
+
+for (const outcome of ['succeeds', 'fails'] as const) {
+  test(`a cancelled autosaver is pending only until the running save ${outcome}`, async () => {
+    const { a, release, fail } = heldSaver()
+    a.schedule(1)
+    a.flush().catch(() => undefined)
+    await started()
+    const cancelled = a.cancel()
+    assert.equal(a.pending, true)
+    if (outcome === 'succeeds') release()
+    else fail()
+    await cancelled
+    assert.equal(a.pending, false)
+  })
+}
+
+test('flush while a save runs waits for it without saving the value twice', async () => {
+  const { a, saved, release } = heldSaver()
+  a.schedule(1)
+  const first = a.flush()
+  await started()
+  const second = a.flush()
+  release()
+  await Promise.all([first, second])
+  assert.deepEqual(saved, [1])
+  assert.equal(a.pending, false)
+})

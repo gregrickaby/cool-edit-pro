@@ -142,49 +142,56 @@ export class Store {
 
 /**
  * Debounced save: waits `delayMs` after the last schedule, then saves the latest value. A failed save leaves the value
- * pending, unless a newer one was scheduled, and the next flush tries again and rejects with the error if it fails.
+ * waiting, unless a newer one was scheduled, and the next flush tries again and rejects with the error if it fails.
+ * `pending` is true while a value waits or a save runs, so it is false only once nothing is left unsaved.
  */
 export function autosaver<T>(save: (value: T) => Promise<void>, delayMs: number, timers: Timers) {
   let timer: unknown
   let latest: T
-  let pending = false
+  let waiting = false
+  let saving = 0
   let runs = 0
   let running: Promise<void> = Promise.resolve()
 
   const run = () => {
     timers.clear(timer)
     timer = undefined
-    if (!pending) return running
-    pending = false
+    if (!waiting) return running
+    waiting = false
+    saving++
     const value = latest
     const mine = ++runs
     running = running
       .catch(() => undefined)
       .then(() => save(value))
-      .catch((e: unknown) => {
-        if (mine === runs) pending = true
-        throw e
-      })
+      .then(
+        () => void saving--,
+        (e: unknown) => {
+          saving--
+          if (mine === runs) waiting = true
+          throw e
+        },
+      )
     return running
   }
   const onTimer = () => void run().catch(() => undefined)
 
   return {
     get pending() {
-      return pending
+      return waiting || saving > 0
     },
     schedule(value: T) {
       latest = value
-      pending = true
+      waiting = true
       timers.clear(timer)
       timer = timers.set(onTimer, delayMs)
     },
     flush: run,
-    /** Drops the pending value and waits for a save already running, without trying it again. */
+    /** Drops the waiting value and waits for a save already running, without trying it again. */
     async cancel(): Promise<void> {
       timers.clear(timer)
       timer = undefined
-      pending = false
+      waiting = false
       runs++
       await running.catch(() => undefined)
     },

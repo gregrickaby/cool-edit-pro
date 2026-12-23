@@ -681,7 +681,7 @@ test('the dry note names only the tracks that play in the mix', async () => {
   assert.equal(await noteAfter(picked, bounceSelected), 'The effects rack was not applied, so track 4 was mixed dry.')
 })
 
-test('a rack added after an idle background mix is named when it plays dry', async () => {
+test('a rack added after an idle background mix is in the mixdown', async () => {
   const multitrack = new Multitrack()
   let render!: () => Promise<unknown>
   const t = setup({ multitrack, trackFx: () => render() as Promise<void>, runMix: async (r) => runMix(r) })
@@ -694,10 +694,8 @@ test('a rack added after an idle background mix is named when it plays dry', asy
   multitrack.insert('a', 'A', { format: short.format, data: [...short.data] })
   multitrack.setTrackFx(0, [{ name: 'Amplify', step: { effect: 'amplify' } as never }])
   await t.actions.saveMixdown()
-  assert.match(
-    t.status.at(-1)!,
-    /^Mix down done in \d+ ms\. The effects rack was not applied, so track 1 was mixed dry\.$/,
-  )
+  assert.deepEqual(multitrack.staleFx(), [])
+  assert.match(t.status.at(-1)!, /^Mix down done in \d+ ms\.$/)
 })
 
 test('a rendered rack is in All Waves, and named when Selected Waves mixes its track without it', async () => {

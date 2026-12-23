@@ -471,6 +471,7 @@ const renderTrackFx = createTrackFxRenderer({
 const mtDialogs = createMultitrackDialogs({
   multitrack,
   transport,
+  busy: () => session.busy,
   library,
   storage: {
     getItem: (key) => localStorage.getItem(key),
@@ -660,6 +661,7 @@ const multitrackActions = createMultitrackActions({
   session,
   sessionDisk,
   editAudio: () => editor.audio,
+  transport,
   confirmCloseWaves: (names) =>
     window.confirm(
       `Close the session and remove these files from this browser?\n\n${names.join('\n')}\n\nTo keep one, cancel, then save it from the Edit View.`,
@@ -933,6 +935,18 @@ const actions = {
 
 // Transport actions manage playback themselves.
 const transportActions = new Set<ActionName>(['play', 'pause', 'play-end', 'play-loop', 'stop', 'rec'])
+// The mix commands stop playback themselves, and only once they know no take is running: stopping it ends a punch.
+const mixActions = new Set<ActionName>([
+  'save-mixdown',
+  'mixdown-all',
+  'mixdown-selected',
+  'mixdown-all-mono',
+  'mixdown-selected-mono',
+  'bounce-all',
+  'bounce-selected',
+  'bounce-all-mono',
+  'bounce-selected-mono',
+])
 
 function act(name: ActionName) {
   if (!actionEnabled(name, session.actionState(), multitrackState())) return
@@ -942,7 +956,7 @@ function act(name: ActionName) {
     actions[name]()
     return
   }
-  transport.stopPlayback()
+  if (!mixActions.has(name)) transport.stopPlayback()
   actions[name]()
   render()
 }

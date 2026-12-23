@@ -54,6 +54,8 @@ export interface MultitrackDialogsDeps {
   >
   library: Pick<PresetLibrary, 'presets'>
   storage: Pick<Storage, 'getItem' | 'setItem'>
+  /** True while an effect or a mixdown holds the session; the windows and dialogs then change nothing. */
+  busy: () => boolean
   timeFormat: () => TimeFormat
   customFps: () => number
   updateTrackControls: () => void
@@ -106,6 +108,17 @@ export function createMultitrackDialogs(deps: MultitrackDialogsDeps): Multitrack
   let trackEqWindow: TrackEqWindow | null = null
   let mixerWindow: MixerWindow | null = null
 
+  /**
+   * True while the session is busy, when an edit is dropped. `refresh` then shows the real values again, once the
+   * control's own handler has run.
+   */
+  function refused(refresh?: () => void): boolean {
+    if (!deps.busy()) return false
+    if (refresh) queueMicrotask(refresh)
+    return true
+  }
+  const refreshMixer = () => mixerWindow?.refresh()
+
   async function openDevices() {
     await transport.listDevices().catch(() => {})
     deps.openDevices({
@@ -122,6 +135,7 @@ export function createMultitrackDialogs(deps: MultitrackDialogsDeps): Multitrack
 
   async function openRecordDevice(track: number) {
     await transport.listDevices().catch(() => {})
+    if (deps.busy()) return
     multitrack.currentTrack = track
     deps.updateTrackControls()
     deps.openRecordDevice({
@@ -130,6 +144,7 @@ export function createMultitrackDialogs(deps: MultitrackDialogsDeps): Multitrack
       deviceId: transport.deviceId,
       canChange: !transport.recording,
       apply: ({ input, sameForAll, deviceId }) => {
+        if (refused()) return
         multitrack.setRecordInput(track, input, sameForAll)
         if (deviceId !== undefined) transport.setDevice(deviceId)
         deps.scheduleSave()
@@ -156,14 +171,17 @@ export function createMultitrackDialogs(deps: MultitrackDialogsDeps): Multitrack
       session: () => multitrack.session,
       eq: (track) => multitrack.trackEq(track),
       setTrack: (track, p) => {
+        if (refused(refreshMixer)) return
         multitrack.setTrackProps(track, p)
         sessionMixed()
       },
       setEq: (track, p) => {
+        if (refused(refreshMixer)) return
         multitrack.setTrackEq(track, p)
         sessionMixed()
       },
       setMaster: (db) => {
+        if (refused(refreshMixer)) return
         multitrack.setMasterDb(db)
         deps.scheduleSave()
       },
@@ -186,6 +204,7 @@ export function createMultitrackDialogs(deps: MultitrackDialogsDeps): Multitrack
         eq: multitrack.trackEq(multitrack.currentTrack),
       }),
       apply: (p) => {
+        if (refused(() => trackEqWindow?.refresh())) return
         multitrack.setTrackEq(multitrack.currentTrack, p)
         deps.scheduleSave()
         mixerWindow?.refresh()
@@ -206,12 +225,14 @@ export function createMultitrackDialogs(deps: MultitrackDialogsDeps): Multitrack
     } catch (e) {
       return setStatus(`The presets could not be loaded: ${errorText(e)}`)
     }
+    if (deps.busy()) return
     multitrack.currentTrack = index
     deps.updateTrackControls()
     deps.openEffectsRack({
       available: availableFx(saved),
       rack: track.fx ?? [],
       apply: (rack) => {
+        if (refused()) return
         multitrack.setTrackFx(index, rack)
         deps.updateTrackControls()
         deps.scheduleSave()
@@ -231,6 +252,7 @@ export function createMultitrackDialogs(deps: MultitrackDialogsDeps): Multitrack
       deviceId: transport.deviceId,
       canChange: !transport.recording,
       apply: (p, deviceId) => {
+        if (refused()) return
         multitrack.setTrackProps(index, p)
         if (deviceId !== undefined) transport.setDevice(deviceId)
         deps.updateTrackControls()
@@ -276,6 +298,7 @@ export function createMultitrackDialogs(deps: MultitrackDialogsDeps): Multitrack
       },
       tab,
       apply: (r) => {
+        if (refused()) return
         multitrack.setTempo(r.tempo)
         multitrack.setMetronome(r.metronome)
         multitrack.setSmpteStartMs(r.smpteStartMs)
@@ -296,6 +319,7 @@ export function createMultitrackDialogs(deps: MultitrackDialogsDeps): Multitrack
       name: multitrack.sourceName(block.source),
       sampleRate: multitrack.session.sampleRate,
       apply: (p) => {
+        if (refused()) return
         multitrack.setBlockProps(block, p)
         deps.render()
         deps.scheduleSave()

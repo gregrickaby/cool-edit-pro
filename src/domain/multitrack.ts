@@ -726,6 +726,14 @@ export function runMix(request: MixRequest, onProgress?: (fraction: number) => v
   return { format: { ...mix.format, channels: 1 }, data: [left.map((l, i) => (l + right[i]) / 2)] }
 }
 
+/** The indexes of the tracks heard in a request's mix: the audible ones with an unmuted block over its range. */
+export function tracksInMix({ session, start, frames }: MixRequest): number[] {
+  const end = start + Math.max(0, frames)
+  return audibleTracks(session)
+    .filter((t) => t.blocks.some((b) => !b.mute && b.start < end && b.start + b.length > start))
+    .map((t) => session.tracks.indexOf(t))
+}
+
 /**
  * `request` with only the audio its range uses: the wet entry of each audible track with a rack, and the sources of
  * the unmuted blocks over the range on the other audible tracks. Each is kept whole.

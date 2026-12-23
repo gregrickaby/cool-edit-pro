@@ -6,9 +6,11 @@ import type { SessionDisk } from '../../application/session-files.ts'
 import type { Multitrack } from '../../application/multitrack.ts'
 import type { Session } from '../../application/session.ts'
 import type { Audio, Channels } from '../../domain/audio.ts'
+import { tracksInMix } from '../../domain/multitrack.ts'
 import type { CrossfadeKind } from '../../domain/multitrack-crossfade.ts'
 import { errorText } from '../../domain/error-text.ts'
 import type { openProcessing } from '../processing/processing-dialog.ts'
+import type { Transport } from '../edit-view/transport.ts'
 import type { LoopDuplicateOptions } from './loop-duplicate-dialog.ts'
 
 export interface MultitrackActionsDeps {
@@ -33,6 +35,8 @@ export interface MultitrackActionsDeps {
   sessionDisk: Pick<SessionDisk, 'open' | 'save'>
   /** The audio of the open file in the Edit View. */
   editAudio: () => Audio
+  /** Whether a take records or waits for the mic, when no mix may start. */
+  transport: Pick<Transport, 'recording' | 'arming'>
   volumeEnvelopesShown: () => boolean
   /** Shows the volume envelopes and keeps their buttons and the saved layout in step. */
   showVolumeEnvelopes: () => void
@@ -198,9 +202,10 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
    * skips `use`.
    */
   async function withMix<T>(
-    mix: (signal: AbortSignal, onProgress: (fraction: number) => void) => Promise<T>,
+    mix: (signal: AbortSignal, onProgress: (fraction: number) => void, run: MixRunner) => Promise<T>,
     use: (result: T, note: string) => void | Promise<void>,
   ) {
+    if (deps.transport.recording || deps.transport.arming) return setStatus('Stop recording first.')
     const release = session.hold()
     if (!release) return
     deps.updateButtons()
@@ -220,7 +225,12 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
       })
     })
     try {
-      let note = ''
+      let dry: number[] = []
+      let heard: number[] = []
+      const runner: MixRunner = (request, signal, onProgress) => {
+        heard = tracksInMix(request)
+        return deps.runMix(request, signal, onProgress)
+      }
       const result = await deps.busy(async () => {
         abort.signal.throwIfAborted()
         // The background mix goes on after a Cancel; only the wait for it ends.
@@ -228,14 +238,14 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
           abort.signal.addEventListener('abort', () => reject(abort.signal.reason)),
         )
         rendering = deps.renderTrackFx()
-        note = dryNote(await Promise.race([rendering, cancelled]))
+        dry = await Promise.race([rendering, cancelled])
         rendering = undefined
         abort.signal.throwIfAborted()
         setStatus('Mix down…')
-        return mix(abort.signal, dialog.progress)
+        return mix(abort.signal, dialog.progress, runner)
       })
       dialog.close()
-      if (!abort.signal.aborted) await use(result, note)
+      if (!abort.signal.aborted) await use(result, dryNote(dry.filter((i) => heard.includes(i))))
     } catch (e) {
       if (!abort.signal.aborted) mixDownFailed(e)
     } finally {
@@ -251,7 +261,7 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
   async function mixDownToFile(o: { selectedOnly?: boolean; mono?: boolean }) {
     if (!multitrack.hasBlocks(o.selectedOnly)) return
     await withMix(
-      (signal, onProgress) => multitrack.mixDown(o, deps.runMix, signal, onProgress),
+      (signal, onProgress, run) => multitrack.mixDown(o, run, signal, onProgress),
       async (audio, note) => {
         if (!audio) return
         const f = await session.create('Mixdown', audio)
@@ -268,7 +278,7 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
     if (multitrack.emptyTrack() < 0 || !multitrack.hasBlocks(o.selectedOnly)) return setStatus(refusal())
     const since = performance.now()
     await withMix(
-      (signal, onProgress) => multitrack.bounce(o, deps.runMix, signal, onProgress),
+      (signal, onProgress, run) => multitrack.bounce(o, run, signal, onProgress),
       (done, note) =>
         editBlocks(() => {
           if (done) {
@@ -284,7 +294,7 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
     if (!multitrack.hasBlocks()) return
     const since = performance.now()
     await withMix(
-      (signal, onProgress) => multitrack.mixDown({}, deps.runMix, signal, onProgress),
+      (signal, onProgress, run) => multitrack.mixDown({}, run, signal, onProgress),
       (audio, note) => {
         if (!audio) return
         deps.downloadMixdown(audio)
@@ -323,7 +333,8 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
     if (session.busy) return
     // Opening the file that is already open would reload it and clear its undo.
     if (session.openFile?.id !== id) await deps.openFileById(id)
-    if (session.openFile?.id !== id) return
+    // A mix may have started while the file opened.
+    if (session.busy || session.openFile?.id !== id) return
     const was = { track: multitrack.currentTrack, cursor: multitrack.cursor }
     multitrack.currentTrack = track
     multitrack.cursor = frame

@@ -37,6 +37,10 @@ interface Fakes {
   /** Replaces the fake session with a real one. */
   multitrack?: Multitrack
   runMix?: MixRunner
+  recording?: boolean
+  arming?: boolean
+  /** Runs while a Files tab file opens. */
+  onOpen?: () => void
 }
 
 function setup(f: Fakes = {}) {
@@ -48,6 +52,12 @@ function setup(f: Fakes = {}) {
   const processing = { opened: [] as string[], closed: false, cancel: () => {} }
   const made: string[] = []
   const held = { busy: false }
+  const block = { mute: false, start: 0, length: 100 }
+  const request = {
+    session: { tracks: Array.from({ length: 4 }, () => ({ mute: false, solo: false, blocks: [block] })) },
+    start: 0,
+    frames: 100,
+  }
   const deps = {
     multitrack: f.multitrack ?? {
       selected: f.selected ?? [{ length: 100 }],
@@ -57,12 +67,14 @@ function setup(f: Fakes = {}) {
       undo: () => f.undoOk ?? true,
       close: () => void log.push('close'),
       hasBlocks: () => !f.noBlocks,
-      mixDown: async (_o: unknown, _run: unknown, signal: AbortSignal) => {
+      mixDown: async (_o: unknown, run: (r: unknown, s: AbortSignal) => unknown, signal: AbortSignal) => {
+        await run(request, signal)
         if (f.mixDownThrows) throw new Error('too big')
         if (f.mix) return f.mix(signal)
         return 'mixDown' in f ? f.mixDown : { name: 'audio' }
       },
-      bounce: async (_o: unknown, _run: unknown, signal: AbortSignal) => {
+      bounce: async (_o: unknown, run: (r: unknown, s: AbortSignal) => unknown, signal: AbortSignal) => {
+        await run(request, signal)
         if (f.mix) await f.mix(signal)
         return f.bounce ?? true
       },
@@ -100,6 +112,7 @@ function setup(f: Fakes = {}) {
       open: async () => f.opened ?? { kind: 'cancelled' },
       save: async () => f.saved ?? { kind: 'cancelled' },
     },
+    transport: { recording: f.recording ?? false, arming: f.arming ?? false },
     editAudio: () => ({}),
     volumeEnvelopesShown: () => f.volumeShown ?? false,
     showVolumeEnvelopes: () => void log.push('envelopes'),
@@ -138,6 +151,7 @@ function setup(f: Fakes = {}) {
     },
     openFileById: async (id: string) => {
       log.push(`open:${id}`)
+      f.onOpen?.()
       if (!f.openFails) openFile.id = id
     },
   } as unknown as MultitrackActionsDeps
@@ -581,4 +595,74 @@ test('a Cancel while track effects render stays the status after the render ends
   rendered()
   await tick()
   assert.equal(t.status.at(-1), 'Mix down cancelled.')
+})
+
+test('every mix command is refused while a take records or waits for the mic', async () => {
+  for (const take of [{ recording: true }, { arming: true }]) {
+    for (const [name, command] of Object.entries(commands)) {
+      const t = setup(take)
+      await command(t)
+      assert.deepEqual(t.status, ['Stop recording first.'], name)
+      assert.deepEqual(t.processing.opened, [])
+      assert.deepEqual(t.log, [], 'playback and the take go on')
+      assert.equal(t.held.busy, false)
+    }
+  }
+})
+
+test('a dropped file does not open while the session is busy', async () => {
+  const t = setup()
+  t.held.busy = true
+  await t.actions.insertFileAt('b', 3, 4800)
+  assert.deepEqual(t.log, [])
+  assert.deepEqual(t.inserted, [])
+})
+
+test('a mix that starts while a dropped file opens keeps it off the tracks', async () => {
+  const t: ReturnType<typeof setup> = setup({ onOpen: () => void (t.held.busy = true) })
+  await t.actions.insertFileAt('b', 3, 4800)
+  assert.deepEqual(t.inserted, [])
+  assert.deepEqual(t.log, ['open:b'])
+})
+
+const short = { format: { sampleRate: 48000, bits: 32, channels: 1 }, data: [new Float32Array(10)] } as const
+
+/** Four tracks with a block each: track 2 muted, track 4's block late. */
+function fourTracks() {
+  const m = new Multitrack()
+  for (const [i, id] of ['a', 'b', 'c', 'd'].entries()) {
+    m.currentTrack = i
+    m.cursor = i === 3 ? 1000 : 0
+    m.insert(id, id, { format: short.format, data: [...short.data] })
+  }
+  m.session.tracks[1].mute = true
+  return m
+}
+
+type Actions = ReturnType<typeof setup>['actions']
+
+/** The dry note after `run`, when the racks of tracks 1, 2, 4 and 5 failed. */
+async function noteAfter(multitrack: Multitrack, run: (a: Actions) => Promise<void>) {
+  const t = setup({ multitrack, trackFx: async () => [0, 1, 3, 4], runMix: async (r) => runMix(r) })
+  await run(t.actions)
+  return t.status
+    .at(-1)!
+    .replace(/^Mix down done in \d+ ms\./, '')
+    .trim()
+}
+const save = (a: Actions) => a.saveMixdown()
+const bounceAll = (a: Actions) => a.bounceToEmptyTrack({})
+const bounceSelected = (a: Actions) => a.bounceToEmptyTrack({ selectedOnly: true })
+
+test('the dry note names only the tracks that play in the mix', async () => {
+  assert.equal(await noteAfter(fourTracks(), save), 'The effects rack failed, so tracks 1, 4 were mixed dry.')
+  const soloed = fourTracks()
+  soloed.session.tracks[3].solo = true
+  assert.equal(await noteAfter(soloed, save), 'The effects rack failed, so track 4 was mixed dry.')
+  const ranged = fourTracks()
+  ranged.setRange(0, 10)
+  assert.equal(await noteAfter(ranged, bounceAll), 'The effects rack failed, so track 1 was mixed dry.')
+  const picked = fourTracks()
+  picked.select({ track: 3, index: 0 })
+  assert.equal(await noteAfter(picked, bounceSelected), 'The effects rack failed, so track 4 was mixed dry.')
 })

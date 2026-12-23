@@ -1,6 +1,6 @@
 // Interfaces for everything outside the tab's memory. Infrastructure implements them.
 
-import type { Audio, Channels } from '../domain/audio.ts'
+import type { Audio, Channels, SampleFormat } from '../domain/audio.ts'
 import type { AudioCodec } from './audio-codec.ts'
 import type { MultiStep } from '../domain/multi.ts'
 import type { EffectStep } from '../domain/settings.ts'
@@ -21,6 +21,32 @@ export interface Backend {
   meta: KV<StoredMeta>
   samples: KV<StoredChannels>
   raw: KV<StoredChannels>
+}
+
+/** A take being recorded: its id, its format, and when it started (ms since 1970). */
+export interface TakeInfo {
+  id: string
+  format: SampleFormat
+  startedAt: number
+}
+
+/** Takes saved in chunks while they record. */
+export interface TakeBackend {
+  start(take: TakeInfo): Promise<void>
+  /** Saves chunk `index` (0-based) of a take. Resolves once it is committed. */
+  append(id: string, index: number, chunk: Channels): Promise<void>
+  /** Takes not removed yet, oldest first. */
+  list(): Promise<TakeInfo[]>
+  /** A take's chunks in index order. Empty when it has none or is gone. */
+  chunks(id: string): Promise<Channels[]>
+  /** Deletes a take and its chunks together. A missing take is not an error. */
+  remove(id: string): Promise<void>
+}
+
+/** Marks a take as in use by a tab. The browser frees the lock when the tab goes away. */
+export interface TakeLocks {
+  /** Takes the lock if it is free and resolves its release function. Resolves null when any tab, this one included, holds it. */
+  hold(id: string): Promise<(() => void) | null>
 }
 
 /** Reading audio files the user picks, and saving WAV files to disk. */

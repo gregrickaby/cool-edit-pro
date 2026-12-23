@@ -196,6 +196,13 @@ export class Session {
     return rec.id
   }
 
+  /** Saves audio as a new file under the next free take name, without opening it. Returns the name. */
+  async addTake(audio: Audio): Promise<string> {
+    const name = nextTakeName(this.files)
+    await this.addFile(name, audio)
+    return name
+  }
+
   /** Creates an empty file in `format` and opens it. */
   async newFile(format: SampleFormat): Promise<FileMeta> {
     return this.create(nextUntitledName(this.files), silentAudio(format, 0))
@@ -345,6 +352,23 @@ export class Session {
     const name = nextTakeName(this.files)
     await this.create(name, { format: take.format, data })
     return { kind: 'created', name }
+  }
+
+  /**
+   * Runs `finish`, which puts a recorded take into a file, and resolves once that file is stored. Rejects when the
+   * write fails, or when the file was deleted elsewhere, which `save` passes over in silence.
+   */
+  async storeTake<T>(finish: () => Promise<T>): Promise<T> {
+    const result = await finish()
+    const id = this.openId
+    // A take put into an open file is only autosaved later.
+    await this.flush()
+    if (id && !(await this.#d.store.has(id))) {
+      throw new Error(
+        'The file this take went into was deleted. To keep the take, before you reload: Edit > Select Entire Wave, Edit > Copy, File > New at the same sample rate, Edit > Paste.',
+      )
+    }
+    return result
   }
 
   /**

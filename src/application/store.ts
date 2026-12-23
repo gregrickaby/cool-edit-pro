@@ -68,9 +68,15 @@ export class Store {
       seconds: frameCount(audio.data) / audio.format.sampleRate,
       tempo: { ...DEFAULT_TEMPO },
     }
-    await this.#b.raw.put(meta.id, [...audio.data])
-    await this.#b.samples.put(meta.id, [...audio.data])
-    await this.#b.meta.put(meta.id, meta)
+    try {
+      await this.#b.raw.put(meta.id, [...audio.data])
+      await this.#b.samples.put(meta.id, [...audio.data])
+      await this.#b.meta.put(meta.id, meta)
+    } catch (e) {
+      // Audio with no metadata is never listed, so nothing else would delete it.
+      await Promise.allSettled([this.#b.meta, this.#b.samples, this.#b.raw].map((s) => s.delete(meta.id)))
+      throw e
+    }
     const copy = (): Audio => ({ format: audio.format, data: audio.data.map((c) => c.slice()) })
     return { ...meta, audio: copy(), raw: copy() }
   }
@@ -86,6 +92,10 @@ export class Store {
       audio: { format: meta.format, data: toChannels(samples) },
       raw: { format: meta.rawFormat, data: toChannels(raw) },
     }
+  }
+
+  async has(id: string): Promise<boolean> {
+    return (await this.#b.meta.get(id)) !== undefined
   }
 
   /** Saves edited audio. Does nothing if the file was removed, even while the audio was being written. */

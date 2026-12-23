@@ -1,12 +1,14 @@
 // The Multitrack View's block edits, session files, mixdowns and recordings. Each one changes the session, then
 // redraws and schedules the autosave. main.ts builds it with the session, the views and the file adapters.
 
+import type { MixRunner } from '../../application/ports.ts'
 import type { SessionDisk } from '../../application/session-files.ts'
 import type { Multitrack } from '../../application/multitrack.ts'
 import type { Session } from '../../application/session.ts'
 import type { Audio, Channels } from '../../domain/audio.ts'
 import type { CrossfadeKind } from '../../domain/multitrack-crossfade.ts'
 import { errorText } from '../../domain/error-text.ts'
+import type { openProcessing } from '../processing/processing-dialog.ts'
 import type { LoopDuplicateOptions } from './loop-duplicate-dialog.ts'
 
 export interface MultitrackActionsDeps {
@@ -20,6 +22,7 @@ export interface MultitrackActionsDeps {
     | 'close'
     | 'mixDown'
     | 'bounce'
+    | 'hasBlocks'
     | 'emptyTrack'
     | 'insert'
     | 'record'
@@ -36,6 +39,11 @@ export interface MultitrackActionsDeps {
   stopPlayback: () => void
   /** Waits for the background mix of every track whose effects rack is out of date. */
   renderTrackFx: () => Promise<void>
+  /** Mixes the session down, for the three mix commands. */
+  runMix: MixRunner
+  /** The busy cursor wrapper from `createBusy`. */
+  busy: <T>(work: () => Promise<T>) => Promise<T>
+  openProcessing: typeof openProcessing
   /** Redraws the session. */
   render: () => void
   updateButtons: () => void
@@ -175,42 +183,83 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
 
   const mixDownFailed = (e: unknown) => setStatus(`Mix down failed: ${errorText(e)}`)
 
-  async function mixDownToFile(o: { selectedOnly?: boolean; mono?: boolean }) {
-    await deps.renderTrackFx()
+  let mixing = false
+
+  /**
+   * Runs one mix command at a time, with the processing dialog: it waits for the background mix, runs `mix`, and hands
+   * the result to `use` once the dialog is down. Cancel skips `use`.
+   */
+  async function withMix<T>(
+    mix: (signal: AbortSignal, onProgress: (fraction: number) => void) => Promise<T>,
+    use: (result: T) => void | Promise<void>,
+  ) {
+    if (mixing) return
+    mixing = true
+    deps.stopPlayback()
+    const abort = new AbortController()
+    const dialog = deps.openProcessing('Mix Down', () => {
+      abort.abort()
+      dialog.close()
+      setStatus('Mix down cancelled.')
+    })
     try {
-      const audio = multitrack.mixDown(o)
-      if (!audio) return
-      const f = await session.create('Mixdown', audio)
-      deps.fileOpened()
-      deps.showMultitrack(false)
-      setStatus(`Created “${f.name}”.`)
+      const result = await deps.busy(async () => {
+        abort.signal.throwIfAborted()
+        // The background mix goes on after a Cancel; only the wait for it ends.
+        const cancelled = new Promise<never>((_, reject) =>
+          abort.signal.addEventListener('abort', () => reject(abort.signal.reason)),
+        )
+        await Promise.race([deps.renderTrackFx(), cancelled])
+        abort.signal.throwIfAborted()
+        return mix(abort.signal, dialog.progress)
+      })
+      dialog.close()
+      if (!abort.signal.aborted) await use(result)
     } catch (e) {
-      mixDownFailed(e)
+      if (!abort.signal.aborted) mixDownFailed(e)
+    } finally {
+      dialog.close()
+      mixing = false
     }
+  }
+
+  async function mixDownToFile(o: { selectedOnly?: boolean; mono?: boolean }) {
+    if (!multitrack.hasBlocks(o.selectedOnly)) return
+    await withMix(
+      (signal, onProgress) => multitrack.mixDown(o, deps.runMix, signal, onProgress),
+      async (audio) => {
+        if (!audio) return
+        const f = await session.create('Mixdown', audio)
+        deps.fileOpened()
+        deps.showMultitrack(false)
+        setStatus(`Created “${f.name}”.`)
+      },
+    )
   }
 
   async function bounceToEmptyTrack(o: { selectedOnly?: boolean; mono?: boolean }) {
-    await deps.renderTrackFx()
-    try {
-      editBlocks(() => {
-        const done = multitrack.bounce(o)
-        if (done) deps.updateTrackControls()
-        else setStatus(multitrack.emptyTrack() < 0 ? 'No empty track to mix down to.' : 'Nothing to mix down.')
-        return done
-      })
-    } catch (e) {
-      mixDownFailed(e)
-    }
+    if (mixing) return
+    const refusal = () => (multitrack.emptyTrack() < 0 ? 'No empty track to mix down to.' : 'Nothing to mix down.')
+    if (multitrack.emptyTrack() < 0 || !multitrack.hasBlocks(o.selectedOnly)) return setStatus(refusal())
+    await withMix(
+      (signal, onProgress) => multitrack.bounce(o, deps.runMix, signal, onProgress),
+      (done) =>
+        editBlocks(() => {
+          if (done) deps.updateTrackControls()
+          else setStatus(refusal())
+          return done
+        }),
+    )
   }
 
   async function saveMixdown() {
-    await deps.renderTrackFx()
-    try {
-      const audio = multitrack.mixDown()
-      if (audio) deps.downloadMixdown(audio)
-    } catch (e) {
-      mixDownFailed(e)
-    }
+    if (!multitrack.hasBlocks()) return
+    await withMix(
+      (signal, onProgress) => multitrack.mixDown({}, deps.runMix, signal, onProgress),
+      (audio) => {
+        if (audio) deps.downloadMixdown(audio)
+      },
+    )
   }
 
   async function recordedIntoTracks(chunks: readonly Channels[]) {

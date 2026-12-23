@@ -1,6 +1,7 @@
 // The open multitrack session in memory: its tracks and blocks, the sources they read at the session's rate, the
 // current track, the cursor and the selected blocks.
 
+import type { AbortSignalLike, MixRunner } from './ports.ts'
 import type { Audio, Bits, Channels } from '../domain/audio.ts'
 import { freeWavName, safeFileName } from '../domain/file-name.ts'
 import { readSes, sesToSession, sessionToSes, writeSes } from '../domain/ses.ts'
@@ -15,7 +16,6 @@ import {
   emptyTrack,
   createSession,
   freeTrack,
-  mixDown,
   mixSession,
   moveBlock,
   planGroup,
@@ -212,9 +212,15 @@ export class Multitrack {
   /**
    * Mix Down: the whole session as a 32-bit float file at its rate, stereo or, with `mono`, the mean of left and
    * right. With `selectedOnly`, only the selected blocks play, at their places in the session. Null when there is
-   * nothing to mix. With `start` and `frames` it mixes just that range.
+   * nothing to mix. With `start` and `frames` it mixes just that range. `run` does the mixing, and `signal` and
+   * `onProgress` go to it.
    */
-  mixDown(o: { selectedOnly?: boolean; mono?: boolean; start?: number; frames?: number } = {}): Audio | null {
+  async mixDown(
+    o: { selectedOnly?: boolean; mono?: boolean; start?: number; frames?: number },
+    run: MixRunner,
+    signal?: AbortSignalLike,
+    onProgress?: (fraction: number) => void,
+  ): Promise<Audio | null> {
     const session = o.selectedOnly
       ? {
           ...this.session,
@@ -227,13 +233,13 @@ export class Multitrack {
     const start = o.start ?? 0
     const frames = o.frames ?? sessionFrames(session) - start
     if (sessionFrames(session) === 0 || frames <= 0) return null
-    const sources = new Map<string, Channels>()
-    for (const [id, s] of this.#sources) sources.set(id, s.data)
     const wet = o.selectedOnly ? undefined : this.#wetTracks()
-    const mix = mixDown(session, sources, start, frames, wet)
-    if (!o.mono) return mix
-    const [left, right] = mix.data
-    return { format: { ...mix.format, channels: 1 }, data: [left.map((l, i) => (l + right[i]) / 2)] }
+    return run({ session, sources: this.#sourceMap(), start, frames, wet, mono: o.mono }, signal, onProgress)
+  }
+
+  /** True when a mixdown has a block to play: any block, or with `selectedOnly` a selected one. */
+  hasBlocks(selectedOnly = false): boolean {
+    return this.session.tracks.some((t) => t.blocks.some((b) => !selectedOnly || this.selected.includes(b)))
   }
 
   /** The track Mix Down to Empty Track fills: the first with no blocks from the current one on, wrapping, or -1. */
@@ -246,21 +252,29 @@ export class Multitrack {
    * `selectedOnly`, stereo or the mean of left and right with `mono`, into a new source and one block on the empty
    * track, which becomes current with the block selected. The mix is the time range when there is one, else from the
    * first mixed block's start to the last one's end, and the block starts at the mix's first frame. The source tracks
-   * keep playing. One undo step, which drops the source too. False with nothing to mix or no empty track.
+   * keep playing. One undo step, which drops the source too. False with nothing to mix or no empty track, and when
+   * the session was closed or replaced, or the track got a block, while `run` mixed.
    */
-  bounce(o: { selectedOnly?: boolean; mono?: boolean } = {}): boolean {
+  async bounce(
+    o: { selectedOnly?: boolean; mono?: boolean },
+    run: MixRunner,
+    signal?: AbortSignalLike,
+    onProgress?: (fraction: number) => void,
+  ): Promise<boolean> {
     const target = this.emptyTrack()
     const blocks = o.selectedOnly ? this.selected : this.session.tracks.flatMap((t) => t.blocks)
     if (target < 0 || blocks.length === 0) return false
     const start = this.range?.start ?? Math.min(...blocks.map((b) => b.start))
     const end = this.range?.end ?? Math.max(...blocks.map((b) => b.start + b.length))
-    const mix = this.mixDown({ ...o, start, frames: end - start })
-    if (!mix) return false
+    const track = this.session.tracks[target]
+    const mix = await this.mixDown({ ...o, start, frames: end - start }, run, signal, onProgress)
+    // Closing or opening a session keeps the session object and gives it new tracks.
+    if (!mix || this.session.tracks[target] !== track || track.blocks.length > 0) return false
     let key = 'mixdown'
     for (let n = 2; this.#sources.has(key); n++) key = `mixdown#${n}`
     this.#sources.set(key, { name: 'Mix Down', data: mix.data })
     const b = createBlock(key, start, end - start)
-    this.#blockEdit(() => this.session.tracks[target].blocks.push(b), [key])
+    this.#blockEdit(() => track.blocks.push(b), [key])
     this.currentTrack = target
     this.selected = [b]
     return true

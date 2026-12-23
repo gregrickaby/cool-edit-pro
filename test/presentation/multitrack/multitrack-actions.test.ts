@@ -24,6 +24,11 @@ interface Fakes {
   files?: string[]
   confirm?: boolean
   removeFails?: string
+  noBlocks?: boolean
+  /** Stands in for the mix, in the mixdowns and the bounce. */
+  mix?: (signal: AbortSignal) => Promise<unknown>
+  /** Stands in for the background mix of the effects racks. */
+  trackFx?: () => Promise<void>
 }
 
 function setup(f: Fakes = {}) {
@@ -32,6 +37,8 @@ function setup(f: Fakes = {}) {
   const inserted: { track: number; cursor: number }[] = []
   const dialogs: { sampleRate: number; blockFrames: number; apply: (times: number, spacing?: number) => void }[] = []
   const status: string[] = []
+  const processing = { opened: [] as string[], closed: false, cancel: () => {} }
+  const made: string[] = []
   const deps = {
     multitrack: {
       selected: f.selected ?? [{ length: 100 }],
@@ -40,11 +47,16 @@ function setup(f: Fakes = {}) {
       loopDuplicate: () => true,
       undo: () => f.undoOk ?? true,
       close: () => void log.push('close'),
-      mixDown: () => {
+      hasBlocks: () => !f.noBlocks,
+      mixDown: async (_o: unknown, _run: unknown, signal: AbortSignal) => {
         if (f.mixDownThrows) throw new Error('too big')
+        if (f.mix) return f.mix(signal)
         return 'mixDown' in f ? f.mixDown : { name: 'audio' }
       },
-      bounce: () => f.bounce ?? true,
+      bounce: async (_o: unknown, _run: unknown, signal: AbortSignal) => {
+        if (f.mix) await f.mix(signal)
+        return f.bounce ?? true
+      },
       emptyTrack: () => f.emptyTrack ?? 0,
       insert() {
         inserted.push({ track: this.currentTrack, cursor: this.cursor })
@@ -61,7 +73,10 @@ function setup(f: Fakes = {}) {
       get files() {
         return (f.files ?? []).map((id) => ({ id, name: id.toUpperCase() }))
       },
-      create: async () => ({ name: 'Mixdown 1' }),
+      create: async () => {
+        made.push('file')
+        return { name: 'Mixdown 1' }
+      },
       finishRecording: async () => f.created ?? { kind: 'created' },
     },
     sessionDisk: {
@@ -72,7 +87,18 @@ function setup(f: Fakes = {}) {
     volumeEnvelopesShown: () => f.volumeShown ?? false,
     showVolumeEnvelopes: () => void log.push('envelopes'),
     stopPlayback: () => void log.push('stop'),
-    renderTrackFx: async () => void log.push('fx'),
+    renderTrackFx: async () => {
+      log.push('fx')
+      await f.trackFx?.()
+    },
+    runMix: async () => ({}),
+    busy: async <T>(work: () => Promise<T>) => work(),
+    openProcessing: (title: string, cancel: () => void) => {
+      processing.opened.push(title)
+      processing.closed = false
+      processing.cancel = cancel
+      return { progress: () => {}, close: () => void (processing.closed = true) }
+    },
     render: () => void log.push('render'),
     updateButtons: () => void log.push('buttons'),
     updateTrackControls: () => void log.push('controls'),
@@ -98,7 +124,8 @@ function setup(f: Fakes = {}) {
       if (!f.openFails) openFile.id = id
     },
   } as unknown as MultitrackActionsDeps
-  return { actions: createMultitrackActions(deps), log, status, dialogs, inserted, multitrack: deps.multitrack }
+  const actions = createMultitrackActions(deps)
+  return { actions, log, status, dialogs, inserted, processing, made, multitrack: deps.multitrack }
 }
 
 test('editBlocks redraws and saves, unless the edit returns false', () => {
@@ -151,7 +178,7 @@ test('openSession does nothing when cancelled, and reports missing waves', async
 test('mixDownToFile waits for the background mix, then opens the new file in the Edit View', async () => {
   const t = setup()
   await t.actions.mixDownToFile({})
-  assert.deepEqual(t.log, ['fx', 'opened', 'view:false'])
+  assert.deepEqual(t.log, ['stop', 'fx', 'opened', 'view:false'])
   assert.deepEqual(t.status, ['Created “Mixdown 1”.'])
 })
 
@@ -181,7 +208,7 @@ test('bounce says why it made nothing', async () => {
 test('saveMixdown downloads the mix', async () => {
   const t = setup()
   await t.actions.saveMixdown()
-  assert.deepEqual(t.log, ['fx', 'download'])
+  assert.deepEqual(t.log, ['stop', 'fx', 'download'])
 })
 
 test('a take with no armed track is saved and reported', async () => {
@@ -315,4 +342,82 @@ test('closeWithWaves goes on past a file it fails to remove, names it, and still
   await t.actions.closeWithWaves()
   assert.deepEqual(t.log.slice(-4), ['remove:b', 'remove:c', 'render', 'buttons'])
   assert.deepEqual(t.status, ["Couldn't remove B: quota"])
+})
+
+/** A mix or render that never ends by itself: a mix rejects when its signal aborts. */
+const stuck = (signal?: AbortSignal) =>
+  new Promise<never>((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason)))
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+const commands = {
+  'Mix Down to File': (a: ReturnType<typeof setup>) => a.actions.mixDownToFile({}),
+  'the bounce': (a: ReturnType<typeof setup>) => a.actions.bounceToEmptyTrack({}),
+  'Save Mixdown As': (a: ReturnType<typeof setup>) => a.actions.saveMixdown(),
+}
+
+for (const [name, command] of Object.entries(commands)) {
+  test(`Cancel during ${name} closes the dialog at once and makes nothing`, async () => {
+    const t = setup({ mix: stuck })
+    const running = command(t)
+    await tick()
+    assert.deepEqual(t.processing.opened, ['Mix Down'])
+    t.processing.cancel()
+    assert.equal(t.processing.closed, true)
+    assert.deepEqual(t.status, ['Mix down cancelled.'])
+    await running
+    assert.deepEqual(t.status, ['Mix down cancelled.'])
+    assert.deepEqual(t.made, [])
+    assert.deepEqual(t.log, ['stop', 'fx'])
+  })
+
+  test(`Cancel while track effects render ends ${name} without mixing`, async () => {
+    let mixes = 0
+    const t = setup({ trackFx: () => stuck(), mix: async () => mixes++ })
+    const running = command(t)
+    await tick()
+    t.processing.cancel()
+    await running
+    assert.equal(mixes, 0)
+    assert.equal(t.processing.closed, true)
+    assert.deepEqual(t.made, [])
+    assert.deepEqual(t.log, ['stop', 'fx'])
+  })
+
+  test(`${name} closes the dialog when the mix fails`, async () => {
+    const t = setup({
+      mix: async () => {
+        throw new Error('too big')
+      },
+    })
+    await command(t)
+    assert.equal(t.processing.closed, true)
+    assert.deepEqual(t.status, ['Mix down failed: too big'])
+  })
+
+  test(`${name} shows no dialog for an empty session`, async () => {
+    const t = setup({ noBlocks: true })
+    await command(t)
+    assert.deepEqual(t.processing.opened, [])
+    assert.ok(!t.log.includes('download'))
+    assert.deepEqual(t.made, [])
+  })
+}
+
+test('a second mix command does nothing while one runs, and runs after it ends', async () => {
+  const t = setup({ mix: stuck })
+  const first = t.actions.mixDownToFile({})
+  await tick()
+  await t.actions.bounceToEmptyTrack({})
+  await t.actions.saveMixdown()
+  await t.actions.mixDownToFile({})
+  assert.deepEqual(t.processing.opened, ['Mix Down'])
+  assert.deepEqual(t.log, ['stop', 'fx'])
+  t.processing.cancel()
+  await first
+  const second = t.actions.saveMixdown()
+  await tick()
+  assert.equal(t.processing.opened.length, 2)
+  t.processing.cancel()
+  await second
 })

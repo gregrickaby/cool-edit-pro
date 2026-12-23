@@ -397,9 +397,9 @@ function progressMeter(total: number, onProgress: (fraction: number) => void) {
   let done = 0
   let reported = 0
   const report = () => {
-    if (done <= reported || done >= total) return
+    if (done <= reported) return
     reported = done
-    onProgress(done / total)
+    if (done < total) onProgress(done / total)
   }
   return {
     /** The frames left before the next report. */

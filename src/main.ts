@@ -675,6 +675,9 @@ const multitrackActions = createMultitrackActions({
   },
   stopPlayback: () => transport.stopPlayback(),
   renderTrackFx,
+  runMix: fxRunners.runMix,
+  busy: (work) => busy(work),
+  openProcessing,
   render: renderMultitrack,
   updateButtons: () => {
     updateButtons()

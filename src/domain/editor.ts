@@ -9,7 +9,7 @@ import {
   type SampleFormat,
 } from './audio.ts'
 import { UndoStack } from './history.ts'
-import { smoothJoin } from './smooth-delete.ts'
+import { smoothJoin, smoothJoinRange } from './smooth-delete.ts'
 import {
   clampRange,
   copyRange,
@@ -47,21 +47,29 @@ interface Patch {
 
 const view = (cursor: number, selection: Range | null): View => ({ cursor, selection })
 
+/** A change that keeps the length: the frames from `start` to `end`. */
+const inPlace = ({ start, end }: Range): Change => ({ start, removed: end - start, inserted: end - start })
+
 const bits = (c: Float32Array) => new Uint32Array(c.buffer, c.byteOffset, c.length)
 
-/** The smallest frame range where `a` and `b` differ, compared bit for bit. The whole buffers when the channel counts differ. */
-function diffRange(a: Channels, b: Channels): Change {
+/**
+ * The smallest frame range where `a` and `b` differ, compared bit for bit inside `within`, outside which they match.
+ * Without `within`, the whole buffers are compared. The whole buffers are returned when the channel counts differ.
+ */
+function diffRange(a: Channels, b: Channels, within?: Change): Change {
   const la = frameCount(a)
   const lb = frameCount(b)
   if (a.length !== b.length) return { start: 0, removed: la, inserted: lb }
+  const { start: from, removed, inserted } = within ?? { start: 0, removed: la, inserted: lb }
   const ua = a.map(bits)
   const ub = b.map(bits)
-  const min = Math.min(la, lb)
-  let start = 0
-  while (start < min && ua.every((c, i) => c[start] === ub[i][start])) start++
+  const min = Math.min(removed, inserted)
+  let head = 0
+  while (head < min && ua.every((c, i) => c[from + head] === ub[i][from + head])) head++
   let tail = 0
-  while (tail < min - start && ua.every((c, i) => c[la - 1 - tail] === ub[i][lb - 1 - tail])) tail++
-  return { start, removed: la - start - tail, inserted: lb - start - tail }
+  while (tail < min - head && ua.every((c, i) => c[from + removed - 1 - tail] === ub[i][from + inserted - 1 - tail]))
+    tail++
+  return { start: from + head, removed: removed - head - tail, inserted: inserted - head - tail }
 }
 
 // Swaps `removed` frames from `start` for `inserted`. A channel count change swaps the whole buffer.
@@ -189,7 +197,8 @@ export class Editor {
   /** Relabels the audio with a new sample rate as one undoable step, without resampling. False when it's the same. */
   setSampleRate(sampleRate: number): boolean {
     if (sampleRate === this.#format.sampleRate) return false
-    this.#commit({ ...this.#format, sampleRate }, this.#data, this.#cursor, this.#selection)
+    const nothing = { start: 0, removed: 0, inserted: 0 }
+    this.#commit({ ...this.#format, sampleRate }, this.#data, this.#cursor, this.#selection, nothing)
     return true
   }
 
@@ -242,10 +251,17 @@ export class Editor {
   delete(): boolean {
     const sel = this.selection
     if (!sel) return false
-    if (this.channel !== 'both') this.#edit(this.#silenced(sel), sel.start, null)
+    if (this.channel !== 'both') this.#edit(this.#silenced(sel), sel.start, null, inPlace(sel))
     else {
-      const data = removeRange(this.data, sel.start, sel.end)
-      this.#edit(this.#smoothDelete ? smoothJoin(data, sel.start) : data, sel.start, null)
+      let data: Channels = removeRange(this.data, sel.start, sel.end)
+      let join = { start: sel.start, end: sel.start }
+      if (this.#smoothDelete) {
+        join = smoothJoinRange(frameCount(data), sel.start)
+        data = smoothJoin(data, sel.start)
+      }
+      const inserted = join.end - join.start
+      const removed = inserted + sel.end - sel.start
+      this.#edit(data, sel.start, null, { start: join.start, removed, inserted })
     }
     return true
   }
@@ -257,15 +273,16 @@ export class Editor {
     const { start, end } = this.selection ?? { start: this.cursor, end: this.cursor }
     const after = start + frameCount(clip)
     const data = replaceInLanes(this.data, this.#lanes, start, end, clip)
-    if (opts.select) this.#edit(data, start, { start, end: after })
-    else this.#edit(data, after, null)
+    const change = { start, removed: end - start, inserted: frameCount(clip) }
+    if (opts.select) this.#edit(data, start, { start, end: after }, change)
+    else this.#edit(data, after, null, change)
     return true
   }
 
   silence(): boolean {
     const sel = this.selection
     if (!sel) return false
-    this.#edit(this.#silenced(sel), sel.start, { ...sel })
+    this.#edit(this.#silenced(sel), sel.start, { ...sel }, inPlace(sel))
     return true
   }
 
@@ -290,6 +307,7 @@ export class Editor {
       replaceInLanes(this.data, lanes, start, end, clip),
       start,
       frames ? { start, end: start + frames } : null,
+      { start, removed: end - start, inserted: frames },
     )
   }
 
@@ -303,7 +321,8 @@ export class Editor {
     const { start, end } = this.target()
     const out = fn(copyRange(this.#laneData(data), start, end))
     const sel = { start, end: start + frameCount(out) }
-    this.#commit(this.format, replaceInLanes(data, this.#lanes, start, end, out), cursor, sel)
+    const change = { start, removed: end - start, inserted: frameCount(out) }
+    this.#commit(this.format, replaceInLanes(data, this.#lanes, start, end, out), cursor, sel, change)
     return true
   }
 
@@ -330,7 +349,9 @@ export class Editor {
     const lanes = this.#lanes
     const out = await fn(copyRange(this.#laneData(data), start, end))
     const sel = { start, end: Math.max(start, start + frameCount(out) - (end - targetEnd)) }
-    this.#commit(format, replaceInLanes(data, lanes, start, end, out), cursor, sel)
+    // Audio swapped in while fn ran can differ anywhere, so it's compared whole.
+    const change = this.#data === data ? { start, removed: end - start, inserted: frameCount(out) } : undefined
+    this.#commit(format, replaceInLanes(data, lanes, start, end, out), cursor, sel, change)
   }
 
   /**
@@ -344,7 +365,8 @@ export class Editor {
     const out = await fn(copyRange(this.#laneData(data), start, end))
     const frames = frameCount(out)
     const sel = frames ? { start, end: start + frames } : null
-    this.#commit(format, replaceInLanes(data, lanes, start, end, out), start, sel)
+    const change = this.#data === data ? { start, removed: end - start, inserted: frames } : undefined
+    this.#commit(format, replaceInLanes(data, lanes, start, end, out), start, sel, change)
   }
 
   /**
@@ -388,6 +410,7 @@ export class Editor {
         drawn.map((c) => c.slice()),
         this.#cursor,
         { start: d.start, end: d.pos },
+        inPlace({ start: d.start, end: d.pos }),
       )
     return frames
   }
@@ -437,15 +460,16 @@ export class Editor {
     this.onChange?.()
   }
 
-  #edit(data: Channels, cursor: number, selection: Range | null): void {
-    this.#commit(this.format, data, cursor, selection)
+  #edit(data: Channels, cursor: number, selection: Range | null, within?: Change): void {
+    this.#commit(this.format, data, cursor, selection, within)
   }
 
-  #commit(format: SampleFormat, data: Channels, cursor: number, selection: Range | null): void {
+  // `within` holds every frame that differs from the current audio. Without it the whole buffers are compared.
+  #commit(format: SampleFormat, data: Channels, cursor: number, selection: Range | null, within?: Change): void {
     // Another edit during a stroke ends it first, so the stroke's own undo step comes before this one.
     if (this.#draw) this.endDraw()
     const old = this.#data
-    const d = diffRange(old, data)
+    const d = diffRange(old, data, within)
     const { start } = d
     this.#history.push({
       start,

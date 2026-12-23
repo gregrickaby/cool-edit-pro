@@ -197,8 +197,10 @@ export class Session {
   }
 
   /** Saves audio as a new file under the next free take name, without opening it. Returns the name. */
-  async addTake(_audio: Audio): Promise<string> {
-    throw new Error('not built yet')
+  async addTake(audio: Audio): Promise<string> {
+    const name = nextTakeName(this.files)
+    await this.addFile(name, audio)
+    return name
   }
 
   /** Creates an empty file in `format` and opens it. */

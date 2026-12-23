@@ -1,6 +1,7 @@
 // Crash-safe recording: a take is saved in chunks while it records, and an unfinished one becomes a file on the next load.
 
 import type { Audio, Channels, SampleFormat } from '../domain/audio.ts'
+import { concat } from '../domain/edits.ts'
 import type { TakeBackend, TakeLocks } from './ports.ts'
 
 /** Seconds of audio in each saved chunk. */
@@ -14,26 +15,106 @@ export interface TakeSaverDeps {
   onError: (e: unknown) => void
 }
 
+/** The state of one take being recorded. */
+interface Take {
+  id: string
+  chunkFrames: number
+  /** Blocks not written yet, and their frames. */
+  buffer: Channels[]
+  frames: number
+  /** Index of the next chunk. */
+  index: number
+  /** The last queued write. Each one starts after the one before. */
+  queue: Promise<void>
+  release: (() => void) | null
+  /** Set by the first failure, after which nothing more is written, so a saved take never has a gap. */
+  failed: boolean
+}
+
 export class TakeSaver {
-  readonly deps: TakeSaverDeps
+  #d: TakeSaverDeps
+  #take: Take | null = null
 
   constructor(deps: TakeSaverDeps) {
-    this.deps = deps
+    this.#d = deps
   }
 
   /** Starts a take. Never throws; failures go to `onError`. */
-  begin(_format: SampleFormat): void {
-    throw new Error('not built yet')
+  begin(format: SampleFormat): void {
+    if (this.#take) void this.finish(false)
+    try {
+      const info = { id: this.#d.newId(), format, startedAt: this.#d.now() }
+      const take: Take = {
+        id: info.id,
+        chunkFrames: TAKE_CHUNK_S * format.sampleRate,
+        buffer: [],
+        frames: 0,
+        index: 0,
+        queue: Promise.resolve(),
+        release: null,
+        failed: false,
+      }
+      this.#take = take
+      this.#queue(take, async () => {
+        // The lock comes first: another tab recovers any take it sees with a free lock.
+        take.release = await this.#d.locks.hold(take.id)
+        if (!take.release) throw new Error('Could not lock the take, so it is not saved while it records.')
+        await this.#d.takes.start(info)
+      })
+    } catch (e) {
+      this.#d.onError(e)
+    }
   }
 
   /** Buffers a block and writes a chunk each time `TAKE_CHUNK_S` of audio is buffered. */
-  push(_block: Channels): void {
-    throw new Error('not built yet')
+  push(block: Channels): void {
+    const take = this.#take
+    if (!take || take.failed) return
+    take.buffer.push(block)
+    take.frames += block[0]?.length ?? 0
+    if (take.frames >= take.chunkFrames) this.#write(take)
   }
 
   /** Waits for pending writes, removes the take when `saved`, keeps it otherwise, and frees the lock. */
-  async finish(_saved: boolean): Promise<void> {
-    throw new Error('not built yet')
+  async finish(saved: boolean): Promise<void> {
+    const take = this.#take
+    if (!take) return
+    this.#take = null
+    if (!saved && take.frames > 0) this.#write(take)
+    await take.queue
+    try {
+      if (saved && take.release) await this.#d.takes.remove(take.id)
+    } catch (e) {
+      this.#fail(take, e)
+    } finally {
+      take.release?.()
+    }
+  }
+
+  /** Queues the buffered blocks as one chunk. */
+  #write(take: Take): void {
+    try {
+      const chunk = concat(take.buffer)
+      const index = take.index++
+      take.buffer = []
+      take.frames = 0
+      this.#queue(take, () => this.#d.takes.append(take.id, index, chunk))
+    } catch (e) {
+      this.#fail(take, e)
+    }
+  }
+
+  #queue(take: Take, task: () => Promise<void>): void {
+    take.queue = take.queue.then(() => (take.failed ? undefined : task())).catch((e: unknown) => this.#fail(take, e))
+  }
+
+  /** Stops writing the take and reports its first failure. */
+  #fail(take: Take, e: unknown): void {
+    if (take.failed) return
+    take.failed = true
+    take.buffer = []
+    take.frames = 0
+    this.#d.onError(e)
   }
 }
 
@@ -49,6 +130,29 @@ export interface RecoverResult {
 }
 
 /** Saves each unfinished take that no tab holds as a file. */
-export async function recoverTakes(_deps: RecoverDeps): Promise<RecoverResult> {
-  throw new Error('not built yet')
+export async function recoverTakes({ takes, locks, save }: RecoverDeps): Promise<RecoverResult> {
+  const result: RecoverResult = { names: [], failed: 0 }
+  for (const { id, format } of await takes.list()) {
+    try {
+      const release = await locks.hold(id)
+      if (!release) continue
+      try {
+        // Read under the lock: another tab may have recovered the take since it was listed.
+        const chunks = await takes.chunks(id)
+        if (chunks.length === 0) {
+          await takes.remove(id)
+          continue
+        }
+        const data = concat(chunks)
+        result.names.push(await save({ format: { ...format, channels: data.length as 1 | 2 }, data }))
+        // The file is saved, so a failed remove only means the next load saves it again.
+        await takes.remove(id).catch(() => undefined)
+      } finally {
+        release()
+      }
+    } catch {
+      result.failed++
+    }
+  }
+  return result
 }

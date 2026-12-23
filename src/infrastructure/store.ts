@@ -1,6 +1,15 @@
 // Storage backends for the application Store: IndexedDB in the browser, and memory for tests.
 
-import type { Backend, KV, MultitrackBackend, PresetBackend, ScriptBackend, TakeBackend } from '../application/ports.ts'
+import type {
+  Backend,
+  KV,
+  MultitrackBackend,
+  PresetBackend,
+  ScriptBackend,
+  TakeBackend,
+  TakeInfo,
+} from '../application/ports.ts'
+import type { Channels } from '../domain/audio.ts'
 
 function memoryKV<T>(): KV<T> {
   const m = new Map<string, T>()
@@ -28,8 +37,27 @@ export function memoryPresetBackend(): PresetBackend {
   return { presets: memoryKV(), favorites: memoryKV() }
 }
 
+const oldestFirst = (takes: TakeInfo[]) => takes.toSorted((a, b) => a.startedAt - b.startedAt)
+
 export function memoryTakeBackend(): TakeBackend {
-  throw new Error('not built yet')
+  const takes = new Map<string, TakeInfo>()
+  const saved = new Map<string, Map<number, Channels>>()
+  return {
+    start: async (take) => void takes.set(take.id, structuredClone(take)),
+    append: async (id, index, chunk) => {
+      const chunks = saved.get(id) ?? new Map<number, Channels>()
+      saved.set(id, chunks.set(index, structuredClone(chunk)))
+    },
+    list: async () => oldestFirst(structuredClone([...takes.values()])),
+    chunks: async (id) => {
+      const chunks = [...(saved.get(id) ?? [])].toSorted(([a], [b]) => a - b)
+      return chunks.map(([, chunk]) => structuredClone(chunk))
+    },
+    remove: async (id) => {
+      takes.delete(id)
+      saved.delete(id)
+    },
+  }
 }
 
 const req = <T>(r: IDBRequest<T>) =>
@@ -38,13 +66,37 @@ const req = <T>(r: IDBRequest<T>) =>
     r.onerror = () => reject(r.error)
   })
 
+/**
+ * Resolves once `tx` commits. A request can succeed and the commit still fail, such as when the quota runs out, so a
+ * write isn't done before this.
+ */
+export function committed(tx: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve()
+    tx.onerror = (e) => reject((e.target as IDBRequest).error)
+    tx.onabort = () => reject(tx.error ?? new Error('The write was aborted.'))
+  })
+}
+
+/** Makes `change` in one transaction over `stores` and waits for it to commit. */
+async function write(
+  db: Promise<IDBDatabase>,
+  stores: string | string[],
+  change: (tx: IDBTransaction) => void,
+): Promise<void> {
+  const tx = (await db).transaction(stores, 'readwrite')
+  const done = committed(tx)
+  change(tx)
+  await done
+}
+
 function idbKV<T>(db: Promise<IDBDatabase>, name: string): KV<T> {
-  const tx = async (mode: IDBTransactionMode) => (await db).transaction(name, mode).objectStore(name)
+  const read = async () => (await db).transaction(name, 'readonly').objectStore(name)
   return {
-    get: async (k) => (await req((await tx('readonly')).get(k))) as T | undefined,
-    put: async (k, v) => void (await req((await tx('readwrite')).put(v, k))),
-    delete: async (k) => void (await req((await tx('readwrite')).delete(k))),
-    all: async () => (await req((await tx('readonly')).getAll())) as T[],
+    get: async (k) => (await req((await read()).get(k))) as T | undefined,
+    put: (k, v) => write(db, name, (tx) => tx.objectStore(name).put(v, k)),
+    delete: (k) => write(db, name, (tx) => tx.objectStore(name).delete(k)),
+    all: async () => (await req((await read()).getAll())) as T[],
   }
 }
 
@@ -161,6 +213,27 @@ export function idbMultitrackBackend(dbName = 'cool-edit-pro-sessions'): Multitr
 export function idbScriptBackend(dbName = 'cool-edit-pro-scripts'): ScriptBackend {
   const db = openDb(dbName, ['collections', 'last'])
   return { collections: idbKV(db, 'collections'), last: idbKV(db, 'last') }
+}
+
+const chunksOf = (id: string) => IDBKeyRange.bound([id, 0], [id, Infinity])
+
+// Takes being recorded, for recovery after a crash. Chunks are keyed `[takeId, index]`, so they read in index order.
+export function idbTakeBackend(dbName = 'cool-edit-pro-takes'): TakeBackend {
+  // Opened on first use, so a browser without IndexedDB rejects the call that needs it.
+  let opened: Promise<IDBDatabase> | undefined
+  const db = async () => (opened ??= openDb(dbName, ['takes', 'chunks']))
+  const read = async (store: string) => (await db()).transaction(store, 'readonly').objectStore(store)
+  return {
+    start: (take) => write(db(), 'takes', (tx) => tx.objectStore('takes').put(take, take.id)),
+    append: (id, index, chunk) => write(db(), 'chunks', (tx) => tx.objectStore('chunks').put([...chunk], [id, index])),
+    list: async () => oldestFirst((await req((await read('takes')).getAll())) as TakeInfo[]),
+    chunks: async (id) => (await req((await read('chunks')).getAll(chunksOf(id)))) as Channels[],
+    remove: (id) =>
+      write(db(), ['takes', 'chunks'], (tx) => {
+        tx.objectStore('takes').delete(id)
+        tx.objectStore('chunks').delete(chunksOf(id))
+      }),
+  }
 }
 
 function openDb(dbName: string, stores: readonly string[]): Promise<IDBDatabase> {

@@ -117,6 +117,15 @@ test('addFile lists a new file without opening it', async () => {
   assert.equal(session.files.length, 2)
 })
 
+test('addTake saves under the next free take name without opening the file', async () => {
+  const { session, store } = setup()
+  const a = await session.create('Take 2', mono(1, 2))
+  assert.equal(await session.addTake(mono(3)), 'Take 3')
+  assert.equal(await session.addTake(mono(4)), 'Take 4')
+  assert.equal(session.openId, a.id)
+  assert.equal((await store.list()).length, 3)
+})
+
 test('edits save to the open file and leave the raw copy alone', async () => {
   const { session, store } = setup()
   const meta = await session.create('A', mono(1, 2, 3))

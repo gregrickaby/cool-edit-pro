@@ -1,6 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { copyRecords, memoryBackend, memoryPresetBackend, type RecordStores } from '../../src/infrastructure/store.ts'
+import {
+  committed,
+  copyRecords,
+  memoryBackend,
+  memoryPresetBackend,
+  memoryTakeBackend,
+  type RecordStores,
+} from '../../src/infrastructure/store.ts'
 
 test('memory backend stores copies, so later changes to a value do not leak in', async () => {
   const b = memoryBackend()
@@ -83,4 +90,42 @@ test('copyRecords can run again after an interrupted copy, and keeps records edi
       ['b', 2],
     ],
   )
+})
+
+test('the memory take backend orders chunks by index and takes by age, and removes both together', async () => {
+  const takes = memoryTakeBackend()
+  const format = { sampleRate: 48000, bits: 32, channels: 1 } as const
+  await takes.start({ id: 'new', format, startedAt: 2 })
+  await takes.start({ id: 'old', format, startedAt: 1 })
+  for (const i of [10, 2, 0]) await takes.append('old', i, [new Float32Array([i])])
+  assert.deepEqual(
+    (await takes.list()).map((t) => t.id),
+    ['old', 'new'],
+  )
+  assert.deepEqual(
+    (await takes.chunks('old')).map((c) => c[0][0]),
+    [0, 2, 10],
+  )
+  await takes.remove('old')
+  await takes.remove('missing')
+  assert.deepEqual(await takes.chunks('old'), [])
+  assert.equal((await takes.list()).length, 1)
+})
+
+function fakeTransaction(error: DOMException | null = null) {
+  return { error, oncomplete: null, onabort: null, onerror: null } as unknown as IDBTransaction
+}
+
+test('a write is done when its transaction completes', async () => {
+  const tx = fakeTransaction()
+  const done = committed(tx)
+  tx.oncomplete?.(new Event('complete'))
+  await done
+})
+
+test('a write fails when its transaction aborts at commit', async () => {
+  const tx = fakeTransaction(new DOMException('full', 'QuotaExceededError'))
+  const done = committed(tx)
+  tx.onabort?.(new Event('abort'))
+  await assert.rejects(done, { name: 'QuotaExceededError' })
 })

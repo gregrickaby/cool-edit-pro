@@ -196,6 +196,7 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
     if (mixing) return
     mixing = true
     deps.stopPlayback()
+    setStatus('Mix down…')
     const abort = new AbortController()
     const dialog = deps.openProcessing('Mix Down', () => {
       abort.abort()
@@ -223,6 +224,8 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
     }
   }
 
+  const mixDownDone = (since: number) => setStatus(`Mix down done in ${Math.round(performance.now() - since)} ms.`)
+
   async function mixDownToFile(o: { selectedOnly?: boolean; mono?: boolean }) {
     if (!multitrack.hasBlocks(o.selectedOnly)) return
     await withMix(
@@ -241,12 +244,15 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
     if (mixing) return
     const refusal = () => (multitrack.emptyTrack() < 0 ? 'No empty track to mix down to.' : 'Nothing to mix down.')
     if (multitrack.emptyTrack() < 0 || !multitrack.hasBlocks(o.selectedOnly)) return setStatus(refusal())
+    const since = performance.now()
     await withMix(
       (signal, onProgress) => multitrack.bounce(o, deps.runMix, signal, onProgress),
       (done) =>
         editBlocks(() => {
-          if (done) deps.updateTrackControls()
-          else setStatus(refusal())
+          if (done) {
+            deps.updateTrackControls()
+            mixDownDone(since)
+          } else setStatus(refusal())
           return done
         }),
     )
@@ -254,10 +260,13 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
 
   async function saveMixdown() {
     if (!multitrack.hasBlocks()) return
+    const since = performance.now()
     await withMix(
       (signal, onProgress) => multitrack.mixDown({}, deps.runMix, signal, onProgress),
       (audio) => {
-        if (audio) deps.downloadMixdown(audio)
+        if (!audio) return
+        deps.downloadMixdown(audio)
+        mixDownDone(since)
       },
     )
   }

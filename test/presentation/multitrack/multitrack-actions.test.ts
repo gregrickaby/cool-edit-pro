@@ -179,20 +179,20 @@ test('mixDownToFile waits for the background mix, then opens the new file in the
   const t = setup()
   await t.actions.mixDownToFile({})
   assert.deepEqual(t.log, ['stop', 'fx', 'opened', 'view:false'])
-  assert.deepEqual(t.status, ['Created “Mixdown 1”.'])
+  assert.deepEqual(t.status, ['Mix down…', 'Created “Mixdown 1”.'])
 })
 
 test('mixDownToFile with an empty session makes no file', async () => {
   const t = setup({ mixDown: null })
   await t.actions.mixDownToFile({})
-  assert.deepEqual(t.status, [])
+  assert.deepEqual(t.status, ['Mix down…'])
 })
 
 test('a mixdown that throws is reported, not raised', async () => {
   const t = setup({ mixDownThrows: true })
   await t.actions.mixDownToFile({})
   await t.actions.saveMixdown()
-  assert.deepEqual(t.status, ['Mix down failed: too big', 'Mix down failed: too big'])
+  assert.deepEqual(t.status, ['Mix down…', 'Mix down failed: too big', 'Mix down…', 'Mix down failed: too big'])
 })
 
 test('bounce says why it made nothing', async () => {
@@ -201,7 +201,7 @@ test('bounce says why it made nothing', async () => {
   assert.deepEqual(none.status, ['No empty track to mix down to.'])
   const empty = setup({ bounce: false })
   await empty.actions.bounceToEmptyTrack({})
-  assert.deepEqual(empty.status, ['Nothing to mix down.'])
+  assert.deepEqual(empty.status, ['Mix down…', 'Nothing to mix down.'])
   assert.ok(!empty.log.includes('save'))
 })
 
@@ -364,9 +364,9 @@ for (const [name, command] of Object.entries(commands)) {
     assert.deepEqual(t.processing.opened, ['Mix Down'])
     t.processing.cancel()
     assert.equal(t.processing.closed, true)
-    assert.deepEqual(t.status, ['Mix down cancelled.'])
+    assert.deepEqual(t.status, ['Mix down…', 'Mix down cancelled.'])
     await running
-    assert.deepEqual(t.status, ['Mix down cancelled.'])
+    assert.deepEqual(t.status, ['Mix down…', 'Mix down cancelled.'])
     assert.deepEqual(t.made, [])
     assert.deepEqual(t.log, ['stop', 'fx'])
   })
@@ -392,7 +392,7 @@ for (const [name, command] of Object.entries(commands)) {
     })
     await command(t)
     assert.equal(t.processing.closed, true)
-    assert.deepEqual(t.status, ['Mix down failed: too big'])
+    assert.deepEqual(t.status, ['Mix down…', 'Mix down failed: too big'])
   })
 
   test(`${name} shows no dialog for an empty session`, async () => {
@@ -420,4 +420,18 @@ test('a second mix command does nothing while one runs, and runs after it ends',
   assert.equal(t.processing.opened.length, 2)
   t.processing.cancel()
   await second
+})
+
+test('a bounce or a saved mixdown replaces the status a cancelled mix left', async () => {
+  for (const command of [commands['the bounce'], commands['Save Mixdown As']]) {
+    let mixes = 0
+    const t = setup({ mix: async (signal) => (++mixes === 1 ? stuck(signal) : {}) })
+    const first = command(t)
+    await tick()
+    t.processing.cancel()
+    await first
+    assert.equal(t.status.at(-1), 'Mix down cancelled.')
+    await command(t)
+    assert.match(t.status.at(-1)!, /^Mix down done in \d+ ms\.$/)
+  }
 })

@@ -421,3 +421,16 @@ test('recording works without a live hook', async () => {
   assert.equal(kept, 1)
   assert.equal(t.recording, false)
 })
+
+test('arming is true only while Rec waits on the mic prompt', async () => {
+  const t = transport()
+  await ready(t)
+  assert.equal(t.arming, false)
+  t.toggleRecord()
+  await settle()
+  assert.equal(t.arming, true)
+  t.stop()
+  assert.equal(t.arming, false)
+  audio.grant()
+  await settle()
+})

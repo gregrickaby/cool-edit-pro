@@ -386,12 +386,70 @@ function audibleTracks(s: MultitrackSession): Track[] {
 
 const EQ_WARM_UP_FRAMES = 2048
 
+/** A mix reports its progress about this often, in frames of work. */
+const PROGRESS_FRAMES = 65536
+
+/**
+ * Counts a mix's work in frames out of `total`, and reports the fraction done every `PROGRESS_FRAMES` and on `report`.
+ * It never reports 1: the mix does that once it is finished.
+ */
+function progressMeter(total: number, onProgress: (fraction: number) => void) {
+  let done = 0
+  let reported = 0
+  const report = () => {
+    if (done <= reported) return
+    reported = done
+    if (done < total) onProgress(done / total)
+  }
+  return {
+    /** The frames left before the next report. */
+    room: () => PROGRESS_FRAMES - (done - reported),
+    add(frames: number): void {
+      done += frames
+      if (done - reported >= PROGRESS_FRAMES) report()
+    },
+    report,
+  }
+}
+
+type ProgressMeter = ReturnType<typeof progressMeter>
+
+/** The session frames from `from` to `to` that a block plays within `start` to `end`, or null when it plays none. */
+function blockSpan(b: WaveBlock, src: Channels | undefined, start: number, end: number) {
+  if (b.mute || !src || src.length === 0) return null
+  const from = Math.max(start, b.start)
+  const to = Math.min(end, b.start + b.length, b.start + src[0].length - b.offset)
+  return to > from ? { src, from, to } : null
+}
+
+/** The frames the EQ reads before `from`: up to 2048, as Cool Edit does when a mix starts inside a block. */
+const eqLead = (b: WaveBlock, from: number) => Math.min(EQ_WARM_UP_FRAMES, from - b.start)
+
+/** A track's share of a mix's work: the frames it mixes, and a second pass over them for its EQ. */
+function trackWork(
+  track: Track,
+  sources: ReadonlyMap<string, Channels>,
+  start: number,
+  end: number,
+  wet: Channels | undefined,
+): number {
+  if (wet && track.fx?.length) return Math.max(0, Math.min(end, wet[0].length) - Math.max(0, start))
+  const eq = track.eq !== undefined && !isFlatTrackEq(track.eq)
+  return track.blocks.reduce((sum, b) => {
+    const span = blockSpan(b, sources.get(b.source), start, end)
+    if (!span) return sum
+    const frames = span.to - span.from + (eq ? eqLead(b, span.from) : 0)
+    return sum + (eq ? 2 * frames : frames)
+  }, 0)
+}
+
 /**
  * Mixes `frames` session frames from `start` to stereo. `sources` maps each block's source id to its channels at the
  * session's rate; a missing source and frames past a source's end read as silence. A track's EQ runs on
  * each block after its envelopes and before the block and track gains, from silence at the block's start. The master
  * volume scales the sum. A track with an effects rack plays its entry in `wet` (the track run through the rack, from
- * session frame 0) in place of its blocks, and dry when it has none.
+ * session frame 0) in place of its blocks, and dry when it has none. `onProgress` is told the fraction done, rising
+ * to 1.
  */
 export function mixSession(
   s: MultitrackSession,
@@ -399,23 +457,37 @@ export function mixSession(
   start: number,
   frames: number,
   wet?: ReadonlyMap<Track, Channels>,
+  onProgress?: (fraction: number) => void,
 ): [Float32Array, Float32Array] {
   const outL = new Float32Array(frames)
   const outR = new Float32Array(frames)
   const end = start + frames
-  for (const track of audibleTracks(s)) {
+  const tracks = audibleTracks(s)
+  const meter =
+    onProgress &&
+    progressMeter(
+      tracks.reduce((sum, t) => sum + trackWork(t, sources, start, end, wet?.get(t)), 0),
+      onProgress,
+    )
+  for (const track of tracks) {
     const [trackL, trackR] = panGains(track.pan, track.volumeDb)
     const rendered = wet?.get(track)
     if (rendered && track.fx?.length) {
       const [left, right] = [rendered[0], rendered[1] ?? rendered[0]]
       const to = Math.min(end, left.length)
-      for (let f = Math.max(0, start); f < to; f++) {
-        outL[f - start] += left[f] * trackL
-        outR[f - start] += right[f] * trackR
+      let stop: number
+      for (let at = Math.max(0, start); at < to; at = stop) {
+        stop = meter ? Math.min(to, at + meter.room()) : to
+        for (let f = at; f < stop; f++) {
+          outL[f - start] += left[f] * trackL
+          outR[f - start] += right[f] * trackR
+        }
+        meter?.add(stop - at)
       }
-      continue
+    } else {
+      addBlocks(track, s.sampleRate, sources, start, end, outL, outR, trackL, trackR, meter)
     }
-    addBlocks(track, s.sampleRate, sources, start, end, outL, outR, trackL, trackR)
+    meter?.report()
   }
   if (s.masterDb) {
     const master = 10 ** (s.masterDb / 20)
@@ -424,6 +496,7 @@ export function mixSession(
       outR[i] *= master
     }
   }
+  onProgress?.(1)
   return [outL, outR]
 }
 
@@ -454,14 +527,13 @@ function addBlocks(
   outR: Float32Array,
   trackL: number,
   trackR: number,
+  meter?: ProgressMeter,
 ): void {
   const eq = track.eq && !isFlatTrackEq(track.eq) ? designTrackEq(track.eq, sampleRate) : null
   for (const b of track.blocks) {
-    const src = sources.get(b.source)
-    if (b.mute || !src || src.length === 0) continue
-    const from = Math.max(start, b.start)
-    const to = Math.min(end, b.start + b.length, b.start + src[0].length - b.offset)
-    if (to <= from) continue
+    const span = blockSpan(b, sources.get(b.source), start, end)
+    if (!span) continue
+    const { src, from, to } = span
     const [blockL, blockR] = panGains(b.pan, b.volumeDb)
     const gainL = trackL * blockL
     const gainR = trackR * blockR
@@ -471,32 +543,36 @@ function addBlocks(
     const flatPan = isFlat(b.panEnvelope, 0.5)
     const volumeAt = envelopeCurve(b.volumeEnvelope, 1, b.volumeSplines)
     const panCurve = envelopeCurve(b.panEnvelope, 0.5, b.panSplines)
-    // The EQ starts up to 2048 frames early, as Cool Edit does when a mix starts inside a block.
-    const lead = eq ? Math.min(EQ_WARM_UP_FRAMES, from - b.start) : 0
+    const lead = eq ? eqLead(b, from) : 0
     const eqL = eq ? new Float32Array(to - from + lead) : null
     const eqR = eq ? new Float32Array(to - from + lead) : null
-    for (let f = from - lead; f < to; f++) {
-      const t = f - b.start
-      const i = b.offset + t
-      let l = left[i]
-      let r = right[i]
-      if (!flatVolume) {
-        const v = Math.fround(volumeAt(t))
-        l = Math.fround(l * v)
-        r = Math.fround(r * v)
+    let stop: number
+    for (let at = from - lead; at < to; at = stop) {
+      stop = meter ? Math.min(to, at + meter.room()) : to
+      for (let f = at; f < stop; f++) {
+        const t = f - b.start
+        const i = b.offset + t
+        let l = left[i]
+        let r = right[i]
+        if (!flatVolume) {
+          const v = Math.fround(volumeAt(t))
+          l = Math.fround(l * v)
+          r = Math.fround(r * v)
+        }
+        if (!flatPan) {
+          const [pl, pr] = panAt(b.panEnvelope, panCurve, b.panSplines, t)
+          l = Math.fround(l * pl)
+          r = Math.fround(r * pr)
+        }
+        if (eqL && eqR) {
+          eqL[f - from + lead] = l
+          eqR[f - from + lead] = r
+          continue
+        }
+        outL[f - start] += l * gainL
+        outR[f - start] += r * gainR
       }
-      if (!flatPan) {
-        const [pl, pr] = panAt(b.panEnvelope, panCurve, b.panSplines, t)
-        l = Math.fround(l * pl)
-        r = Math.fround(r * pr)
-      }
-      if (eqL && eqR) {
-        eqL[f - from + lead] = l
-        eqR[f - from + lead] = r
-        continue
-      }
-      outL[f - start] += l * gainL
-      outR[f - start] += r * gainR
+      meter?.add(stop - at)
     }
     if (eq && eqL && eqR) {
       processTrackEq(eq, createTrackEqState(), eqL, eqR)
@@ -504,6 +580,7 @@ function addBlocks(
         outL[f - start] += eqL[f - from + lead] * gainL
         outR[f - start] += eqR[f - from + lead] * gainR
       }
+      meter?.add(to - from + lead)
     }
   }
 }
@@ -621,11 +698,63 @@ export function mixDown(
   start = 0,
   frames = sessionFrames(s) - start,
   wet?: ReadonlyMap<Track, Channels>,
+  onProgress?: (fraction: number) => void,
 ): Audio {
   return {
     format: { sampleRate: s.sampleRate, bits: 32, channels: 2 },
-    data: mixSession(s, sources, start, Math.max(0, frames), wet),
+    data: mixSession(s, sources, start, Math.max(0, frames), wet, onProgress),
   }
+}
+
+/** One mix as plain data, so it can run in a worker. */
+export interface MixRequest {
+  session: MultitrackSession
+  sources: ReadonlyMap<string, Channels>
+  start: number
+  frames: number
+  wet?: ReadonlyMap<Track, Channels>
+  /** The mean of left and right as one channel. */
+  mono?: boolean
+}
+
+/** `mixDown` of a request, mono when it asks for it. */
+export function runMix(request: MixRequest, onProgress?: (fraction: number) => void): Audio {
+  const { session, sources, start, frames, wet, mono } = request
+  const mix = mixDown(session, sources, start, frames, wet, onProgress)
+  if (!mono) return mix
+  const [left, right] = mix.data
+  return { format: { ...mix.format, channels: 1 }, data: [left.map((l, i) => (l + right[i]) / 2)] }
+}
+
+/** The indexes of the tracks heard in a request's mix: the audible ones with an unmuted block over its range. */
+export function tracksInMix({ session, start, frames }: MixRequest): number[] {
+  const end = start + Math.max(0, frames)
+  return audibleTracks(session)
+    .filter((t) => t.blocks.some((b) => !b.mute && b.start < end && b.start + b.length > start))
+    .map((t) => session.tracks.indexOf(t))
+}
+
+/**
+ * `request` with only the audio its range uses: the wet entry of each audible track with a rack, and the sources of
+ * the unmuted blocks over the range on the other audible tracks. Each is kept whole.
+ */
+export function trimMixRequest(request: MixRequest): MixRequest {
+  const { session, start } = request
+  const end = start + Math.max(0, request.frames)
+  const sources = new Map<string, Channels>()
+  const wet = new Map<Track, Channels>()
+  for (const track of audibleTracks(session)) {
+    const rendered = track.fx?.length ? request.wet?.get(track) : undefined
+    if (rendered) {
+      wet.set(track, rendered)
+      continue
+    }
+    for (const b of track.blocks) {
+      const src = request.sources.get(b.source)
+      if (src && !b.mute && b.start < end && b.start + b.length > start) sources.set(b.source, src)
+    }
+  }
+  return { ...request, sources, wet }
 }
 
 /** A source's channels at the session's rate, resampled when its rate differs. */

@@ -12,6 +12,7 @@ interface Fakes {
   storageThrows?: boolean
   stored?: string | null
   recording?: boolean
+  busy?: boolean
 }
 
 function setup(f: Fakes = {}) {
@@ -36,6 +37,7 @@ function setup(f: Fakes = {}) {
     }
   }
   const saved: Record<string, string> = {}
+  const state = { busy: f.busy ?? false }
   const multitrack = {
     session: { tracks: f.tracks ?? [{ name: 'Track 1' }, { name: 'Track 2', fx: [] }], sampleRate: 48000, bits: 32 },
     currentTrack: 0,
@@ -63,6 +65,7 @@ function setup(f: Fakes = {}) {
   }
   const deps = {
     multitrack,
+    busy: () => state.busy,
     transport: {
       devices: ['mic'],
       deviceId: 'mic',
@@ -112,7 +115,7 @@ function setup(f: Fakes = {}) {
     },
   }
   const dialogs = createMultitrackDialogs(deps as unknown as MultitrackDialogsDeps)
-  return { dialogs, multitrack, log, status, opened, windows, saved }
+  return { dialogs, multitrack, log, status, opened, windows, saved, state }
 }
 
 test('Device Order lists the devices first and applies the mode and device', async () => {
@@ -284,3 +287,82 @@ function setupBlocks(selected: unknown[]) {
   s.dialogs.openWaveBlockProps()
   return s
 }
+
+/** Lets a refused control's window refresh, which waits for the control's own handler. */
+const settled = () => new Promise((r) => setTimeout(r))
+
+test('the Mixers window changes nothing while busy, and shows the session values again', async () => {
+  const s = setup()
+  s.dialogs.toggleMixer()
+  s.state.busy = true
+  s.log.length = 0
+  const edits = [
+    () => s.opened.mixer.setTrack(0, { mute: true }),
+    () => s.opened.mixer.setEq(0, { midGainDb: 3 }),
+    () => s.opened.mixer.setMaster(-3),
+  ]
+  for (const [i, edit] of edits.entries()) {
+    edit()
+    await settled()
+    assert.deepEqual(s.log, [])
+    assert.equal(s.windows.mixer.refreshed, i + 1)
+  }
+})
+
+test('the Track EQ window changes nothing while busy, and shows the track values again', async () => {
+  const s = setup()
+  s.dialogs.toggleTrackEq()
+  s.state.busy = true
+  s.opened.trackEq.apply({ midGainDb: 3 })
+  await settled()
+  assert.deepEqual(s.log, [])
+  assert.equal(s.windows.trackEq.refreshed, 1)
+})
+
+const applies: Record<string, (s: ReturnType<typeof setup>) => Promise<() => void>> = {
+  'Recording Device': async (s) => {
+    await s.dialogs.openRecordDevice(0)
+    return () => s.opened.recordDevice.apply({ input: 'left', sameForAll: false, deviceId: 'line' })
+  },
+  'the effects rack': async (s) => {
+    await s.dialogs.openEffectsRack(0)
+    return () => s.opened.rack.apply([])
+  },
+  'Track Info': async (s) => {
+    await s.dialogs.openTrackInfo()
+    return () => s.opened.trackInfo.apply({ mute: true }, 'line')
+  },
+  'Session Properties': async (s) => {
+    s.dialogs.openSessionProps()
+    return () => s.opened.sessionProps.apply({ bits: 16 })
+  },
+  'Wave Block Properties': async (s) => {
+    s.multitrack.selected = [{ source: 's' }]
+    s.dialogs.openWaveBlockProps()
+    return () => s.opened.blockProps.apply({})
+  },
+}
+
+for (const [name, open] of Object.entries(applies)) {
+  test(`${name} applies nothing while busy`, async () => {
+    const s = setup()
+    const apply = await open(s)
+    s.state.busy = true
+    s.log.length = 0
+    apply()
+    assert.deepEqual(s.log, [])
+  })
+}
+
+test('Recording Device, the effects rack and Track Info do not open when a mix starts while they load', async () => {
+  const s = setup()
+  const device = s.dialogs.openRecordDevice(1)
+  const rack = s.dialogs.openEffectsRack(1)
+  const info = s.dialogs.openTrackInfo()
+  s.state.busy = true
+  await Promise.all([device, rack, info])
+  assert.equal(s.opened.trackInfo, undefined)
+  assert.equal(s.opened.recordDevice, undefined)
+  assert.equal(s.opened.rack, undefined)
+  assert.equal(s.multitrack.currentTrack, 0)
+})

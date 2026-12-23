@@ -4,11 +4,12 @@
 
 import { errorText } from '../domain/error-text.ts'
 import type { DomainCodec } from '../application/audio-codec.ts'
-import type { AbortSignalLike } from '../application/ports.ts'
+import type { AbortSignalLike, MixRunner } from '../application/ports.ts'
 import type { Audio, Channels, SampleFormat } from '../domain/audio.ts'
 import { processChain, type Convolver } from '../domain/dsp.ts'
 import { encodeDomain } from './domain-encode.ts'
 import { processMulti, type MultiStep } from '../domain/multi.ts'
+import { runMix, trimMixRequest, type MixRequest } from '../domain/multitrack.ts'
 import type { EffectStep } from '../domain/settings.ts'
 
 /** A worker, the worker's global scope, or a MessagePort. */
@@ -30,6 +31,8 @@ export type ChainMessage =
   | { type: 'multiDone'; job: number; waves: Float32Array[][] }
   | { type: 'encode'; job: number; codec: DomainCodec; data: Float32Array[]; format: SampleFormat }
   | { type: 'encoded'; job: number; bytes: Uint8Array }
+  | { type: 'mix'; job: number; request: MixRequest; progress: boolean }
+  | { type: 'mixed'; job: number; audio: Audio }
   | { type: 'convolve'; job: number; id: number; samples: Float32Array; coeffs: Float32Array; latency: number }
   | { type: 'convolved'; id: number; samples: Float32Array }
   | { type: 'progress'; job: number; fraction: number }
@@ -55,6 +58,16 @@ export function serveChain(
 ): void {
   let next = 0
   const pending = new Map<number, (samples: Float32Array) => void>()
+  // Posts a job's progress at most every PROGRESS_INTERVAL_MS, and with `always1` the final 1 whenever it comes.
+  const progressPoster = (job: number, always1 = false) => {
+    let last = -Infinity
+    return (fraction: number) => {
+      const t = now()
+      if (t - last < PROGRESS_INTERVAL_MS && !(always1 && fraction === 1)) return
+      last = t
+      port.postMessage({ type: 'progress', job, fraction } satisfies ChainMessage)
+    }
+  }
   port.onmessage = ({ data }) => {
     const msg = data as ChainMessage
     if (msg.type === 'convolved') {
@@ -76,6 +89,14 @@ export function serveChain(
       } catch (e) {
         port.postMessage({ type: 'error', job, message: errorText(e) } satisfies ChainMessage)
       }
+    } else if (msg.type === 'mix') {
+      const { job } = msg
+      try {
+        const audio = runMix(msg.request, msg.progress ? progressPoster(job, true) : undefined)
+        port.postMessage({ type: 'mixed', job, audio } satisfies ChainMessage, buffers(audio.data))
+      } catch (e) {
+        port.postMessage({ type: 'error', job, message: errorText(e) } satisfies ChainMessage)
+      }
     } else if (msg.type === 'job') {
       const { job } = msg
       const convolve: Convolver = (samples, coeffs, latency) =>
@@ -84,15 +105,7 @@ export function serveChain(
           pending.set(id, resolve)
           port.postMessage({ type: 'convolve', job, id, samples, coeffs, latency } satisfies ChainMessage)
         })
-      let last = -Infinity
-      const onProgress = msg.progress
-        ? (fraction: number) => {
-            const t = now()
-            if (t - last < PROGRESS_INTERVAL_MS) return
-            last = t
-            port.postMessage({ type: 'progress', job, fraction } satisfies ChainMessage)
-          }
-        : undefined
+      const onProgress = msg.progress ? progressPoster(job) : undefined
       run(msg.data, msg.sampleRate, msg.steps, convolve, Math.random, onProgress).then(
         (channels) => port.postMessage({ type: 'done', job, channels } satisfies ChainMessage, buffers(channels)),
         (e: unknown) => port.postMessage({ type: 'error', job, message: errorText(e) } satisfies ChainMessage),
@@ -132,7 +145,8 @@ interface Outgoing<T> {
  * stay attached. Aborting the running job stops its worker, and the next job connects a new one; aborting a waiting
  * job only drops it. Both reject with an AbortError. `connect` gets a `crash` callback to call when the worker itself
  * fails: that rejects the running job and the next job connects a new worker. Its `multi` runs a multitrack job on
- * the same queue and worker, and its `encode` encodes a FLAC or MP3 file there from a copy of the audio.
+ * the same queue and worker, its `encode` encodes a FLAC or MP3 file there from a copy of the audio, and its `mix`
+ * mixes a session down there from copies of the whole sources and wet entries the range uses.
  */
 export function chainClient(connect: (crash: (message: string) => void) => ChainConnection, convolve: Convolver) {
   let conn: ChainConnection | null = null
@@ -233,5 +247,29 @@ export function chainClient(connect: (crash: (message: string) => void) => Chain
       },
       signal,
     )
-  return Object.assign(chain, { multi, encode })
+  const mix: MixRunner = (request, signal, onProgress) =>
+    enqueue<Audio>(
+      {
+        message: (id) => {
+          const sent = trimMixRequest(request)
+          const copies = new Map<Float32Array, Float32Array>()
+          const copy = (channels: Channels) =>
+            channels.map((c) => {
+              let out = copies.get(c)
+              if (!out) copies.set(c, (out = Float32Array.from(c)))
+              return out
+            })
+          const sources = new Map(Array.from(sent.sources, ([key, c]) => [key, copy(c)]))
+          const wet = new Map(Array.from(sent.wet ?? [], ([track, c]) => [track, copy(c)]))
+          return {
+            message: { type: 'mix', job: id, request: { ...sent, sources, wet }, progress: !!onProgress },
+            transfer: buffers([...copies.values()]),
+          }
+        },
+        result: (msg) => (msg.type === 'mixed' ? { value: msg.audio } : undefined),
+      },
+      signal,
+      onProgress,
+    )
+  return Object.assign(chain, { multi, encode, mix })
 }

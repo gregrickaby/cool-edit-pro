@@ -3,6 +3,7 @@
 import type { Audio, Channels, SampleFormat } from '../domain/audio.ts'
 import type { AudioCodec } from './audio-codec.ts'
 import type { MultiStep } from '../domain/multi.ts'
+import type { MixRequest } from '../domain/multitrack.ts'
 import type { EffectStep } from '../domain/settings.ts'
 import type { StoredFavorite, StoredPreset } from './presets.ts'
 import type { StoredSession, StoredSource } from './multitrack-store.ts'
@@ -199,6 +200,16 @@ export type MultiRunner = (
   step: MultiStep,
   signal?: AbortSignalLike,
 ) => Promise<Float32Array[][]>
+
+/**
+ * Mixes a session down, off the main thread when the implementation can, keeping the request's arrays attached.
+ * `onProgress` and aborting work as for `ChainRunner`.
+ */
+export type MixRunner = (
+  request: MixRequest,
+  signal?: AbortSignalLike,
+  onProgress?: (fraction: number) => void,
+) => Promise<Audio>
 
 /** True for the rejection of an aborted run. */
 export function isAbortError(e: unknown): boolean {

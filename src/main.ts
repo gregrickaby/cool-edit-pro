@@ -36,7 +36,12 @@ import { sessionTitle } from './presentation/multitrack/multitrack-view-model.ts
 import { installKeyRouting } from './presentation/shell/key-routing.ts'
 import { webEffects } from './presentation/web-omissions.ts'
 import { EFFECT_COMMANDS, windowItems } from './presentation/organizer/organizer-model.ts'
-import { actionEnabled, type MultitrackActionState } from './presentation/shell/menu-model.ts'
+import {
+  TRANSPORT_ACTIONS,
+  actionEnabled,
+  stopsPlayback,
+  type MultitrackActionState,
+} from './presentation/shell/menu-model.ts'
 import { sessionFrames } from './domain/multitrack.ts'
 import { Multitrack } from './application/multitrack.ts'
 import { MultitrackStore } from './application/multitrack-store.ts'
@@ -471,6 +476,7 @@ const renderTrackFx = createTrackFxRenderer({
 const mtDialogs = createMultitrackDialogs({
   multitrack,
   transport,
+  busy: () => session.busy,
   library,
   storage: {
     getItem: (key) => localStorage.getItem(key),
@@ -606,6 +612,7 @@ const multitrackMenus = createMultitrackMenus({
 const mtView = new MultitrackView({
   multitrack,
   recording: () => transport.recording,
+  busy: () => session.busy,
   envelopes: uiPrefs.envelopes,
   elements: {
     tracks: $<HTMLCanvasElement>('mt-tracks'),
@@ -647,6 +654,7 @@ function trackControlsChanged() {
 const trackControls = new TrackControls({
   multitrack,
   list: $('mt-controls'),
+  busy: () => session.busy,
   changed: () => trackControlsChanged(),
   recordDevice: (index) => void mtDialogs.openRecordDevice(index),
   effectsRack: (index) => void mtDialogs.openEffectsRack(index),
@@ -658,6 +666,7 @@ const multitrackActions = createMultitrackActions({
   session,
   sessionDisk,
   editAudio: () => editor.audio,
+  transport,
   confirmCloseWaves: (names) =>
     window.confirm(
       `Close the session and remove these files from this browser?\n\n${names.join('\n')}\n\nTo keep one, cancel, then save it from the Edit View.`,
@@ -675,6 +684,9 @@ const multitrackActions = createMultitrackActions({
   },
   stopPlayback: () => transport.stopPlayback(),
   renderTrackFx,
+  runMix: fxRunners.runMix,
+  busy: (work) => busy(work),
+  openProcessing,
   render: renderMultitrack,
   updateButtons: () => {
     updateButtons()
@@ -926,18 +938,15 @@ const actions = {
   'generate-silence': () => void effectDialogs.openSilence(),
 } satisfies Record<ActionName, () => void>
 
-// Transport actions manage playback themselves.
-const transportActions = new Set<ActionName>(['play', 'pause', 'play-end', 'play-loop', 'stop', 'rec'])
-
 function act(name: ActionName) {
   if (!actionEnabled(name, session.actionState(), multitrackState())) return
   menus.close()
   recordScript(actionEntry(name, SCRIPT_EFFECTS, EFFECT_COMMANDS))
-  if (transportActions.has(name)) {
+  if (TRANSPORT_ACTIONS.has(name)) {
     actions[name]()
     return
   }
-  transport.stopPlayback()
+  if (stopsPlayback(name)) transport.stopPlayback()
   actions[name]()
   render()
 }
@@ -1045,6 +1054,7 @@ installKeyRouting({
   window,
   multitrackShown: () => multitrackShown,
   menusOpen: () => menus.isOpen,
+  busy: () => session.busy,
   closeMenus: () => menus.close(),
   clearSelection: () => {
     editor.setCursor(editor.cursor)

@@ -179,6 +179,11 @@ export class Transport {
     return this.#chunks !== null || this.#tail !== null
   }
 
+  /** True while Rec waits for the mic, before the take starts. */
+  get arming(): boolean {
+    return this.#arming
+  }
+
   /** True while the mic level shows on the meters without recording. */
   get monitoring(): boolean {
     return this.#monitoring

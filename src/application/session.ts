@@ -163,6 +163,16 @@ export class Session {
     }
   }
 
+  /**
+   * Marks the session busy for work it doesn't run itself, such as a mixdown, and returns the function that ends it.
+   * Files still open and save meanwhile. Null while it is already busy.
+   */
+  hold(): (() => void) | null {
+    if (this.busy) return null
+    this.busy = true
+    return () => void (this.busy = false)
+  }
+
   #load(audio: Audio): void {
     this.#loads++
     this.editor.load(audio)

@@ -1277,3 +1277,17 @@ test('a take drawn with liveLayout matches what finishRecording saves', async ()
     )
   }
 })
+
+test('a held session is busy, refuses effects and a second hold, and still saves new files', async () => {
+  const { session } = setup()
+  await session.create('Intro', mono(1, 2, 3))
+  const release = session.hold()!
+  assert.equal(session.actionState().busy, true)
+  assert.equal(session.hold(), null)
+  assert.equal(await session.runEffect([norm]), null)
+  await session.create('Mixdown', mono(4))
+  assert.equal(session.openFile?.name, 'Mixdown')
+  assert.equal(session.busy, true)
+  release()
+  assert.equal(session.busy, false)
+})

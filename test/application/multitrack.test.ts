@@ -1,14 +1,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import type { MixRunner } from '../../src/application/ports.ts'
 import type { Channels } from '../../src/domain/audio.ts'
 import { Multitrack } from '../../src/application/multitrack.ts'
-import { MAX_TRACKS } from '../../src/domain/multitrack.ts'
+import { MAX_TRACKS, createBlock, runMix } from '../../src/domain/multitrack.ts'
 import type { Audio } from '../../src/domain/audio.ts'
 
 const mono = (frames: number, sampleRate = 48000): Audio => ({
   format: { sampleRate, bits: 32, channels: 1 },
   data: [new Float32Array(frames).fill(0.5)],
 })
+
+const mixer: MixRunner = async (request) => runMix(request)
 
 test('a new multitrack session has 128 empty tracks at 48 kHz, track 1 current', () => {
   const m = new Multitrack()
@@ -174,12 +177,12 @@ test('an envelope edit that changes nothing leaves no undo step', () => {
   assert.equal(m.canUndo, false)
 })
 
-test('mixDown renders the whole session as a stereo file, or null when it is empty', () => {
+test('mixDown renders the whole session as a stereo file, or null when it is empty', async () => {
   const m = new Multitrack()
-  assert.equal(m.mixDown(), null)
+  assert.equal(await m.mixDown({}, mixer), null)
   m.cursor = 10
   m.insert('a', 'A', mono(20))
-  const out = m.mixDown()
+  const out = await m.mixDown({}, mixer)
   assert.equal(out?.format.channels, 2)
   assert.equal(out?.format.sampleRate, 48000)
   assert.equal(out?.data[0].length, 30)
@@ -749,19 +752,19 @@ test('an envelope undo from before a block edit still reaches its block after th
   assert.deepEqual(b.volumeEnvelope, [])
 })
 
-test('mixDown mixes only the selected blocks, or to mono, and gives null with nothing to mix', () => {
+test('mixDown mixes only the selected blocks, or to mono, and gives null with nothing to mix', async () => {
   const m = twoBlocks()
   m.select(null)
-  assert.equal(m.mixDown({ selectedOnly: true }), null)
+  assert.equal(await m.mixDown({ selectedOnly: true }, mixer), null)
   m.select({ track: 1, index: 0 })
-  const sel = m.mixDown({ selectedOnly: true })!
+  const sel = (await m.mixDown({ selectedOnly: true }, mixer))!
   assert.equal(sel.format.channels, 2)
   assert.equal(sel.data[0].length, 150)
   assert.equal(sel.data[0][10], 0)
-  const all = m.mixDown()!
+  const all = (await m.mixDown({}, mixer))!
   assert.equal(sel.data[0][120], m.sourceChannels('b')![0][70])
   assert.equal(all.data[0][10], m.sourceChannels('a')![0][10])
-  const one = m.mixDown({ mono: true })!
+  const one = (await m.mixDown({ mono: true }, mixer))!
   assert.equal(one.format.channels, 1)
   assert.equal(one.data.length, 1)
   assert.equal(one.data[0][10], (all.data[0][10] + all.data[1][10]) / 2)
@@ -786,7 +789,7 @@ test('a track with an effects rack plays dry until renderFx runs, then plays the
   assert.equal(wet[0][10], a[10])
   assert.equal(wet[0][120], Math.fround(b[70] / 2))
   assert.equal(wet[0][60], Math.fround(a[60] + Math.fround(b[10] / 2)))
-  assert.equal(m.mixDown()!.data[0][120], wet[0][120])
+  assert.equal((await m.mixDown({}, mixer))!.data[0][120], wet[0][120])
 })
 
 test('a change to the track makes its rack output stale, and a render that finishes after a change is dropped', async () => {
@@ -958,11 +961,11 @@ function ticks(f: number): number[] {
   return [low, low + 50]
 }
 
-test('bounce puts the mix on the first empty track as one block, and undo takes it and its source away', () => {
+test('bounce puts the mix on the first empty track as one block, and undo takes it and its source away', async () => {
   const m = twoBlocks()
   m.currentTrack = 1
   assert.equal(m.emptyTrack(), 2)
-  assert.equal(m.bounce(), true)
+  assert.equal(await m.bounce({}, mixer), true)
   assert.deepEqual(spans(m, 2), [[0, 0, 150]])
   const b = m.session.tracks[2].blocks[0]
   assert.deepEqual(m.selected, [b])
@@ -975,21 +978,21 @@ test('bounce puts the mix on the first empty track as one block, and undo takes 
   assert.equal(m.session.tracks[2].blocks.length, 0)
   assert.equal(m.sourceChannels(b.source), undefined)
   assert.equal(m.session.tracks[0].blocks.length, 1)
-  assert.equal(m.bounce(), true)
-  assert.equal(m.bounce(), true)
+  assert.equal(await m.bounce({}, mixer), true)
+  assert.equal(await m.bounce({}, mixer), true)
   assert.notEqual(m.session.tracks[2].blocks[0].source, m.session.tracks[3].blocks[0].source)
 })
 
-test('bounce mixes the time range or the selected blocks only, and mono is the mean of left and right', () => {
+test('bounce mixes the time range or the selected blocks only, and mono is the mean of left and right', async () => {
   const m = twoBlocks()
   m.select({ track: 1, index: 0 })
-  assert.equal(m.bounce({ selectedOnly: true }), true)
+  assert.equal(await m.bounce({ selectedOnly: true }, mixer), true)
   assert.deepEqual(spans(m, 2), [[50, 0, 100]])
   const sel = m.sourceChannels(m.session.tracks[2].blocks[0].source)!
   assert.equal(sel[0][0], m.sourceChannels('b')![0][0])
   m.setRange(20, 80)
-  const all = m.mixDown({ start: 20, frames: 60 })!
-  assert.equal(m.bounce({ mono: true }), true)
+  const all = (await m.mixDown({ start: 20, frames: 60 }, mixer))!
+  assert.equal(await m.bounce({ mono: true }, mixer), true)
   const b = m.session.tracks[3].blocks[0]
   assert.deepEqual([b.start, b.length], [20, 60])
   const one = m.sourceChannels(b.source)!
@@ -997,15 +1000,15 @@ test('bounce mixes the time range or the selected blocks only, and mono is the m
   assert.equal(one[0][40], (all.data[0][40] + all.data[1][40]) / 2)
 })
 
-test('bounce refuses with nothing to mix, nothing selected or no empty track', () => {
+test('bounce refuses with nothing to mix, nothing selected or no empty track', async () => {
   const m = new Multitrack()
-  assert.equal(m.bounce(), false)
+  assert.equal(await m.bounce({}, mixer), false)
   m.insert('a', 'A', mono(10))
   m.select(null)
-  assert.equal(m.bounce({ selectedOnly: true }), false)
+  assert.equal(await m.bounce({ selectedOnly: true }, mixer), false)
   for (const t of m.session.tracks) if (t.blocks.length === 0) t.blocks.push({ ...m.session.tracks[0].blocks[0] })
   assert.equal(m.emptyTrack(), -1)
-  assert.equal(m.bounce(), false)
+  assert.equal(await m.bounce({}, mixer), false)
 })
 
 test('lockPlayOnly sets the flag on the selected blocks, clears it when all have it, and undoes', () => {
@@ -1140,7 +1143,7 @@ test('a group does not snap to its own edges, and a locked block keeps its start
   assert.equal(m.session.tracks[0].blocks[0].start, 200)
 })
 
-test('the metronome clicks play with the live mix, not in a mixdown or a bounce', () => {
+test('the metronome clicks play with the live mix, not in a mixdown or a bounce', async () => {
   const m = new Multitrack()
   m.insert('a', 'A', mono(96000))
   const dry = m.mix(0, 4800)
@@ -1151,7 +1154,7 @@ test('the metronome clicks play with the live mix, not in a mixdown or a bounce'
   const a = m.mix(0, 1000)
   const b = m.mix(1000, 3800)
   assert.deepEqual([...a[0], ...b[0]], [...live[0]])
-  assert.deepEqual(m.mixDown({ start: 0, frames: 4800 })!.data[0], dry[0])
+  assert.deepEqual((await m.mixDown({ start: 0, frames: 4800 }, mixer))!.data[0], dry[0])
   m.setMetronome({ ...m.metronome, enabled: false })
   assert.deepEqual(m.mix(0, 4800), dry)
 })
@@ -1224,3 +1227,25 @@ test('openSession keys a wave that comes with an id by that id, and the others b
     ['file-1', 'new'],
   )
 })
+
+const changes = {
+  closed: (m: Multitrack) => m.close(),
+  'given a block on the target track': (m: Multitrack) => void m.session.tracks[1].blocks.push(createBlock('a', 0, 10)),
+}
+
+for (const [name, change] of Object.entries(changes)) {
+  test(`a bounce whose session was ${name} while it mixed adds nothing`, async () => {
+    const m = new Multitrack()
+    m.insert('a', 'A', mono(10))
+    let after = ''
+    const during: MixRunner = async (request) => {
+      const out = runMix(request)
+      change(m)
+      after = JSON.stringify(m.session)
+      return out
+    }
+    assert.equal(await m.bounce({}, during), false)
+    assert.equal(JSON.stringify(m.session), after)
+    assert.equal(m.sourceChannels('mixdown'), undefined)
+  })
+}

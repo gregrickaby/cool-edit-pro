@@ -146,7 +146,7 @@ interface Outgoing<T> {
  * job only drops it. Both reject with an AbortError. `connect` gets a `crash` callback to call when the worker itself
  * fails: that rejects the running job and the next job connects a new worker. Its `multi` runs a multitrack job on
  * the same queue and worker, its `encode` encodes a FLAC or MP3 file there from a copy of the audio, and its `mix`
- * mixes a session down there from copies of the audio the range reads.
+ * mixes a session down there from copies of the whole sources and wet entries the range uses.
  */
 export function chainClient(connect: (crash: (message: string) => void) => ChainConnection, convolve: Convolver) {
   let conn: ChainConnection | null = null

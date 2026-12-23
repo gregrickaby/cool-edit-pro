@@ -606,6 +606,7 @@ const multitrackMenus = createMultitrackMenus({
 const mtView = new MultitrackView({
   multitrack,
   recording: () => transport.recording,
+  busy: () => session.busy,
   envelopes: uiPrefs.envelopes,
   elements: {
     tracks: $<HTMLCanvasElement>('mt-tracks'),
@@ -647,6 +648,7 @@ function trackControlsChanged() {
 const trackControls = new TrackControls({
   multitrack,
   list: $('mt-controls'),
+  busy: () => session.busy,
   changed: () => trackControlsChanged(),
   recordDevice: (index) => void mtDialogs.openRecordDevice(index),
   effectsRack: (index) => void mtDialogs.openEffectsRack(index),
@@ -1048,6 +1050,7 @@ installKeyRouting({
   window,
   multitrackShown: () => multitrackShown,
   menusOpen: () => menus.isOpen,
+  busy: () => session.busy,
   closeMenus: () => menus.close(),
   clearSelection: () => {
     editor.setCursor(editor.cursor)

@@ -95,6 +95,8 @@ export interface MultitrackViewOptions {
   dropFile?: (id: string, track: number, frame: number) => void
   /** True while a take records. The tracks ignore presses then, even with live drawing off. */
   recording?: () => boolean
+  /** True while an effect or a mixdown holds the session. The tracks ignore presses and dropped files then. */
+  busy?: () => boolean
 }
 
 // While a take records, the view pages so the record point sits this far in from the left, as a share of the view.
@@ -189,6 +191,7 @@ export class MultitrackView {
   #frame = 0
   #live: LiveSource | null = null
   #recording: () => boolean
+  #busy: () => boolean
   // Frames of room past the take, fixed when it starts, so zooming out stays bounded.
   #liveRoom = 0
   // A scroll or zoom during the take stops the view following it.
@@ -197,6 +200,7 @@ export class MultitrackView {
   constructor(o: MultitrackViewOptions) {
     this.#m = o.multitrack
     this.#recording = o.recording ?? (() => false)
+    this.#busy = o.busy ?? (() => false)
     this.#el = o.elements
     this.#changed = o.changed
     this.#drawn = o.drawn ?? (() => {})
@@ -694,7 +698,7 @@ export class MultitrackView {
 
   #down(e: PointerEvent) {
     // A press while a take records would move where it lands, so the tracks ignore it.
-    if (this.#taking) return
+    if (this.#taking || this.#busy()) return
     const { track, frame, index } = this.#hit(e)
     if (track < 0) return
     const m = this.#m
@@ -848,7 +852,7 @@ export class MultitrackView {
   }
 
   #double(e: MouseEvent) {
-    if (this.#taking) return
+    if (this.#taking || this.#busy()) return
     const { track, index } = this.#hit(e)
     if (track < 0 || index >= 0) return
     const m = this.#m

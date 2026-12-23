@@ -65,3 +65,12 @@ test('a failed render shows the error and lets the next call start again', async
   assert.equal(s.status.at(-1), 'Background mixing failed: worker died')
   assert.equal(s.status.filter((t) => t.startsWith('Background mixing track')).length, 2)
 })
+
+test('the render reports the tracks it left dry', async () => {
+  const done = setup([[0], []])
+  done.release()
+  assert.deepEqual(await done.render(), [])
+  const failed = setup([[1]], true)
+  failed.release()
+  assert.deepEqual(await failed.render(), [1])
+})

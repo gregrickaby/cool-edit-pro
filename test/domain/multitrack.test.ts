@@ -595,3 +595,26 @@ test('mix progress counts the EQ pass and never falls', () => {
   assert.ok(seen.includes(2 / 3))
   assert.equal(seen.at(-1), 1)
 })
+
+const longWave = (frames: number) => Float32Array.from({ length: frames }, (_, i) => Math.sin(i * 0.013) * 0.5 + 0.1)
+
+for (const kind of ['a dry block', 'an EQ block', 'a wet track']) {
+  test(`${kind} longer than a progress chunk mixes the same with and without progress`, () => {
+    const long = createSession(48000, 32, 1)
+    const [track] = long.tracks
+    track.blocks.push(createBlock('a', 0, 200000))
+    if (kind === 'an EQ block') track.eq = { ...defaultTrackEq(), lowGainDb: 6, highGainDb: -3 }
+    if (kind === 'a wet track') track.fx = [{ name: 'Amplify', step: { effect: 'amplify' } as never }]
+    const sources = new Map([['a', [longWave(200000)]]])
+    const wet = kind === 'a wet track' ? new Map([[track, [longWave(200000), longWave(200000)]]]) : undefined
+    const request = { session: long, sources, start: 100, frames: 199000, wet }
+    const plain = runMix(request)
+    const reported: number[] = []
+    const chunked = runMix(request, (f) => reported.push(f))
+    assert.ok(reported.length > 1)
+    for (const [ch, data] of plain.data.entries()) {
+      assert.ok(data.some((x) => x !== 0))
+      assert.ok(Buffer.from(data.buffer).equals(Buffer.from(chunked.data[ch].buffer)), `channel ${ch} differs`)
+    }
+  })
+}

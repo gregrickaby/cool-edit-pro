@@ -9,6 +9,8 @@ export interface TrackControlsOptions {
   multitrack: Multitrack
   /** The column's scrolling list. */
   list: HTMLElement
+  /** True while an effect or a mixdown holds the session; the controls then change nothing. */
+  busy: () => boolean
   /** Called after a control changes a track, or a click makes one current. */
   changed: () => void
   /** The track's Rec button: opens the Recording Device dialog for track `index`. */
@@ -50,6 +52,7 @@ function box(className: string, name: string): HTMLOutputElement {
 export class TrackControls {
   readonly #m: Multitrack
   readonly #list: HTMLElement
+  readonly #busy: () => boolean
   readonly #changed: () => void
   readonly #recordDevice: (index: number) => void
   readonly #effectsRack: (index: number) => void
@@ -59,6 +62,7 @@ export class TrackControls {
   constructor(o: TrackControlsOptions) {
     this.#m = o.multitrack
     this.#list = o.list
+    this.#busy = o.busy
     this.#changed = o.changed
     this.#recordDevice = o.recordDevice
     this.#effectsRack = o.effectsRack
@@ -79,6 +83,7 @@ export class TrackControls {
     name.maxLength = MAX_TRACK_NAME
     name.setAttribute('aria-label', `Track ${i + 1} name`)
     name.addEventListener('change', () => {
+      if (this.#busy()) return void (name.value = track().name)
       track().name = name.value
       this.#changed()
     })
@@ -87,6 +92,7 @@ export class TrackControls {
     const mute = button('M', 'mt-m', 'Mute', true)
     const toggle = (b: HTMLButtonElement, key: 'armed' | 'solo' | 'mute') =>
       b.addEventListener('click', () => {
+        if (this.#busy()) return
         track()[key] = !track()[key]
         this.update()
         this.#changed()
@@ -98,9 +104,13 @@ export class TrackControls {
     rsm.className = 'mt-rsm'
     rsm.append(armed, solo, mute)
     const rec = button('Rec 1', 'mt-dev', 'Record Device', true)
-    rec.addEventListener('click', () => this.#recordDevice(i))
+    rec.addEventListener('click', () => {
+      if (!this.#busy()) this.#recordDevice(i)
+    })
     const fx = button('FX', 'mt-lock', 'Effects Rack', true)
-    fx.addEventListener('click', () => this.#effectsRack(i))
+    fx.addEventListener('click', () => {
+      if (!this.#busy()) this.#effectsRack(i)
+    })
     const volume = box('mt-vol', `track-${i + 1}-volume`)
     const pan = box('mt-pan', `track-${i + 1}-pan`)
     el.append(
@@ -114,7 +124,7 @@ export class TrackControls {
       fx,
     )
     el.addEventListener('pointerdown', () => {
-      if (this.#m.currentTrack === i) return
+      if (this.#busy() || this.#m.currentTrack === i) return
       this.#m.currentTrack = i
       this.update()
       this.#changed()

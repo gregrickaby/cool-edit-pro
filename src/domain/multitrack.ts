@@ -727,8 +727,8 @@ export function runMix(request: MixRequest, onProgress?: (fraction: number) => v
 }
 
 /**
- * `request` with only the audio its range reads: the wet entry of each audible track with a rack, and the sources of
- * the unmuted blocks over the range on the other audible tracks.
+ * `request` with only the audio its range uses: the wet entry of each audible track with a rack, and the sources of
+ * the unmuted blocks over the range on the other audible tracks. Each is kept whole.
  */
 export function trimMixRequest(request: MixRequest): MixRequest {
   const { session, start } = request

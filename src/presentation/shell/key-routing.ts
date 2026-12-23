@@ -37,6 +37,8 @@ export interface KeyRoutingDeps {
   window: { addEventListener: (type: 'keydown', listener: (e: KeyLike) => void) => void }
   multitrackShown: () => boolean
   menusOpen: () => boolean
+  /** True while an effect or a mixdown holds the session: Space and R then only stop a take. */
+  busy: () => boolean
   closeMenus: () => void
   clearSelection: () => void
   transport: {
@@ -86,6 +88,10 @@ export function installKeyRouting(deps: KeyRoutingDeps): void {
     if (!name) return
     const route = routeKey(name, deps.multitrackShown())
     if (route === 'ignore') return
+    if ((route === 'record' || route === 'play') && deps.busy() && !deps.transport.recording) {
+      if (route === 'play') e.preventDefault()
+      return
+    }
     if (route === 'close-menus') deps.closeMenus()
     else if (route === 'clear-selection') deps.clearSelection()
     // Space and R go straight to the transport, without act().

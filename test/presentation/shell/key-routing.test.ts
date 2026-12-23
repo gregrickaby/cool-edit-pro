@@ -66,6 +66,7 @@ function setup(
     overlay?: boolean
     multitrack?: boolean
     menusOpen?: boolean
+    busy?: boolean
     transport?: Partial<KeyRoutingDeps['transport']>
   } = {},
 ) {
@@ -83,6 +84,7 @@ function setup(
     window: { addEventListener: (_type, listener) => void keys.push(listener) },
     multitrackShown: () => options.multitrack ?? false,
     menusOpen: () => options.menusOpen ?? false,
+    busy: () => options.busy ?? false,
     closeMenus: () => void log.push('close-menus'),
     clearSelection: () => void log.push('clear-selection'),
     transport: {
@@ -208,4 +210,16 @@ test('a click blurs a button outside a dialog but not inside one', () => {
   const notButton = target({ tagName: 'DIV' })
   setup().click(notButton.el)
   assert.deepEqual(notButton.log, [])
+})
+
+test('Space and R do nothing while the session is busy, but still stop a take', () => {
+  for (const multitrack of [false, true]) {
+    const s = setup({ busy: true, multitrack })
+    s.press('r', target().el)
+    s.press(' ', target().el)
+    assert.deepEqual(s.log, ['preventDefault'])
+  }
+  const taking = setup({ busy: true, transport: { recording: true } })
+  taking.press('r', target().el)
+  assert.deepEqual(taking.log, ['record'])
 })

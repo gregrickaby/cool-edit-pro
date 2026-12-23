@@ -61,7 +61,7 @@ export interface MultitrackDialogsDeps {
   render: () => void
   updateButtons: () => void
   scheduleSave: () => void
-  renderTrackFx: () => Promise<void>
+  renderTrackFx: () => Promise<unknown>
   setStatus: (text: string) => void
   openDevices: typeof openDevices
   openRecordDevice: typeof openRecordDevice

@@ -40,7 +40,13 @@ export function openProcessing(title: string, cancel: () => void): ProcessingHan
     button.addEventListener('click', cancel)
     win.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') cancel()
+      // Cancel is the only control, so Tab has nowhere else to go.
+      if (e.key === 'Tab') e.preventDefault()
       e.stopPropagation()
+    })
+    // A press on the dimmed area would take the focus from Cancel.
+    overlay.addEventListener('pointerdown', (e) => {
+      if (e.target === overlay) e.preventDefault()
     })
     body.append(text, track, button)
     win.append(head, body)

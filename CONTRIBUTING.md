@@ -31,7 +31,7 @@ Then open <http://localhost:3000>. `npm run dev` recompiles TypeScript when you 
    npm run format && npm run lint:fix && npm run check
    ```
 
-   If the app changed, also run `npm run test:browser`.
+   If the app changed, also run `npm run test:browser`. Run `npx playwright install chromium` once first. The tests replace the build the dev server uses, so start `npm run dev` again afterwards.
 
 5. Try the change in the browser on the dev server.
 6. Update the docs. A feature change goes in `docs/features.md`, a module change in `docs/architecture.md`, and anything a user does differently in the help pages under `docs/help/`.

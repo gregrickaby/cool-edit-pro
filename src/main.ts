@@ -12,7 +12,7 @@ import { Session } from './application/session.ts'
 import { recoveryStatus, takeErrorMessage, TakeSaver } from './application/take-recovery.ts'
 import { autosaver, Store } from './application/store.ts'
 import type { Timers } from './application/ports.ts'
-import { createAutosaveNotice } from './presentation/shell/autosave-notice.ts'
+import { autosaveBlocked, createAutosaveNotice } from './presentation/shell/autosave-notice.ts'
 import type { SampleFormat } from './domain/audio.ts'
 import { invertChannels } from './domain/effects/invert.ts'
 import { reverseChannels } from './domain/effects/reverse.ts'
@@ -231,10 +231,14 @@ const diskFiles = createDiskFiles(
 
 const autosaveTimers: Timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (h) => clearTimeout(h as number) }
 
-/** A dialog about a failed autosave waits for a recording, an effect or another modal dialog to finish. */
-function autosaveBlocked(): boolean {
-  return transport.recording || session.busy || document.querySelector('.dlg-overlay:not(.modeless)') !== null
-}
+/** A dialog about a failed autosave waits while this is true. */
+const noticeBlocked = () =>
+  autosaveBlocked({
+    recording: transport.recording,
+    arming: transport.arming,
+    busy: session.busy,
+    modal: document.querySelector('.dlg-overlay:not(.modeless)') !== null,
+  })
 
 const session = new Session({
   store: new Store(idbBackend(), () => crypto.randomUUID(), Date.now),
@@ -243,7 +247,7 @@ const session = new Session({
   timers: autosaveTimers,
   onAutosave: createAutosaveNotice({
     what: 'file',
-    blocked: autosaveBlocked,
+    blocked: noticeBlocked,
     pending: () => session.savePending,
     setStatus,
     timers: autosaveTimers,
@@ -575,7 +579,7 @@ const multitrackSaver: ReturnType<typeof autosaver> = autosaver(
   autosaveTimers,
   createAutosaveNotice({
     what: 'session',
-    blocked: autosaveBlocked,
+    blocked: noticeBlocked,
     pending: () => multitrackSaver.pending,
     setStatus,
     timers: autosaveTimers,

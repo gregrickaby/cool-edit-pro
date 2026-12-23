@@ -5,6 +5,7 @@ import { errorText } from '../../domain/error-text.ts'
 import type { Control, DialogTemplate } from '../cool-edit-ui.ts'
 import { openDialog } from '../dialog.ts'
 import type { DialogHandle } from '../dialog.ts'
+import { baseUnits } from '../dialog-layout.ts'
 
 type What = 'file' | 'session'
 
@@ -17,7 +18,21 @@ export interface AutosaveNoticeDeps {
   pending: () => boolean
   setStatus: (msg: string) => void
   open?: (t: DialogTemplate) => DialogHandle
+  /** The width of a text in px, in the dialog font. */
+  measure?: Measure
   timers: Timers
+}
+
+type Measure = (text: string) => number
+
+/** Whether a dialog must wait: a recording or the microphone opening, a running effect or another modal dialog. */
+export function autosaveBlocked(state: {
+  recording: boolean
+  arming: boolean
+  busy: boolean
+  modal: boolean
+}): boolean {
+  return state.recording || state.arming || state.busy || state.modal
 }
 
 const RETRY_MS = 500
@@ -29,8 +44,14 @@ const DEFAULT_PUSH = VISIBLE_CHILD | TAB_STOP | 1
 const W = 240
 const LINE = 10
 const GAP = 4
-/** A low estimate of the characters that fit on one line of the text, so none is cut off. */
-const LINE_CHARS = 44
+const FONT = { size: 8, face: 'MS Sans Serif' }
+const UNITS = baseUnits(FONT)
+/** The text column in px, less 2 px so a measured line never wraps on screen. */
+const TEXT_PX = ((W - 20) * UNITS.x) / 4 - 2
+/** The height of a line of the 11 px dialog font at `.dlg-text`'s line height. */
+const TEXT_LINE_PX = 13.2
+/** Without a canvas to measure on: wide enough per character that text isn't cut off. */
+const estimate: Measure = (text) => text.length * 7.5
 
 const TEXT = {
   file: {
@@ -52,25 +73,40 @@ function cause(e: unknown): string {
   return storageFull(e) ? "This browser's storage is full." : errorText(e).replace(/\s+/g, ' ').trim()
 }
 
-/** The number of lines `text` wraps to. A word longer than a line takes as many as it needs. */
-function lineCount(text: string): number {
+/** Measures on a canvas in the dialog font, or estimates where there is none. */
+function canvasMeasure(): Measure {
+  const ctx = globalThis.document?.createElement('canvas').getContext?.('2d')
+  if (!ctx) return estimate
+  const family = getComputedStyle(document.documentElement).getPropertyValue('--font-dialog')
+  ctx.font = `${Math.round((FONT.size * 96) / 72)}px ${family}`
+  return (text) => ctx.measureText(text).width
+}
+
+/** The number of lines `text` wraps to. A word wider than a line breaks wherever the line is full. */
+function lineCount(text: string, measure: Measure): number {
   let lines = 1
-  let used = 0
+  let line = ''
   for (const word of text.split(' ')) {
-    const next = used ? used + 1 + word.length : word.length
-    if (next <= LINE_CHARS) {
-      used = next
+    const joined = line ? `${line} ${word}` : word
+    if (measure(joined) <= TEXT_PX) {
+      line = joined
       continue
     }
-    if (used) lines++
-    lines += Math.ceil(word.length / LINE_CHARS) - 1
-    used = word.length % LINE_CHARS || LINE_CHARS
+    if (line) lines++
+    line = ''
+    for (const char of word) {
+      if (line && measure(line + char) > TEXT_PX) {
+        lines++
+        line = ''
+      }
+      line += char
+    }
   }
   return lines
 }
 
 /** The dialog for a failed autosave, in dialog units. */
-export function autosaveFailureTemplate(what: What, e: unknown): DialogTemplate {
+export function autosaveFailureTemplate(what: What, e: unknown, measure: Measure = estimate): DialogTemplate {
   const lines = [
     TEXT[what].unsaved,
     cause(e),
@@ -82,13 +118,15 @@ export function autosaveFailureTemplate(what: What, e: unknown): DialogTemplate 
   let y = 8
   for (const text of lines) {
     // A STATIC one line high doesn't wrap, so only text that needs more lines gets more height.
-    const h = lineCount(text) * LINE
+    const count = lineCount(text, measure)
+    // The extra px covers the rounding of dialog units to px.
+    const h = count === 1 ? LINE : Math.ceil(((count * TEXT_LINE_PX + 1) * 8) / UNITS.y)
     controls.push(['STATIC', 65535, 10, y, W - 20, h, text, VISIBLE_CHILD])
     y += h + GAP
   }
   const h = y + 24
   controls.push(['PUSH', 1, (W - 48) / 2, h - 20, 48, 14, 'OK', DEFAULT_PUSH])
-  return { caption: 'Cool Edit Pro', w: W, h, style: 0, font: { size: 8, face: 'MS Sans Serif' }, controls }
+  return { caption: 'Cool Edit Pro', w: W, h, style: 0, font: FONT, controls }
 }
 
 /**
@@ -97,6 +135,7 @@ export function autosaveFailureTemplate(what: What, e: unknown): DialogTemplate 
  */
 export function createAutosaveNotice(deps: AutosaveNoticeDeps): { failed(e: unknown): void; saved(): void } {
   const open = deps.open ?? ((t: DialogTemplate) => openDialog(t))
+  const measure = deps.measure ?? canvasMeasure()
   let failing = false
   let latest: unknown
   let held: unknown
@@ -104,7 +143,7 @@ export function createAutosaveNotice(deps: AutosaveNoticeDeps): { failed(e: unkn
   const status = () => deps.setStatus(`${TEXT[deps.what].status}: ${cause(latest)}`)
 
   const show = () => {
-    const dialog = open(autosaveFailureTemplate(deps.what, latest))
+    const dialog = open(autosaveFailureTemplate(deps.what, latest, measure))
     dialog.onCommand(1, () => dialog.close())
   }
 

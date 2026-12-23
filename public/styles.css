@@ -900,7 +900,7 @@ kbd { font: var(--font-kbd); padding: 0 3px; }
 .dlg-ctl[hidden] { display: none; }
 .dlg-ctl > * { max-width: 100%; }
 
-.dlg-text { overflow: hidden; line-height: 1.2; white-space: pre-line; }
+.dlg-text { overflow: hidden; line-height: 1.2; white-space: pre-line; overflow-wrap: anywhere; }
 .dlg-text.nowrap { white-space: nowrap; overflow: visible; }
 .dlg-text.sunken { padding: 1px 2px; }
 .dlg-text.disabled, .dlg-choice.disabled, .dlg-group.disabled { color: var(--ink-disabled); text-shadow: var(--disabled-shadow); }

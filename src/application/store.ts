@@ -102,9 +102,10 @@ export class Store {
     return (await this.#b.meta.get(id)) !== undefined
   }
 
-  /** Saves edited audio. Does nothing if the file was removed. */
-  async save(rec: { id: string; audio: Audio }): Promise<void> {
+  /** Saves edited audio. Does nothing if the file was removed. Resolves whether it wrote. */
+  async save(rec: { id: string; audio: Audio }): Promise<boolean> {
     const { audio } = rec
+    let wrote = false
     await this.#b.change(rec.id, (stored) => {
       if (!stored) return {}
       const meta: FileMeta = {
@@ -113,8 +114,10 @@ export class Store {
         updated: this.#now(),
         seconds: frameCount(audio.data) / audio.format.sampleRate,
       }
+      wrote = true
       return { meta, samples: [...audio.data] }
     })
+    return wrote
   }
 
   async rename(id: string, name: string): Promise<void> {
@@ -145,11 +148,11 @@ export class Store {
  * Debounced save: waits `delayMs` after the last schedule, then saves the latest value. A failed save leaves the value
  * waiting, unless a newer one was scheduled, and the next flush tries again and rejects with the error if it fails.
  * `pending` is true while a value waits or a save runs, so it is false only once nothing is left unsaved.
- * `on.saved` runs after each save that succeeds. `on.failed` runs after each failed save that leaves its value waiting
+ * `on.saved` runs after each save that succeeds, unless `save` resolved false because it wrote nothing. `on.failed` runs after each failed save that leaves its value waiting
  * to be tried again, so not for one that a newer save or `cancel` has overtaken.
  */
 export function autosaver<T>(
-  save: (value: T) => Promise<void>,
+  save: (value: T) => Promise<boolean | void>,
   delayMs: number,
   timers: Timers,
   on: { failed?: (e: unknown) => void; saved?: () => void } = {},
@@ -173,9 +176,9 @@ export function autosaver<T>(
       .catch(() => undefined)
       .then(() => save(value))
       .then(
-        () => {
+        (wrote) => {
           saving--
-          on.saved?.()
+          if (wrote !== false) on.saved?.()
           return undefined
         },
         (e: unknown) => {

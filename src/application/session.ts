@@ -115,8 +115,9 @@ export class Session {
     this.editor = new Editor(silentAudio(deps.defaultFormat, 0))
     this.#saver = autosaver(
       async (v) => {
-        await deps.store.save(v)
+        const wrote = await deps.store.save(v)
         await this.refresh()
+        return wrote
       },
       deps.autosaveDelayMs ?? 800,
       deps.timers,

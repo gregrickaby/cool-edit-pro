@@ -9,7 +9,15 @@ import type { CloseChoice } from './close-prompt.ts'
 export interface FileCommandsDeps {
   session: Pick<
     Session,
-    'openFile' | 'openId' | 'open' | 'deleteOpen' | 'exportFile' | 'files' | 'removeFile' | 'recordingTake'
+    | 'openFile'
+    | 'openId'
+    | 'open'
+    | 'deleteOpen'
+    | 'exportFile'
+    | 'files'
+    | 'removeFile'
+    | 'recordingTake'
+    | 'savePending'
   >
   diskSaver: Pick<DiskSaver, 'open' | 'save' | 'saveMany' | 'forget'>
   stopPlayback: () => void
@@ -22,7 +30,7 @@ export interface FileCommandsDeps {
 }
 
 export interface FileCommands {
-  /** Opens a stored file. */
+  /** Opens a stored file. When the open file can't be saved first, rejects with an error that names both. */
   open: (id: string) => Promise<void>
   /** Deletes the open file after asking. */
   deleteOpen: () => Promise<void>
@@ -43,7 +51,15 @@ export function createFileCommands(deps: FileCommandsDeps): FileCommands {
 
   async function open(id: string) {
     deps.stopPlayback()
-    if (await session.open(id)) deps.fileOpened()
+    try {
+      if (await session.open(id)) deps.fileOpened()
+    } catch (e) {
+      const current = session.openFile?.name
+      const next = session.files.find((f) => f.id === id)?.name
+      // Still pending after a failed open: the save that runs first is what failed.
+      if (!session.savePending || current === undefined || next === undefined) throw e
+      throw new Error(`Couldn’t open “${next}”: “${current}” isn't saved.`, { cause: e })
+    }
     deps.render()
   }
 

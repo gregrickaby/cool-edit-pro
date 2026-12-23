@@ -284,3 +284,39 @@ test('the list redraws even when a remove fails partway', async () => {
   await assert.rejects(s.files.closeFiles(['b', 'c']), /quota/)
   assert.deepEqual(s.log, ['ask Take 2,Take 3', 'stop', 'remove b', 'forget b', 'remove c', 'render'])
 })
+
+test('a file that cannot open while the open one is unsaved names both', async () => {
+  const deps = {
+    session: {
+      openFile: { id: 'a', name: 'Intro' },
+      files: [
+        { id: 'a', name: 'Intro' },
+        { id: 'b', name: 'Outro' },
+      ],
+      savePending: true,
+      open: async () => {
+        throw new DOMException('full', 'QuotaExceededError')
+      },
+    },
+    stopPlayback: () => {},
+  }
+  const files = createFileCommands(deps as unknown as FileCommandsDeps)
+  await assert.rejects(files.open('b'), { message: "Couldn’t open “Outro”: “Intro” isn't saved." })
+})
+
+test('a file that cannot open with nothing unsaved keeps its own error', async () => {
+  const error = new Error('The file could not be read.')
+  const deps = {
+    session: {
+      openFile: { id: 'a', name: 'Intro' },
+      files: [{ id: 'b', name: 'Outro' }],
+      savePending: false,
+      open: async () => {
+        throw error
+      },
+    },
+    stopPlayback: () => {},
+  }
+  const files = createFileCommands(deps as unknown as FileCommandsDeps)
+  await assert.rejects(files.open('b'), (e) => e === error)
+})

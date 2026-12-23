@@ -492,3 +492,26 @@ for (const [kind, data] of [
     assert.deepEqual(got!.raw.data, data)
   })
 }
+
+test('save reports whether it wrote', async () => {
+  const store = newStore()
+  const rec = await store.create('A', mono(1))
+  assert.equal(await store.save({ id: rec.id, audio: mono(2) }), true)
+  await store.remove(rec.id)
+  assert.equal(await store.save({ id: rec.id, audio: mono(3) }), false)
+})
+
+test('autosaver does not report a save that wrote nothing, and does not try it again', async () => {
+  const events: string[] = []
+  let saves = 0
+  const saver = autosaver(async (_v: number) => (saves++, false), 10_000, timers, {
+    failed: () => void events.push('failed'),
+    saved: () => void events.push('saved'),
+  })
+  saver.schedule(1)
+  await saver.flush()
+  await saver.flush()
+  assert.deepEqual(events, [])
+  assert.equal(saves, 1)
+  assert.equal(saver.pending, false)
+})

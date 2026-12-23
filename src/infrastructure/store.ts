@@ -27,7 +27,10 @@ function apply<T>(m: Map<string, T>, key: string, value: T | null | undefined) {
   else if (value !== undefined) m.set(key, value)
 }
 
-export function memoryBackend(): Backend {
+/** The memory backend's stores also take writes, which tests use to set them up. */
+export type MemoryBackend = Backend & { meta: KV<StoredMeta>; samples: KV<StoredChannels>; raw: KV<StoredChannels> }
+
+export function memoryBackend(): MemoryBackend {
   const meta = new Map<string, StoredMeta>()
   const samples = new Map<string, StoredChannels>()
   const raw = new Map<string, StoredChannels>()
@@ -35,9 +38,10 @@ export function memoryBackend(): Backend {
     meta: memoryKV(meta),
     samples: memoryKV(samples),
     raw: memoryKV(raw),
-    write: async (id, changes) => {
-      // Every value is copied before the first is stored, so one that can't be copied leaves all of them alone.
-      const copy: FileChanges = structuredClone(changes)
+    change: async (id, make) => {
+      // No await, so nothing comes between the read and the writes. Every value is copied before the first is stored,
+      // so one that can't be copied leaves all of them alone.
+      const copy: FileChanges = structuredClone(make(structuredClone(meta.get(id))))
       apply(meta, id, copy.meta)
       apply(samples, id, copy.samples)
       apply(raw, id, copy.raw)
@@ -142,15 +146,27 @@ export function idbBackend(dbName = 'cool-edit-pro-files', oldName = 'vo-recorde
     meta: idbKV(db, 'meta'),
     samples: idbKV(db, 'samples'),
     raw: idbKV(db, 'raw'),
-    write: async (id, changes) => {
-      const stores = FILE_STORES.filter((s) => changes[s] !== undefined)
-      if (!stores.length) return
-      await write(db, stores, (tx) => {
-        for (const s of stores) {
-          const value = changes[s]
-          if (value === null) tx.objectStore(s).delete(id)
-          else tx.objectStore(s).put(value, id)
+    change: async (id, make) => {
+      const tx = (await db).transaction(FILE_STORES, 'readwrite')
+      const done = committed(tx)
+      let thrown: { error: unknown } | undefined
+      const read = tx.objectStore('meta').get(id)
+      // The writes are issued from the read's own event, while the transaction is still active.
+      read.onsuccess = () => {
+        try {
+          const changes = make(read.result as StoredMeta | undefined)
+          for (const s of FILE_STORES) {
+            const value = changes[s]
+            if (value === null) tx.objectStore(s).delete(id)
+            else if (value !== undefined) tx.objectStore(s).put(value, id)
+          }
+        } catch (error) {
+          thrown = { error }
+          tx.abort()
         }
+      }
+      await done.catch((e: unknown) => {
+        throw thrown ? thrown.error : e
       })
     },
   }

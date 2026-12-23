@@ -26,11 +26,15 @@ export interface FileChanges {
 
 /** Saved files. Metadata, edited samples and raw samples are separate stores. */
 export interface Backend {
-  meta: KV<StoredMeta>
-  samples: KV<StoredChannels>
-  raw: KV<StoredChannels>
-  /** Makes all of `changes` to file `id` or none of them. Resolves once they are committed. */
-  write(id: string, changes: FileChanges): Promise<void>
+  meta: Pick<KV<StoredMeta>, 'get' | 'all'>
+  samples: Pick<KV<StoredChannels>, 'get'>
+  raw: Pick<KV<StoredChannels>, 'get'>
+  /**
+   * Reads file `id`'s metadata and makes the changes `make` returns for it, in one step that no other change to the
+   * files, from this tab or another, can come between. All of them happen or none. Resolves once they are committed,
+   * and rejects with what `make` threw.
+   */
+  change(id: string, make: (stored: StoredMeta | undefined) => FileChanges): Promise<void>
 }
 
 /** A take being recorded: its id, its format, and when it started (ms since 1970). */

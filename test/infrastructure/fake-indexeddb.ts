@@ -6,6 +6,8 @@ type Data = Map<string, unknown>
 interface Db {
   version: number
   stores: Map<string, Data>
+  /** True while a connection is upgrading it. Other opens wait. */
+  upgrading: boolean
 }
 
 interface FakeEvent {
@@ -213,10 +215,11 @@ export function fakeIndexedDB(): FakeIndexedDB {
       fire(r.onerror, r)
       return true
     }
-    setImmediate(() => {
+    const attempt = () => {
       if (died()) return
       const found = databases.get(name)
-      const db: Db = found ?? { version: 0, stores: new Map() }
+      if (found?.upgrading) return void setImmediate(attempt)
+      const db: Db = found ?? { version: 0, stores: new Map(), upgrading: false }
       const wanted = version ?? (db.version || 1)
       if (wanted < db.version) {
         r.error = fail('VersionError', 'The database is newer.')
@@ -226,7 +229,10 @@ export function fakeIndexedDB(): FakeIndexedDB {
         r.result = connection(db)
         return void fire(r.onsuccess, r)
       }
-      const before = { version: db.version, stores: new Map(db.stores) }
+      const before = { version: db.version, stores: new Map(db.stores), upgrading: false }
+      // Registered at once, so another open of the same name shares it.
+      databases.set(name, db)
+      db.upgrading = true
       const undo = () => {
         Object.assign(db, before)
         if (!found) databases.delete(name)
@@ -240,13 +246,13 @@ export function fakeIndexedDB(): FakeIndexedDB {
         step() {
           if (!upgraded) {
             upgraded = true
-            databases.set(name, db)
             db.version = wanted
             r.result = connection(db)
             r.transaction = upgrade
             return void fire(r.onupgradeneeded, r)
           }
           upgrade.done = true
+          db.upgrading = false
           r.transaction = null
           fire(r.onsuccess, r)
         },
@@ -260,7 +266,8 @@ export function fakeIndexedDB(): FakeIndexedDB {
         },
       }
       enqueue(upgrade)
-    })
+    }
+    setImmediate(attempt)
     return r
   }
 

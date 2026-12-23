@@ -1294,11 +1294,11 @@ test('a held session is busy, refuses effects and a second hold, and still saves
 
 test('a save stays pending while the file is being written', async () => {
   const backend = memoryBackend()
-  const write = backend.write
+  const change = backend.change
   let held: Promise<void> | undefined
-  backend.write = async (id, changes) => {
+  backend.change = async (id, make) => {
     await held
-    return write(id, changes)
+    return change(id, make)
   }
   const session = new Session({
     store: new Store(backend, () => 'a', Date.now),
@@ -1319,4 +1319,28 @@ test('a save stays pending while the file is being written', async () => {
   gate.release()
   await flushed
   assert.equal(session.savePending, false)
+})
+
+test('a file whose autosave failed can be deleted, and another file then opens', async () => {
+  const backend = memoryBackend()
+  let n = 0
+  const session = new Session({
+    store: new Store(backend, () => `id-${++n}`, Date.now),
+    files: { decode: async () => mono(), download: () => {} },
+    runChain: async (data) => data.map((c) => c.slice()),
+    timers: { set: () => 0, clear: () => {} },
+    clock: () => 0,
+    defaultFormat: fmt,
+  })
+  const a = await session.create('A', mono(1, 2))
+  await session.create('B', mono(3, 4))
+  const change = backend.change
+  backend.change = () => Promise.reject(new Error('full'))
+  session.editor.selectAll()
+  session.editor.silence()
+  await assert.rejects(session.flush(), /full/)
+  backend.change = change
+  assert.equal(await session.deleteOpen(), true)
+  assert.equal(session.openId, a.id)
+  assert.equal(await session.open(a.id), true)
 })

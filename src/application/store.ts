@@ -48,7 +48,6 @@ export class Store {
   #b: Backend
   #newId: () => string
   #now: () => number
-  #metaQueue: Promise<unknown> = Promise.resolve()
 
   constructor(backend: Backend, newId: () => string, now: () => number) {
     this.#b = backend
@@ -68,7 +67,7 @@ export class Store {
       seconds: frameCount(audio.data) / audio.format.sampleRate,
       tempo: { ...DEFAULT_TEMPO },
     }
-    await this.#b.write(meta.id, { meta, samples: [...audio.data], raw: [...audio.data] })
+    await this.#b.change(meta.id, () => ({ meta, samples: [...audio.data], raw: [...audio.data] }))
     const copy = (): Audio => ({ format: audio.format, data: audio.data.map((c) => c.slice()) })
     return { ...meta, audio: copy(), raw: copy() }
   }
@@ -93,16 +92,15 @@ export class Store {
   /** Saves edited audio. Does nothing if the file was removed. */
   async save(rec: { id: string; audio: Audio }): Promise<void> {
     const { audio } = rec
-    await this.#queue(async () => {
-      const stored = await this.#b.meta.get(rec.id)
-      if (!stored) return
+    await this.#b.change(rec.id, (stored) => {
+      if (!stored) return {}
       const meta: FileMeta = {
         ...toMeta(stored),
         format: audio.format,
         updated: this.#now(),
         seconds: frameCount(audio.data) / audio.format.sampleRate,
       }
-      await this.#b.write(rec.id, { meta, samples: [...audio.data] })
+      return { meta, samples: [...audio.data] }
     })
   }
 
@@ -116,22 +114,12 @@ export class Store {
   }
 
   async remove(id: string): Promise<void> {
-    await this.#queue(() => this.#b.write(id, { meta: null, samples: null, raw: null }))
-  }
-
-  /** Runs `task` after the changes queued before it, so one read-modify-write never undoes another. */
-  #queue<T>(task: () => Promise<T>): Promise<T> {
-    const run = this.#metaQueue.then(task, task)
-    this.#metaQueue = run.catch(() => undefined)
-    return run
+    await this.#b.change(id, () => ({ meta: null, samples: null, raw: null }))
   }
 
   /** Changes a file's stored metadata. Writes nothing if the file was removed. */
-  #update(id: string, change: (m: FileMeta) => FileMeta): Promise<void> {
-    return this.#queue(async () => {
-      const stored = await this.#b.meta.get(id)
-      if (stored) await this.#b.meta.put(id, change(toMeta(stored)))
-    })
+  #update(id: string, edit: (m: FileMeta) => FileMeta): Promise<void> {
+    return this.#b.change(id, (stored) => (stored ? { meta: edit(toMeta(stored)) } : {}))
   }
 
   /** Files, most recently updated first. */
@@ -193,7 +181,9 @@ export function autosaver<T>(save: (value: T) => Promise<void>, delayMs: number,
       timer = undefined
       waiting = false
       runs++
-      await running.catch(() => undefined)
+      // The dropped save's failure goes with it, or every later flush with nothing waiting would reject with it.
+      running = running.catch(() => undefined)
+      await running
     },
   }
 }

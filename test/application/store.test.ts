@@ -90,15 +90,15 @@ test('save of a removed file does nothing', async () => {
 /** A backend whose next file write waits until `release` is called. */
 function slowWrite() {
   const backend = memoryBackend()
-  const write = backend.write.bind(backend)
+  const change = backend.change.bind(backend)
   let release: (() => void) | undefined
   let hold = false
-  backend.write = async (id, changes) => {
+  backend.change = async (id, make) => {
     if (hold) {
       hold = false
       await new Promise<void>((r) => (release = r))
     }
-    return write(id, changes)
+    return change(id, make)
   }
   return { backend, holdNext: () => (hold = true), release: () => release?.() }
 }
@@ -311,7 +311,7 @@ test('setTempo saves a tempo that survives edits and replaces a stored one that 
 
 test('a create whose write fails leaves nothing behind and passes the error on', async () => {
   const backend = memoryBackend()
-  backend.write = () => Promise.reject(new Error('full'))
+  backend.change = () => Promise.reject(new Error('full'))
   await assert.rejects(newStore(Date.now, backend).create('Take 1', mono(1)), /full/)
   assert.equal(await backend.raw.get('id-1'), undefined)
   assert.equal(await backend.samples.get('id-1'), undefined)
@@ -360,11 +360,12 @@ test('a save, create or remove that fails does not block the changes after it', 
   const backend = memoryBackend()
   const store = newStore(Date.now, backend)
   const { id } = await store.create('A', mono(1))
-  const write = backend.write
-  backend.write = () => Promise.reject(new Error('full'))
+  const change = backend.change
+  backend.change = () => Promise.reject(new Error('full'))
+  await assert.rejects(store.create('B', mono(2)), /full/)
   await assert.rejects(store.save({ id, audio: mono(5) }), /full/)
   await assert.rejects(store.remove(id), /full/)
-  backend.write = write
+  backend.change = change
   await store.rename(id, 'Intro')
   await store.save({ id, audio: mono(9) })
   const got = await store.get(id)
@@ -432,4 +433,21 @@ test('flush while a save runs waits for it without saving the value twice', asyn
   await Promise.all([first, second])
   assert.deepEqual(saved, [1])
   assert.equal(a.pending, false)
+})
+
+test('flush after a cancelled save failed has nothing to do', async () => {
+  const { a, saved, release, fail } = heldSaver()
+  a.schedule(1)
+  a.flush().catch(() => undefined)
+  await started()
+  const cancelled = a.cancel()
+  fail()
+  await cancelled
+  await a.flush()
+  a.schedule(2)
+  const next = a.flush()
+  await started()
+  release()
+  await next
+  assert.deepEqual(saved, [2])
 })

@@ -65,3 +65,117 @@ test('a failed render shows the error and lets the next call start again', async
   assert.equal(s.status.at(-1), 'Background mixing failed: worker died')
   assert.equal(s.status.filter((t) => t.startsWith('Background mixing track')).length, 2)
 })
+
+/** Stale tracks the test edits, where track 1 (index 0) always fails and `during` runs as a render is under way. */
+function failing(tracks: number[], during: (s: ReturnType<typeof failing>, index: number) => void) {
+  const stale = new Set(tracks)
+  const status: string[] = []
+  const tried: number[] = []
+  const broken = { check: false }
+  const deps: TrackFxDeps = {
+    multitrack: {
+      staleFx: () => {
+        if (broken.check) {
+          broken.check = false
+          throw new Error('no session')
+        }
+        return [...stale].toSorted((a, b) => a - b)
+      },
+      renderFx: async (index: number) => {
+        tried.push(index)
+        await Promise.resolve()
+        during(s, index)
+        if (index === 0) throw new Error('worker died')
+        stale.delete(index)
+        return true
+      },
+    },
+    runChain: async (data) => data,
+    setStatus: (text: string) => void status.push(text),
+  }
+  const s = { render: createTrackFxRenderer(deps), stale, status, tried, broken }
+  return s
+}
+
+test('a stale check that throws after a render started ends the job, and a later call works', async () => {
+  const s = failing([1, 2], (t) => void (t.broken.check = t.tried.length === 1))
+  await s.render()
+  assert.equal(s.status.at(-1), 'Background mixing failed: no session')
+  await s.render()
+  assert.deepEqual(s.tried, [1, 2])
+  assert.equal(s.status.at(-1), 'Ready.')
+})
+
+test('a track edited while its own failing render runs is retried', async () => {
+  const s = failing([0, 1], (t) => {
+    if (t.tried.length === 1) void t.render()
+  })
+  await s.render()
+  assert.deepEqual(s.tried, [0, 1, 0])
+})
+
+test('a failed track whose rack is removed during the job ends on Ready', async () => {
+  const s = failing([0, 1], (t, index) => {
+    if (index === 1) t.stale.delete(0)
+  })
+  await s.render()
+  assert.deepEqual(s.tried, [0, 1])
+  assert.equal(s.status.at(-1), 'Ready.')
+})
+
+test('a call during the job on a track that always fails ends after one retry', async () => {
+  const s = failing([0], (t) => {
+    if (t.tried.length === 1) void t.render()
+  })
+  await s.render()
+  assert.deepEqual(s.tried, [0, 0])
+  assert.equal(s.status.at(-1), 'Background mixing failed: worker died')
+})
+
+/** Stale tracks the test edits, each failing with its text in `errors`, if it has one. */
+function withErrors(errors: Map<number, string>) {
+  const stale = new Set<number>()
+  const status: string[] = []
+  const tried: number[] = []
+  const render = createTrackFxRenderer({
+    multitrack: {
+      staleFx: () => [...stale].toSorted((a, b) => a - b),
+      renderFx: async (index: number) => {
+        tried.push(index)
+        await Promise.resolve()
+        const error = errors.get(index)
+        if (error) throw new Error(error)
+        stale.delete(index)
+        return true
+      },
+    },
+    runChain: async (data) => data,
+    setStatus: (text: string) => void status.push(text),
+  })
+  return { render, stale, status, tried }
+}
+
+test('a call during one job does not add a retry to the next job', async () => {
+  const errors = new Map<number, string>()
+  const s = withErrors(errors)
+  s.stale.add(1)
+  const first = s.render()
+  assert.equal(s.render(), first)
+  await first
+  errors.set(0, 'worker died')
+  s.stale.add(0)
+  await s.render()
+  assert.deepEqual(s.tried, [1, 0])
+})
+
+test('with two failed tracks the status shows the later error', async () => {
+  const s = withErrors(
+    new Map([
+      [0, 'first error'],
+      [1, 'second error'],
+    ]),
+  )
+  s.stale.add(0).add(1)
+  await s.render()
+  assert.equal(s.status.at(-1), 'Background mixing failed: second error')
+})

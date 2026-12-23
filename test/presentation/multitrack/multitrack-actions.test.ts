@@ -698,6 +698,26 @@ test('a rack added after an idle background mix is in the mixdown', async () => 
   assert.match(t.status.at(-1)!, /^Mix down done in \d+ ms\.$/)
 })
 
+test('a rack that fails leaves only its own track dry in the mixdown', async () => {
+  const multitrack = new Multitrack()
+  for (const [i, effect] of ['broken', 'amplify'].entries()) {
+    multitrack.currentTrack = i
+    multitrack.insert(effect, effect, { format: short.format, data: [...short.data] })
+    multitrack.setTrackFx(i, [{ name: effect, step: { effect } as never }])
+  }
+  const render = createTrackFxRenderer({
+    multitrack,
+    runChain: async (data, _rate, steps) => {
+      if ((steps[0] as { effect: string }).effect === 'broken') throw new Error('worker died')
+      return data
+    },
+    setStatus: () => {},
+  })
+  const t = setup({ multitrack, trackFx: () => render(), runMix: async (r) => runMix(r) })
+  await t.actions.saveMixdown()
+  assert.match(t.status.at(-1)!, /The effects rack was not applied, so track 1 was mixed dry\.$/)
+})
+
 test('a rendered rack is in All Waves, and named when Selected Waves mixes its track without it', async () => {
   const multitrack = new Multitrack()
   multitrack.insert('a', 'A', { format: short.format, data: [...short.data] })

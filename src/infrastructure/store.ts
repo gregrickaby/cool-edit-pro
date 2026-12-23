@@ -10,7 +10,7 @@ import type {
   TakeBackend,
   TakeInfo,
 } from '../application/ports.ts'
-import type { StoredChannels, StoredMeta } from '../application/store.ts'
+import type { StoredChannels, StoredMeta, StoredSamples } from '../application/store.ts'
 import type { Channels } from '../domain/audio.ts'
 
 function memoryKV<T>(m = new Map<string, T>()): KV<T> {
@@ -28,11 +28,11 @@ function apply<T>(m: Map<string, T>, key: string, value: T | null | undefined) {
 }
 
 /** The memory backend's stores also take writes, which tests use to set them up. */
-export type MemoryBackend = Backend & { meta: KV<StoredMeta>; samples: KV<StoredChannels>; raw: KV<StoredChannels> }
+export type MemoryBackend = Backend & { meta: KV<StoredMeta>; samples: KV<StoredSamples>; raw: KV<StoredChannels> }
 
 export function memoryBackend(): MemoryBackend {
   const meta = new Map<string, StoredMeta>()
-  const samples = new Map<string, StoredChannels>()
+  const samples = new Map<string, StoredSamples>()
   const raw = new Map<string, StoredChannels>()
   return {
     meta: memoryKV(meta),
@@ -110,14 +110,7 @@ async function write(
 ): Promise<void> {
   const tx = (await db).transaction(stores, 'readwrite')
   const done = committed(tx)
-  try {
-    change(tx)
-  } catch (e) {
-    // A request that throws, such as a put of a value that can't be cloned, mustn't leave the ones before it to commit.
-    done.catch(() => undefined)
-    tx.abort()
-    throw e
-  }
+  change(tx)
   await done
 }
 

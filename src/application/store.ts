@@ -26,6 +26,13 @@ export type StoredMeta = Omit<FileMeta, 'format' | 'rawFormat'> &
 /** Audio as stored: one array per channel, or a bare array from before channels existed. */
 export type StoredChannels = Float32Array | Float32Array[]
 
+/** Stored in place of a new file's samples: they are the raw recording's until the first save. */
+export interface SameAsRaw {
+  sameAsRaw: true
+}
+
+export type StoredSamples = StoredChannels | SameAsRaw
+
 export interface FileRecord extends FileMeta {
   audio: Audio
   raw: Audio
@@ -43,6 +50,8 @@ function toMeta(m: StoredMeta): FileMeta {
 }
 
 const toChannels = (s: StoredChannels): Float32Array[] => (Array.isArray(s) ? s : [s])
+
+const isSameAsRaw = (s: StoredSamples): s is SameAsRaw => 'sameAsRaw' in s
 
 export class Store {
   #b: Backend
@@ -67,7 +76,8 @@ export class Store {
       seconds: frameCount(audio.data) / audio.format.sampleRate,
       tempo: { ...DEFAULT_TEMPO },
     }
-    await this.#b.change(meta.id, () => ({ meta, samples: [...audio.data], raw: [...audio.data] }))
+    // The audio is stored once: Chromium limits how much one transaction can hold.
+    await this.#b.change(meta.id, () => ({ meta, samples: { sameAsRaw: true }, raw: [...audio.data] }))
     const copy = (): Audio => ({ format: audio.format, data: audio.data.map((c) => c.slice()) })
     return { ...meta, audio: copy(), raw: copy() }
   }
@@ -78,10 +88,13 @@ export class Store {
     const meta = toMeta(stored)
     const [samples, raw] = await Promise.all([this.#b.samples.get(id), this.#b.raw.get(id)])
     if (!samples || !raw) return undefined
+    const rawData = toChannels(raw)
+    // A copy, so that editing the audio in place never changes the raw recording.
+    const data = isSameAsRaw(samples) ? rawData.map((c) => c.slice()) : toChannels(samples)
     return {
       ...meta,
-      audio: { format: meta.format, data: toChannels(samples) },
-      raw: { format: meta.rawFormat, data: toChannels(raw) },
+      audio: { format: meta.format, data },
+      raw: { format: meta.rawFormat, data: rawData },
     }
   }
 

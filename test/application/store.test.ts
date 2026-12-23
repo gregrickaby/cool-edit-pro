@@ -451,3 +451,44 @@ test('flush after a cancelled save failed has nothing to do', async () => {
   await next
   assert.deepEqual(saved, [2])
 })
+
+test('create stores the audio once: samples only points at raw', async () => {
+  const backend = memoryBackend()
+  const { id } = await newStore(Date.now, backend).create('A', mono(1, 2))
+  assert.deepEqual(await backend.samples.get(id), { sameAsRaw: true })
+  assert.deepEqual(await backend.raw.get(id), [new Float32Array([1, 2])])
+})
+
+test('a new file reads back its audio and raw copy as separate buffers', async () => {
+  const store = newStore()
+  const { id } = await store.create('A', mono(1, 2))
+  const got = await store.get(id)
+  assert.deepEqual(ch0(got!.audio), [1, 2])
+  assert.deepEqual(ch0(got!.raw), [1, 2])
+  assert.notEqual(got!.audio.data[0].buffer, got!.raw.data[0].buffer)
+  got!.audio.data[0][0] = 9
+  assert.deepEqual(ch0(got!.raw), [1, 2])
+})
+
+test('the first save of a file gives it samples of its own and leaves raw alone', async () => {
+  const backend = memoryBackend()
+  const store = newStore(Date.now, backend)
+  const { id } = await store.create('A', mono(1, 2))
+  await store.save({ id, audio: mono(9) })
+  assert.deepEqual(await backend.samples.get(id), [new Float32Array([9])])
+  assert.deepEqual(await backend.raw.get(id), [new Float32Array([1, 2])])
+  assert.deepEqual(ch0((await store.get(id))!.audio), [9])
+})
+
+for (const [kind, data] of [
+  ['no samples', [new Float32Array(0)]],
+  ['no channels', []],
+] as const) {
+  test(`a file with ${kind} reads back after create`, async () => {
+    const store = newStore()
+    const { id } = await store.create('A', { format: fmt, data: [...data] })
+    const got = await store.get(id)
+    assert.deepEqual(got!.audio.data, data)
+    assert.deepEqual(got!.raw.data, data)
+  })
+}

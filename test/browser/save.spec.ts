@@ -1,4 +1,5 @@
-import type { Page } from '@playwright/test'
+import { rm } from 'node:fs/promises'
+import { chromium, type Page } from '@playwright/test'
 import {
   buildWav,
   expect,
@@ -232,5 +233,90 @@ test('edits, saves and reopens a few minutes of audio', async ({ page }) => {
   expect(samples.frames).toBe(120 * rate)
   const source = picks.map((i) => (i < 60 * rate ? i : i + 60 * rate))
   expect(samples.picked).toEqual(source.map((i) => (((i * 7919) % 65536) - 32768) / 32768))
+  expect(errors).toEqual([])
+})
+
+/** Writes a 16-bit mono WAV of `frames` random samples into the private file system, for `showOpenFilePicker`. */
+async function writeLongWav(page: Page, frames: number) {
+  await page.goto('/')
+  await ready(page)
+  await page.evaluate(async (count) => {
+    const header = new DataView(new ArrayBuffer(44))
+    const text = (at: number, s: string) => [...s].forEach((c, i) => header.setUint8(at + i, c.charCodeAt(0)))
+    text(0, 'RIFF')
+    header.setUint32(4, 36 + count * 2, true)
+    text(8, 'WAVEfmt ')
+    header.setUint32(16, 16, true)
+    header.setUint16(20, 1, true)
+    header.setUint16(22, 1, true)
+    header.setUint32(24, 44100, true)
+    header.setUint32(28, 88200, true)
+    header.setUint16(32, 2, true)
+    header.setUint16(34, 16, true)
+    text(36, 'data')
+    header.setUint32(40, count * 2, true)
+    const root = await navigator.storage.getDirectory()
+    const dir = await root.getDirectoryHandle('open', { create: true })
+    const writable = await (await dir.getFileHandle('long.wav', { create: true })).createWritable()
+    await writable.write(header)
+    // Random, since Chromium compresses a value. 65536 bytes is the most `getRandomValues` fills in one call.
+    const block = new Uint8Array(4 * 1024 * 1024)
+    for (let left = count * 2; left > 0; left -= block.length) {
+      for (let i = 0; i < block.length; i += 65536) crypto.getRandomValues(block.subarray(i, i + 65536))
+      await writable.write(block.subarray(0, left))
+    }
+    await writable.close()
+  }, frames)
+}
+
+// A freshly started Chromium takes about 500 MB of values in one transaction until it can page them to disk. So this
+// test writes its WAV in one launch and opens it right after another. It needs full Chromium (the headless shell takes
+// more) and a profile on disk (an off-the-record context caps each value far lower).
+const freshStart = test.extend({
+  context: [
+    async ({ baseURL }, use, testInfo) => {
+      // In the test's output folder, so the next run clears it even when this one couldn't.
+      const profile = testInfo.outputPath('profile')
+      const launch = () => chromium.launchPersistentContext(profile, { baseURL, channel: 'chromium' })
+      try {
+        const first = await launch()
+        try {
+          // 28 minutes is 296 MB as Float32: one copy fits in the transaction, two don't.
+          await writeLongWav(await first.newPage(), 28 * 60 * 44100)
+        } finally {
+          await first.close()
+        }
+        const context = await launch()
+        try {
+          await use(context)
+        } finally {
+          await context.close()
+        }
+      } finally {
+        // Chromium's helper processes may still be writing.
+        await rm(profile, { recursive: true, force: true, maxRetries: 10 })
+      }
+    },
+    // Writing the WAV and starting twice doesn't fit in the test's own time.
+    { scope: 'test', timeout: 60_000 },
+  ],
+})
+
+freshStart('creates and reopens a file of about 300 MB of samples', async ({ page }) => {
+  freshStart.setTimeout(60_000)
+  const errors = watchErrors(page)
+  await firstVisit(page)
+  await page.evaluate(() => sessionStorage.setItem('pick', 'long.wav'))
+  await menu(page, 'File', /^Open\.\.\./)
+  const status = page.locator('#status')
+  await expect
+    .poll(async () => [await status.innerText(), ...errors].join('\n'), { timeout: 20_000 })
+    .toMatch(/Opened|failed/)
+  await expect(status).toHaveText('Opened “long”.')
+
+  await page.reload()
+  await ready(page)
+  await expect(page.locator('#len')).toHaveText('28:00.000', { timeout: 15_000 })
+  await expect(page.locator('#st-format')).toHaveText('44100 · 16-bit · Mono')
   expect(errors).toEqual([])
 })

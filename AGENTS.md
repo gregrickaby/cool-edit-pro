@@ -36,7 +36,7 @@ A 1:1 re-creation of Cool Edit Pro 2.1 as a browser app. TypeScript compiled by 
 
 ## Review
 
-`code-review` reads this section on top of the rules above and `docs/standards.md`.
+Local reviews and the GitHub review both follow [docs/review.md](docs/review.md), on top of this section, the rules above and `docs/standards.md`. The review (`.github/workflows/claude-code-review.yml`) runs when a PR opens, gets a push, reopens or leaves draft. It skips drafts, Dependabot and forks. Docs-only PRs are reviewed too. Its check fails when no review was posted, as on a PR that edits that workflow. `.github/workflows/claude.yml` answers `@claude` in issues and PR comments. Both use the `CLAUDE_CODE_OAUTH_TOKEN` secret.
 
 - Skip `public/dist/`. Don't report what `npm run check` catches (layer imports, `dom-ids`, the preset sync test).
 - TypeScript: `!` only on DOM lookups, units in number names (`attackMs`, `cutoffHz`), integer sample positions, and JSDoc on any function that changes a `Float32Array` in place.
@@ -56,6 +56,6 @@ A 1:1 re-creation of Cool Edit Pro 2.1 as a browser app. TypeScript compiled by 
 
 `commit` reads this section.
 
-- Ships by PR: work on a branch (`issue-<n>` for an issue), open a PR with `gh pr create`, and never commit or push to `main`. Greg reviews and merges. The merge deploys to GitHub Pages; CI runs `npm run check` on each PR.
+- Ships by PR: work on a branch (`issue-<n>` for an issue), open a PR with `gh pr create`, and never commit or push to `main`. `claude[bot]` reviews and approves. The agent that opened the PR then turns on auto-merge (`gh pr merge --auto --merge`), but only once `claude[bot]` has approved the latest commit and each finding is fixed or answered. A green `claude-review` check is not an approval. Turn auto-merge off before another push. Greg merges PRs that get no review: Dependabot, forks, and PRs that edit `claude-code-review.yml`. The merge deploys to GitHub Pages; CI runs `npm run check` on each PR.
 - Group `public/presets/rickaby.json` with the `src/domain/settings.ts` change it mirrors. Never commit `public/dist/`.
 - Report the Pages run ID and URL.

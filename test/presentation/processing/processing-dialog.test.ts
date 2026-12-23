@@ -14,8 +14,11 @@ test('Tab and a press on the backdrop keep the focus on Cancel', (t) => {
   const win = overlay.querySelector('.processing')!
   let prevented = 0
   const preventDefault = () => void prevented++
+  // A press on the dialog's text leaves the focus on the window itself.
+  ;(win as unknown as { focus: () => void }).focus()
   win.dispatch('keydown', { key: 'Tab', preventDefault })
   assert.equal(prevented, 1)
+  assert.equal(fakeDocument.activeElement, win.querySelector('.processing-cancel'))
   overlay.dispatch('pointerdown', { preventDefault })
   assert.equal(prevented, 2)
   dialog.close()

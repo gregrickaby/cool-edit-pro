@@ -40,8 +40,11 @@ export function openProcessing(title: string, cancel: () => void): ProcessingHan
     button.addEventListener('click', cancel)
     win.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') cancel()
-      // Cancel is the only control, so Tab has nowhere else to go.
-      if (e.key === 'Tab') e.preventDefault()
+      // Cancel is the only control, so Tab goes to it, also after a press on the text moved the focus off it.
+      if (e.key === 'Tab') {
+        e.preventDefault()
+        button.focus()
+      }
       e.stopPropagation()
     })
     // A press on the dimmed area would take the focus from Cancel.

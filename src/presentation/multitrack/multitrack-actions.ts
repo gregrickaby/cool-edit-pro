@@ -92,7 +92,7 @@ export interface MultitrackActions {
   insertFileAt: (id: string, track: number, frame: number) => Promise<void>
 }
 
-/** What to add to a mix's status when effects racks were not applied and their tracks played dry. */
+/** What to add to a mix's status when tracks with an effects rack were mixed without it. */
 function dryNote(tracks: readonly number[]): string {
   if (tracks.length === 0) return ''
   const [noun, verb] = tracks.length === 1 ? ['track', 'was'] : ['tracks', 'were']
@@ -227,9 +227,10 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
     })
     try {
       let dry: number[] = []
-      let heard: number[] = []
       const runner: MixRunner = (request, signal, onProgress) => {
-        heard = tracksInMix(request)
+        // A rack is left out when its render failed or never ran, and by a mix of selected blocks.
+        const { tracks } = request.session
+        dry = tracksInMix(request).filter((i) => tracks[i].fx?.length && !request.wet?.has(tracks[i]))
         return deps.runMix(request, signal, onProgress)
       }
       const result = await deps.busy(async () => {
@@ -240,14 +241,13 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
         )
         rendering = deps.renderTrackFx()
         await Promise.race([rendering, cancelled])
-        dry = multitrack.staleFx()
         rendering = undefined
         abort.signal.throwIfAborted()
         setStatus('Mix down…')
         return mix(abort.signal, dialog.progress, runner)
       })
       dialog.close()
-      if (!abort.signal.aborted) await use(result, dryNote(dry.filter((i) => heard.includes(i))))
+      if (!abort.signal.aborted) await use(result, dryNote(dry))
     } catch (e) {
       if (!abort.signal.aborted) mixDownFailed(e)
     } finally {

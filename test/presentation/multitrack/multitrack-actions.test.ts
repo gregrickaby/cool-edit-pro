@@ -55,11 +55,18 @@ function setup(f: Fakes = {}) {
   const held = { busy: false }
   let stale: number[] = []
   const block = { mute: false, start: 0, length: 100 }
-  const request = {
-    session: { tracks: Array.from({ length: 4 }, () => ({ mute: false, solo: false, blocks: [block] })) },
+  const request = () => ({
+    session: {
+      tracks: Array.from({ length: 4 }, (_, i) => ({
+        mute: false,
+        solo: false,
+        blocks: [block],
+        fx: stale.includes(i) ? [{}] : undefined,
+      })),
+    },
     start: 0,
     frames: 100,
-  }
+  })
   const deps = {
     multitrack: f.multitrack ?? {
       selected: f.selected ?? [{ length: 100 }],
@@ -71,13 +78,13 @@ function setup(f: Fakes = {}) {
       hasBlocks: () => !f.noBlocks,
       staleFx: () => stale,
       mixDown: async (_o: unknown, run: (r: unknown, s: AbortSignal) => unknown, signal: AbortSignal) => {
-        await run(request, signal)
+        await run(request(), signal)
         if (f.mixDownThrows) throw new Error('too big')
         if (f.mix) return f.mix(signal)
         return 'mixDown' in f ? f.mixDown : { name: 'audio' }
       },
       bounce: async (_o: unknown, run: (r: unknown, s: AbortSignal) => unknown, signal: AbortSignal) => {
-        await run(request, signal)
+        await run(request(), signal)
         if (f.mix) await f.mix(signal)
         return f.bounce ?? true
       },
@@ -691,4 +698,20 @@ test('a rack added after an idle background mix is named when it plays dry', asy
     t.status.at(-1)!,
     /^Mix down done in \d+ ms\. The effects rack was not applied, so track 1 was mixed dry\.$/,
   )
+})
+
+test('a rendered rack is in All Waves, and named when Selected Waves mixes its track without it', async () => {
+  const multitrack = new Multitrack()
+  multitrack.insert('a', 'A', { format: short.format, data: [...short.data] })
+  multitrack.setTrackFx(0, [{ name: 'Amplify', step: { effect: 'amplify' } as never }])
+  const render = createTrackFxRenderer({ multitrack, runChain: async (data) => data, setStatus: () => {} })
+  const t = setup({ multitrack, trackFx: () => render(), runMix: async (r) => runMix(r) })
+  const dry = 'The effects rack was not applied, so track 1 was mixed dry.'
+  await t.actions.saveMixdown()
+  assert.deepEqual(multitrack.staleFx(), [])
+  assert.match(t.status.at(-1)!, /^Mix down done in \d+ ms\.$/)
+  await t.actions.mixDownToFile({ selectedOnly: true })
+  assert.equal(t.status.at(-1), `Created “Mixdown 1”. ${dry}`)
+  await t.actions.bounceToEmptyTrack({ selectedOnly: true })
+  assert.match(t.status.at(-1)!, new RegExp(`^Mix down done in \\d+ ms\\. ${dry}$`))
 })

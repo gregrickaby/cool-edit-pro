@@ -148,8 +148,9 @@ A `.ses` file keeps the tempo and the metronome settings. See [Advanced Session 
 - **File > Save Mixdown As...** downloads the whole session as `Mixdown.wav`, stereo, 32-bit float.
 - Mono mixes take the mean of left and right.
 - A long mix shows the Mix Down window with the percent done. Playback stops. **Cancel** or Escape ends the mix, and nothing is added. You can't edit, play or record until it ends, and the Mixers and Track Equalizers windows change nothing. Stop a recording before you mix down.
-- If an effects rack is not applied, the mix still finishes, and the status bar names the tracks mixed without their effects.
 - A track's effects rack renders before a mixdown runs, so the mix has the effects.
+- A mix of selected blocks doesn't include track effects. The status bar names the tracks mixed without them.
+- If a rack didn't render, the mix still finishes, and the status bar names that track too.
 
 ## Record into tracks
 

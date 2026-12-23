@@ -261,16 +261,21 @@ test('a rename in another tab during a save keeps the new name, format and sampl
   assert.deepEqual(samplesOf(got!.audio), [[5], [6]])
 })
 
-test('a rename in another tab with one save running and one waiting is kept', async (t) => {
-  const { one, two } = await twoTabs(t)
-  const first = one.save({ id: 'a', audio: mono(3) })
-  const second = one.save({ id: 'a', audio: stereo48() })
-  await Promise.all([first, second, two.rename('a', 'Intro')])
-  const got = await two.get('a')
-  assert.equal(got!.name, 'Intro')
-  assert.deepEqual(got!.format, stereo48().format)
-  assert.deepEqual(samplesOf(got!.audio), [[5], [6]])
-})
+// Each delay lands the rename at a different point of the two saves, from before the first reads to after it commits.
+for (let ticks = 0; ticks <= 8; ticks++) {
+  test(`a rename in another tab ${ticks} ticks into a running and a waiting save is kept`, async (t) => {
+    const { one, two } = await twoTabs(t)
+    const first = one.save({ id: 'a', audio: mono(3) })
+    const second = one.save({ id: 'a', audio: stereo48() })
+    for (let i = 0; i < ticks; i++) await new Promise((resolve) => setImmediate(resolve))
+    await Promise.all([first, second, two.rename('a', 'Intro')])
+    const got = await two.get('a')
+    const when = `renamed after ${ticks} ticks`
+    assert.equal(got!.name, 'Intro', when)
+    assert.deepEqual(got!.format, stereo48().format, when)
+    assert.deepEqual(samplesOf(got!.audio), [[5], [6]], when)
+  })
+}
 
 for (const [kind, make] of [
   ['IndexedDB', idbBackend],

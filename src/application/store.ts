@@ -68,15 +68,7 @@ export class Store {
       seconds: frameCount(audio.data) / audio.format.sampleRate,
       tempo: { ...DEFAULT_TEMPO },
     }
-    try {
-      await this.#b.raw.put(meta.id, [...audio.data])
-      await this.#b.samples.put(meta.id, [...audio.data])
-      await this.#b.meta.put(meta.id, meta)
-    } catch (e) {
-      // Audio with no metadata is never listed, so nothing else would delete it.
-      await Promise.allSettled([this.#b.meta, this.#b.samples, this.#b.raw].map((s) => s.delete(meta.id)))
-      throw e
-    }
+    await this.#b.write(meta.id, { meta, samples: [...audio.data], raw: [...audio.data] })
     const copy = (): Audio => ({ format: audio.format, data: audio.data.map((c) => c.slice()) })
     return { ...meta, audio: copy(), raw: copy() }
   }
@@ -98,18 +90,20 @@ export class Store {
     return (await this.#b.meta.get(id)) !== undefined
   }
 
-  /** Saves edited audio. Does nothing if the file was removed, even while the audio was being written. */
+  /** Saves edited audio. Does nothing if the file was removed. */
   async save(rec: { id: string; audio: Audio }): Promise<void> {
-    if (!(await this.#b.meta.get(rec.id))) return
     const { audio } = rec
-    await this.#b.samples.put(rec.id, [...audio.data])
-    const kept = await this.#update(rec.id, (m) => ({
-      ...m,
-      format: audio.format,
-      updated: this.#now(),
-      seconds: frameCount(audio.data) / audio.format.sampleRate,
-    }))
-    if (!kept) await this.#b.samples.delete(rec.id)
+    await this.#queue(async () => {
+      const stored = await this.#b.meta.get(rec.id)
+      if (!stored) return
+      const meta: FileMeta = {
+        ...toMeta(stored),
+        format: audio.format,
+        updated: this.#now(),
+        seconds: frameCount(audio.data) / audio.format.sampleRate,
+      }
+      await this.#b.write(rec.id, { meta, samples: [...audio.data] })
+    })
   }
 
   async rename(id: string, name: string): Promise<void> {
@@ -122,23 +116,21 @@ export class Store {
   }
 
   async remove(id: string): Promise<void> {
-    await this.#queue(() => Promise.all([this.#b.meta.delete(id), this.#b.samples.delete(id), this.#b.raw.delete(id)]))
+    await this.#queue(() => this.#b.write(id, { meta: null, samples: null, raw: null }))
   }
 
-  /** Runs `task` after the metadata changes queued before it, so one read-modify-write never undoes another. */
+  /** Runs `task` after the changes queued before it, so one read-modify-write never undoes another. */
   #queue<T>(task: () => Promise<T>): Promise<T> {
     const run = this.#metaQueue.then(task, task)
     this.#metaQueue = run.catch(() => undefined)
     return run
   }
 
-  /** Changes a file's stored metadata. Returns false, writing nothing, if the file was removed. */
-  #update(id: string, change: (m: FileMeta) => FileMeta): Promise<boolean> {
+  /** Changes a file's stored metadata. Writes nothing if the file was removed. */
+  #update(id: string, change: (m: FileMeta) => FileMeta): Promise<void> {
     return this.#queue(async () => {
       const stored = await this.#b.meta.get(id)
-      if (!stored) return false
-      await this.#b.meta.put(id, change(toMeta(stored)))
-      return true
+      if (stored) await this.#b.meta.put(id, change(toMeta(stored)))
     })
   }
 

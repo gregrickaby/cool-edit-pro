@@ -17,11 +17,20 @@ export interface KV<T> {
   all(): Promise<T[]>
 }
 
+/** Changes to one file's records. A value writes the record, `null` deletes it, and a missing key leaves it alone. */
+export interface FileChanges {
+  meta?: StoredMeta | null
+  samples?: StoredChannels | null
+  raw?: StoredChannels | null
+}
+
 /** Saved files. Metadata, edited samples and raw samples are separate stores. */
 export interface Backend {
   meta: KV<StoredMeta>
   samples: KV<StoredChannels>
   raw: KV<StoredChannels>
+  /** Makes all of `changes` to file `id` or none of them. Resolves once they are committed. */
+  write(id: string, changes: FileChanges): Promise<void>
 }
 
 /** A take being recorded: its id, its format, and when it started (ms since 1970). */

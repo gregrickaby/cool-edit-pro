@@ -94,7 +94,7 @@ export function fakeIndexedDB(): FakeIndexedDB {
   const kill = () => {
     crashed = true
     life++
-    for (const tx of queue.slice()) tx.abort()
+    for (const tx of queue.filter((t) => !t.done)) tx.abort()
   }
 
   const transaction = (db: Db, conn: Connection, names: string | string[], mode: IDBTransactionMode) => {

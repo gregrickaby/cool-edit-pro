@@ -2,6 +2,7 @@
 
 import type {
   Backend,
+  FileChanges,
   KV,
   MultitrackBackend,
   PresetBackend,
@@ -9,10 +10,10 @@ import type {
   TakeBackend,
   TakeInfo,
 } from '../application/ports.ts'
+import type { StoredChannels, StoredMeta } from '../application/store.ts'
 import type { Channels } from '../domain/audio.ts'
 
-function memoryKV<T>(): KV<T> {
-  const m = new Map<string, T>()
+function memoryKV<T>(m = new Map<string, T>()): KV<T> {
   return {
     get: async (k) => (m.has(k) ? structuredClone(m.get(k)) : undefined),
     put: async (k, v) => void m.set(k, structuredClone(v)),
@@ -21,8 +22,27 @@ function memoryKV<T>(): KV<T> {
   }
 }
 
+function apply<T>(m: Map<string, T>, key: string, value: T | null | undefined) {
+  if (value === null) m.delete(key)
+  else if (value !== undefined) m.set(key, value)
+}
+
 export function memoryBackend(): Backend {
-  return { meta: memoryKV(), samples: memoryKV(), raw: memoryKV() }
+  const meta = new Map<string, StoredMeta>()
+  const samples = new Map<string, StoredChannels>()
+  const raw = new Map<string, StoredChannels>()
+  return {
+    meta: memoryKV(meta),
+    samples: memoryKV(samples),
+    raw: memoryKV(raw),
+    write: async (id, changes) => {
+      // Every value is copied before the first is stored, so one that can't be copied leaves all of them alone.
+      const copy: FileChanges = structuredClone(changes)
+      apply(meta, id, copy.meta)
+      apply(samples, id, copy.samples)
+      apply(raw, id, copy.raw)
+    },
+  }
 }
 
 export function memoryMultitrackBackend(): MultitrackBackend {
@@ -86,7 +106,14 @@ async function write(
 ): Promise<void> {
   const tx = (await db).transaction(stores, 'readwrite')
   const done = committed(tx)
-  change(tx)
+  try {
+    change(tx)
+  } catch (e) {
+    // A request that throws, such as a put of a value that can't be cloned, mustn't leave the ones before it to commit.
+    done.catch(() => undefined)
+    tx.abort()
+    throw e
+  }
   await done
 }
 
@@ -111,7 +138,22 @@ export function idbBackend(dbName = 'cool-edit-pro-files', oldName = 'vo-recorde
     )
     return to
   })
-  return { meta: idbKV(db, 'meta'), samples: idbKV(db, 'samples'), raw: idbKV(db, 'raw') }
+  return {
+    meta: idbKV(db, 'meta'),
+    samples: idbKV(db, 'samples'),
+    raw: idbKV(db, 'raw'),
+    write: async (id, changes) => {
+      const stores = FILE_STORES.filter((s) => changes[s] !== undefined)
+      if (!stores.length) return
+      await write(db, stores, (tx) => {
+        for (const s of stores) {
+          const value = changes[s]
+          if (value === null) tx.objectStore(s).delete(id)
+          else tx.objectStore(s).put(value, id)
+        }
+      })
+    },
+  }
 }
 
 /** Reads and writes records by store name and key, so the database move can be tested on maps. */

@@ -94,6 +94,13 @@ type TakeTarget =
   | { kind: 'insert'; fileId: string; at: number; replaced: number; lanes: readonly number[]; format: SampleFormat }
   | { kind: 'new'; format: SampleFormat }
 
+/** The open file's pending edit couldn't be saved, so nothing else was opened or made. `cause` says why. */
+export class UnsavedFileError extends Error {
+  constructor(name: string, cause: unknown) {
+    super(`“${name}” isn’t saved.`, { cause })
+  }
+}
+
 export class Session {
   readonly editor: Editor
   files: FileMeta[] = []
@@ -182,11 +189,22 @@ export class Session {
     this.editor.load(audio)
   }
 
+  /** Saves the open file's pending edit before another file takes its place. Throws `UnsavedFileError`. */
+  async #saveOpen(): Promise<void> {
+    await this.#work
+    try {
+      await this.flush()
+    } catch (e) {
+      const name = this.openFile?.name
+      if (name === undefined) throw e
+      throw new UnsavedFileError(name, e)
+    }
+  }
+
   /** Opens a saved file, after any effect still running. Returns false if it no longer exists. */
   async open(id: string): Promise<boolean> {
     if (this.recordingTake) return false
-    await this.#work
-    await this.flush()
+    await this.#saveOpen()
     const rec = await this.#d.store.get(id)
     if (!rec) return false
     this.openId = id
@@ -195,9 +213,18 @@ export class Session {
     return true
   }
 
-  /** Saves new audio as a file and opens it. Throws while an insert take records, before saving anything. */
+  /**
+   * Saves new audio as a file and opens it. Throws before storing anything while an insert take records, or when the
+   * open file can't be saved, so a failed try uses no storage.
+   */
   async create(name: string, audio: Audio): Promise<FileMeta> {
     if (this.recordingTake) throw new Error('Stop recording first.')
+    await this.#saveOpen()
+    return this.#store(name, audio)
+  }
+
+  /** Stores audio as a new file, then opens it. */
+  async #store(name: string, audio: Audio): Promise<FileMeta> {
     const rec = await this.#d.store.create(name, audio)
     await this.open(rec.id)
     return rec
@@ -387,7 +414,8 @@ export class Session {
       return { kind: 'inserted', lengthSamples }
     }
     const name = nextTakeName(this.files)
-    await this.create(name, { format: take.format, data })
+    // Stored before the open file is saved: a take is kept even when that save fails.
+    await this.#store(name, { format: take.format, data })
     return { kind: 'created', name }
   }
 

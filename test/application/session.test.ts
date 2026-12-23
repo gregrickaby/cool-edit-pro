@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   Session,
+  UnsavedFileError,
   exportFileName,
   nextTakeName,
   nextUntitledName,
@@ -1343,4 +1344,88 @@ test('a file whose autosave failed can be deleted, and another file then opens',
   assert.equal(await session.deleteOpen(), true)
   assert.equal(session.openId, a.id)
   assert.equal(await session.open(a.id), true)
+})
+
+/** A session with file `A` open and an edit waiting, whose saves fail while `state.full` is set. */
+async function unsavedSession(onAutosave: { saved?: () => void } = {}) {
+  let n = 0
+  const store = new Store(
+    memoryBackend(),
+    () => `id-${++n}`,
+    () => n,
+  )
+  const state = { full: false }
+  const save = store.save.bind(store)
+  store.save = async (rec) => {
+    if (state.full) throw new DOMException('full', 'QuotaExceededError')
+    return save(rec)
+  }
+  const files: AudioFiles = { decode: async () => mono(1), download: () => {} }
+  const timers = { set: () => 0, clear: () => {} }
+  const session = new Session({
+    store,
+    files,
+    runChain: async (data) => [...data],
+    timers,
+    clock: () => 0,
+    defaultFormat: fmt,
+    onAutosave,
+  })
+  const { id } = await session.create('A', mono(1, 2, 3))
+  const edit = () => {
+    session.editor.select(0, 1)
+    session.editor.delete()
+  }
+  const names = async () => (await store.list()).map((f) => f.name).toSorted()
+  return { session, store, state, id, edit, names }
+}
+
+const unsavedA = (e: unknown) =>
+  e instanceof UnsavedFileError && e.message === '“A” isn’t saved.' && (e.cause as Error).name === 'QuotaExceededError'
+
+test('open and create reject naming the unsaved file, and create stores nothing', async () => {
+  const s = await unsavedSession()
+  const other = await s.store.create('B', mono(4))
+  s.edit()
+  s.state.full = true
+  await assert.rejects(s.session.open(other.id), unsavedA)
+  await assert.rejects(s.session.create('C', mono(5)), unsavedA)
+  await assert.rejects(s.session.newFile(fmt), unsavedA)
+  await assert.rejects(s.session.importFile('d.wav', new ArrayBuffer(1)), unsavedA)
+  assert.deepEqual(await s.names(), ['A', 'B'])
+  assert.equal(s.session.openId, s.id)
+})
+
+test('a recorded take is stored even while the open file cannot be saved', async () => {
+  const s = await unsavedSession()
+  s.edit()
+  s.state.full = true
+  await assert.rejects(s.session.finishRecording([[new Float32Array([1])]], 'new'), unsavedA)
+  assert.deepEqual(await s.names(), ['A', 'Take 2'])
+})
+
+test('a failure to read the file being opened is not blamed on the open file', async () => {
+  const s = await unsavedSession()
+  const other = await s.store.create('B', mono(4))
+  const error = new Error('The file could not be read.')
+  s.store.get = async () => {
+    // An edit made while the read runs is waiting when it fails.
+    s.edit()
+    throw error
+  }
+  await assert.rejects(s.session.open(other.id), (e) => e === error)
+})
+
+test('an autosave of a file removed elsewhere is not reported as saved', async () => {
+  let saved = 0
+  const s = await unsavedSession({ saved: () => void saved++ })
+  s.state.full = true
+  s.edit()
+  await assert.rejects(s.session.flush())
+  s.state.full = false
+  await s.store.remove(s.id)
+  s.edit()
+  await s.session.flush()
+  assert.equal(saved, 0)
+  assert.equal(s.session.savePending, false)
 })

@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { OpenResult, SaveManyOutcome, SaveOutcome } from '../../../src/application/disk-save.ts'
+import { UnsavedFileError } from '../../../src/application/session.ts'
 import type { CloseChoice } from '../../../src/presentation/edit-view/close-prompt.ts'
 import { createFileCommands, type FileCommandsDeps } from '../../../src/presentation/edit-view/file-commands.ts'
 
@@ -285,7 +286,8 @@ test('the list redraws even when a remove fails partway', async () => {
   assert.deepEqual(s.log, ['ask Take 2,Take 3', 'stop', 'remove b', 'forget b', 'remove c', 'render'])
 })
 
-test('a file that cannot open while the open one is unsaved names both', async () => {
+/** File commands over a session with files `a` and `b` whose `open` rejects with `error`. */
+function failingOpen(error: Error) {
   const deps = {
     session: {
       openFile: { id: 'a', name: 'Intro' },
@@ -293,30 +295,21 @@ test('a file that cannot open while the open one is unsaved names both', async (
         { id: 'a', name: 'Intro' },
         { id: 'b', name: 'Outro' },
       ],
-      savePending: true,
-      open: async () => {
-        throw new DOMException('full', 'QuotaExceededError')
-      },
-    },
-    stopPlayback: () => {},
-  }
-  const files = createFileCommands(deps as unknown as FileCommandsDeps)
-  await assert.rejects(files.open('b'), { message: "Couldn’t open “Outro”: “Intro” isn't saved." })
-})
-
-test('a file that cannot open with nothing unsaved keeps its own error', async () => {
-  const error = new Error('The file could not be read.')
-  const deps = {
-    session: {
-      openFile: { id: 'a', name: 'Intro' },
-      files: [{ id: 'b', name: 'Outro' }],
-      savePending: false,
       open: async () => {
         throw error
       },
     },
     stopPlayback: () => {},
   }
-  const files = createFileCommands(deps as unknown as FileCommandsDeps)
-  await assert.rejects(files.open('b'), (e) => e === error)
+  return createFileCommands(deps as unknown as FileCommandsDeps)
+}
+
+test('a file that cannot open while the open one is unsaved names both', async () => {
+  const files = failingOpen(new UnsavedFileError('Intro', new Error('full')))
+  await assert.rejects(files.open('b'), { message: 'Couldn’t open “Outro”: “Intro” isn’t saved.' })
+})
+
+test('a file that cannot open for another reason keeps its own error', async () => {
+  const error = new Error('The file could not be read.')
+  await assert.rejects(failingOpen(error).open('b'), (e) => e === error)
 })

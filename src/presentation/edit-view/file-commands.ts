@@ -2,22 +2,14 @@
 // Export Raw. main.ts builds it with the session, the disk saver and the close prompt.
 
 import type { DiskSaver, SaveManyOutcome, SaveMode, SaveOutcome } from '../../application/disk-save.ts'
-import type { Session } from '../../application/session.ts'
+import { UnsavedFileError, type Session } from '../../application/session.ts'
 import { errorText } from '../../domain/error-text.ts'
 import type { CloseChoice } from './close-prompt.ts'
 
 export interface FileCommandsDeps {
   session: Pick<
     Session,
-    | 'openFile'
-    | 'openId'
-    | 'open'
-    | 'deleteOpen'
-    | 'exportFile'
-    | 'files'
-    | 'removeFile'
-    | 'recordingTake'
-    | 'savePending'
+    'openFile' | 'openId' | 'open' | 'deleteOpen' | 'exportFile' | 'files' | 'removeFile' | 'recordingTake'
   >
   diskSaver: Pick<DiskSaver, 'open' | 'save' | 'saveMany' | 'forget'>
   stopPlayback: () => void
@@ -54,11 +46,9 @@ export function createFileCommands(deps: FileCommandsDeps): FileCommands {
     try {
       if (await session.open(id)) deps.fileOpened()
     } catch (e) {
-      const current = session.openFile?.name
       const next = session.files.find((f) => f.id === id)?.name
-      // Still pending after a failed open: the save that runs first is what failed.
-      if (!session.savePending || current === undefined || next === undefined) throw e
-      throw new Error(`Couldn’t open “${next}”: “${current}” isn't saved.`, { cause: e })
+      if (!(e instanceof UnsavedFileError) || next === undefined) throw e
+      throw new Error(`Couldn’t open “${next}”: ${e.message}`, { cause: e })
     }
     deps.render()
   }

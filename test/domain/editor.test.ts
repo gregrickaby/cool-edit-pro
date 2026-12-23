@@ -970,3 +970,48 @@ test('Smooth Delete is off until set, and never smooths a one-channel delete', (
   )
   assert.deepEqual(e.data[0].subarray(300), wave.subarray(300))
 })
+
+/** The frame indices the comparison reads while `run` edits. It reads samples through Uint32Array views. */
+function comparedFrames(run: () => void): number[] {
+  const real = globalThis.Uint32Array
+  const reads: number[] = []
+  globalThis.Uint32Array = function (buffer: ArrayBufferLike, offset: number, length: number) {
+    return new Proxy(new real(buffer, offset, length), {
+      get(target, key) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) reads.push(Number(key))
+        return Reflect.get(target, key)
+      },
+    })
+  } as unknown as Uint32ArrayConstructor
+  try {
+    run()
+  } finally {
+    globalThis.Uint32Array = real
+  }
+  return reads
+}
+
+test('silencing a short range compares no samples outside it', () => {
+  const e = ed(new Float32Array(100_000).fill(0.5))
+  e.select(50_000, 50_010)
+  const reads = comparedFrames(() => e.silence())
+  assert.ok(reads.length > 0)
+  assert.ok(reads.every((i) => i >= 50_000 && i < 50_010))
+})
+
+test('a smooth delete compares only samples near the join', () => {
+  const e = ed(Float32Array.from({ length: 100_000 }, (_, i) => Math.sin(i / 7)))
+  e.setSmoothDelete(true)
+  e.select(50_000, 50_010)
+  const reads = comparedFrames(() => e.delete())
+  assert.ok(reads.length > 0)
+  assert.ok(reads.every((i) => i >= 50_000 - 128 && i < 50_000 + 128 + 10))
+})
+
+test('a sample rate change reads no samples', () => {
+  const e = ed(new Float32Array(100_000))
+  assert.deepEqual(
+    comparedFrames(() => e.setSampleRate(48000)),
+    [],
+  )
+})

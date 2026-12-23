@@ -196,6 +196,11 @@ export class Session {
     return rec.id
   }
 
+  /** Saves audio as a new file under the next free take name, without opening it. Returns the name. */
+  async addTake(_audio: Audio): Promise<string> {
+    throw new Error('not built yet')
+  }
+
   /** Creates an empty file in `format` and opens it. */
   async newFile(format: SampleFormat): Promise<FileMeta> {
     return this.create(nextUntitledName(this.files), silentAudio(format, 0))

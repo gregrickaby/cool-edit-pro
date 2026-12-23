@@ -1,6 +1,6 @@
 // Storage backends for the application Store: IndexedDB in the browser, and memory for tests.
 
-import type { Backend, KV, MultitrackBackend, PresetBackend, ScriptBackend } from '../application/ports.ts'
+import type { Backend, KV, MultitrackBackend, PresetBackend, ScriptBackend, TakeBackend } from '../application/ports.ts'
 
 function memoryKV<T>(): KV<T> {
   const m = new Map<string, T>()
@@ -26,6 +26,10 @@ export function memoryScriptBackend(): ScriptBackend {
 
 export function memoryPresetBackend(): PresetBackend {
   return { presets: memoryKV(), favorites: memoryKV() }
+}
+
+export function memoryTakeBackend(): TakeBackend {
+  throw new Error('not built yet')
 }
 
 const req = <T>(r: IDBRequest<T>) =>

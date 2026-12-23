@@ -6,3 +6,6 @@ public/dist/
 /public/sw.js
 /reference
 /CLAUDE.local.md
+/test-results/
+/playwright-report/
+/blob-report/

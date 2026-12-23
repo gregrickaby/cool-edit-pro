@@ -27,15 +27,17 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "test": "node --test \"test/**/*.test.ts\"",
+    "test:browser": "npm run bundle && playwright test",
     "mcp": "node mcp/server.ts",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm test"
   },
   "devDependencies": {
     "@evilmartians/lefthook": "2.3.3",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
-    "oxfmt": "^0.83.0",
-    "oxlint": "^1.98.0",
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
     "typescript": "^7.1.2"
   }
 }

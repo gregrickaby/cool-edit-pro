@@ -11,6 +11,8 @@ import { ScriptStore } from './application/script-store.ts'
 import { Session } from './application/session.ts'
 import { recoveryStatus, takeErrorMessage, TakeSaver } from './application/take-recovery.ts'
 import { autosaver, Store } from './application/store.ts'
+import type { Timers } from './application/ports.ts'
+import { createAutosaveNotice } from './presentation/shell/autosave-notice.ts'
 import type { SampleFormat } from './domain/audio.ts'
 import { invertChannels } from './domain/effects/invert.ts'
 import { reverseChannels } from './domain/effects/reverse.ts'
@@ -227,11 +229,25 @@ const diskFiles = createDiskFiles(
   audioEncoders,
 )
 
+const autosaveTimers: Timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (h) => clearTimeout(h as number) }
+
+/** A dialog about a failed autosave waits for a recording, an effect or another modal dialog to finish. */
+function autosaveBlocked(): boolean {
+  return transport.recording || session.busy || document.querySelector('.dlg-overlay:not(.modeless)') !== null
+}
+
 const session = new Session({
   store: new Store(idbBackend(), () => crypto.randomUUID(), Date.now),
   files: browserAudioFiles,
   ...workerRunners(),
-  timers: { set: (fn, ms) => setTimeout(fn, ms), clear: (h) => clearTimeout(h as number) },
+  timers: autosaveTimers,
+  onAutosave: createAutosaveNotice({
+    what: 'file',
+    blocked: autosaveBlocked,
+    pending: () => session.savePending,
+    setStatus,
+    timers: autosaveTimers,
+  }),
   clock: () => performance.now(),
   defaultFormat,
 })
@@ -550,13 +566,20 @@ const sessionDisk = new SessionDisk({
   waveMaxBytes: WAVE_MAX_BYTES,
 })
 const multitrackStore = new MultitrackStore(idbMultitrackBackend())
-const multitrackSaver = autosaver(
+const multitrackSaver: ReturnType<typeof autosaver> = autosaver(
   () => {
     void renderTrackFx()
-    return multitrackStore.save(multitrack).catch((e: unknown) => setStatus(`Session autosave failed: ${errorText(e)}`))
+    return multitrackStore.save(multitrack)
   },
   800,
-  { set: (fn, ms) => setTimeout(fn, ms), clear: (h) => clearTimeout(h as number) },
+  autosaveTimers,
+  createAutosaveNotice({
+    what: 'session',
+    blocked: autosaveBlocked,
+    pending: () => multitrackSaver.pending,
+    setStatus,
+    timers: autosaveTimers,
+  }),
 )
 multitrack.setSnapping(uiPrefs.snapping)
 const multitrackShell = createMultitrackShell({
@@ -1076,8 +1099,9 @@ window.addEventListener('beforeunload', (e) => {
 })
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'hidden') return
-  session.flush().catch((e: unknown) => setStatus(`Autosave failed: ${errorText(e)}`))
-  void multitrackSaver.flush()
+  // The autosave notices report a failure.
+  session.flush().catch(() => undefined)
+  multitrackSaver.flush().catch(() => undefined)
 })
 
 function setEditChannel(channel: EditChannelPref) {

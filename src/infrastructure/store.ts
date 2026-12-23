@@ -111,6 +111,8 @@ async function write(
   const tx = (await db).transaction(stores, 'readwrite')
   const done = committed(tx)
   change(tx)
+  // A page being unloaded never gets the request's success event, which the commit would otherwise wait for.
+  if (globalThis.document?.visibilityState === 'hidden') tx.commit()
   await done
 }
 

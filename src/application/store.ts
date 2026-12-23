@@ -145,8 +145,15 @@ export class Store {
  * Debounced save: waits `delayMs` after the last schedule, then saves the latest value. A failed save leaves the value
  * waiting, unless a newer one was scheduled, and the next flush tries again and rejects with the error if it fails.
  * `pending` is true while a value waits or a save runs, so it is false only once nothing is left unsaved.
+ * `on.saved` runs after each save that succeeds. `on.failed` runs after each failed save that leaves its value waiting
+ * to be tried again, so not for one that a newer save or `cancel` has overtaken.
  */
-export function autosaver<T>(save: (value: T) => Promise<void>, delayMs: number, timers: Timers) {
+export function autosaver<T>(
+  save: (value: T) => Promise<void>,
+  delayMs: number,
+  timers: Timers,
+  on: { failed?: (e: unknown) => void; saved?: () => void } = {},
+) {
   let timer: unknown
   let latest: T
   let waiting = false
@@ -166,10 +173,17 @@ export function autosaver<T>(save: (value: T) => Promise<void>, delayMs: number,
       .catch(() => undefined)
       .then(() => save(value))
       .then(
-        () => void saving--,
+        () => {
+          saving--
+          on.saved?.()
+          return undefined
+        },
         (e: unknown) => {
           saving--
-          if (mine === runs) waiting = true
+          if (mine === runs) {
+            waiting = true
+            on.failed?.(e)
+          }
           throw e
         },
       )

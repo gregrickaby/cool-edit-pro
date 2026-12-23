@@ -35,6 +35,8 @@ export interface SessionDeps {
   /** Format of new files, recordings and imports. */
   defaultFormat: SampleFormat
   autosaveDelayMs?: number
+  /** Told when an autosave of the open file fails, and when one works. */
+  onAutosave?: { failed?: (e: unknown) => void; saved?: () => void }
 }
 
 export type RecordMode = 'new' | 'insert'
@@ -118,6 +120,7 @@ export class Session {
       },
       deps.autosaveDelayMs ?? 800,
       deps.timers,
+      deps.onAutosave,
     )
     this.editor.onChange = () => {
       if (this.openId) this.#saver.schedule({ id: this.openId, audio: this.editor.audio })
@@ -236,17 +239,40 @@ export class Session {
     return name
   }
 
+  /**
+   * Flushes the open file's pending edit before `id` is read. When that save fails, as with full storage, returns the
+   * open file's name and a copy of the editor's audio to use in place of the stored ones. A copy, since a Draw stroke
+   * writes the editor's arrays in place. Null when the stored file is up to date.
+   */
+  async #unsaved(id: string): Promise<{ name: string; audio: Audio } | null> {
+    if (id !== this.openId) return null
+    try {
+      await this.flush()
+      return null
+    } catch (e) {
+      const name = this.openFile?.name
+      if (id !== this.openId || name === undefined) throw e
+      const { format, data } = this.editor.audio
+      return { name, audio: { format, data: data.map((c) => c.slice()) } }
+    }
+  }
+
   /** Downloads a file as WAV: the edited audio, or the raw recording. */
   async exportFile(id: string, raw: boolean): Promise<void> {
-    if (id === this.openId) await this.flush()
+    const unsaved = await this.#unsaved(id)
+    if (unsaved && !raw) return this.#d.files.download(exportFileName(unsaved.name, raw), unsaved.audio)
     const rec = await this.#d.store.get(id)
     if (!rec) return
     this.#d.files.download(exportFileName(rec.name, raw), raw ? rec.raw : rec.audio)
   }
 
-  /** The saved name and edited audio of a file, after flushing the open one's pending edit. Null when it's gone. */
+  /**
+   * The saved name and edited audio of a file, after flushing the open one's pending edit. When that fails, the open
+   * file's audio comes from the editor. Null when it's gone.
+   */
   async savedAudio(id: string): Promise<{ name: string; audio: Audio } | null> {
-    if (id === this.openId) await this.flush()
+    const unsaved = await this.#unsaved(id)
+    if (unsaved) return unsaved
     const rec = await this.#d.store.get(id)
     return rec ? { name: rec.name, audio: rec.audio } : null
   }

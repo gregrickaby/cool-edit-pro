@@ -42,6 +42,14 @@ If the open file closed, the next file in the Files tab opens in its place.
 
 **Edit > Convert Sample Type** changes the sample rate, the channels and the resolution. Going to mono mixes left and right. Going to fewer bits adds dither, unless you turn it off. With dither on, you can also pick a noise shaping, which moves the dither noise toward the frequencies you hear least.
 
+## If autosave fails
+
+A message says when your latest work couldn't be saved in this browser, often because its storage is full. After the first message, the status bar reports further failures.
+
+- Keep a copy on your disk with **File > Save As**, or **File > Save Session As** for a multitrack session.
+- To free space, delete files you don't need from the **Files** tab.
+- The app tries again after your next edit. The status bar says when autosave is working again.
+
 ## Where files are kept
 
 - Files stay in this browser, on this site only. A file saved on `localhost` doesn't show on the hosted site.

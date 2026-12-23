@@ -199,7 +199,7 @@ The **FX** button, or **Rack Settings...** in the track menu, opens the track's 
 - **OK** sets the rack. **Cancel** leaves it as it was.
 - **Help** opens this page.
 
-The track plays through its rack after its EQ and before its volume and pan. The app renders the track in the background after each change. The status bar shows its progress, and the track plays without the effects until the render is done.
+The track plays through its rack after its EQ and before its volume and pan. The app renders the track in the background after each change. The status bar shows its progress, and the track plays without the effects until the render is done. If a render fails, the status bar names the track, so you know which rack to fix.
 
 ### Track Info
 

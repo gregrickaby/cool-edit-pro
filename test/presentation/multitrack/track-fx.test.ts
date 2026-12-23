@@ -2,6 +2,12 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createTrackFxRenderer, type TrackFxDeps } from '../../../src/presentation/multitrack/track-fx.ts'
 
+/** A `setStatus` that keeps each text in `status`. */
+const record = (status: string[]) => (text: string) => {
+  // A renderer that retries for ever gets an error here, so the test fails instead of hanging.
+  if (status.push(text) > 50) throw new Error('too many status updates')
+}
+
 function setup(stale: number[][], renderThrows = false) {
   const status: string[] = []
   const rendered: number[] = []
@@ -24,7 +30,7 @@ function setup(stale: number[][], renderThrows = false) {
       },
     },
     runChain: async () => [],
-    setStatus: (text: string) => void status.push(text),
+    setStatus: record(status),
   }
   const render = createTrackFxRenderer(deps)
   return { render, status, rendered, release }
@@ -59,10 +65,10 @@ test('a failed render shows the error and lets the next call start again', async
   const s = setup([[1]], true)
   s.release()
   await s.render()
-  assert.equal(s.status.at(-1), 'Background mixing failed: worker died')
+  assert.equal(s.status.at(-1), 'Background mixing failed on track 2: worker died')
   const again = s.render()
   await again
-  assert.equal(s.status.at(-1), 'Background mixing failed: worker died')
+  assert.equal(s.status.at(-1), 'Background mixing failed on track 2: worker died')
   assert.equal(s.status.filter((t) => t.startsWith('Background mixing track')).length, 2)
 })
 
@@ -91,7 +97,7 @@ function failing(tracks: number[], during: (s: ReturnType<typeof failing>, index
       },
     },
     runChain: async (data) => data,
-    setStatus: (text: string) => void status.push(text),
+    setStatus: record(status),
   }
   const s = { render: createTrackFxRenderer(deps), stale, status, tried, broken }
   return s
@@ -129,7 +135,7 @@ test('a call during the job on a track that always fails ends after one retry', 
   })
   await s.render()
   assert.deepEqual(s.tried, [0, 0])
-  assert.equal(s.status.at(-1), 'Background mixing failed: worker died')
+  assert.equal(s.status.at(-1), 'Background mixing failed on track 1: worker died')
 })
 
 /** Stale tracks the test edits, each failing with its text in `errors`, if it has one. */
@@ -150,7 +156,7 @@ function withErrors(errors: Map<number, string>) {
       },
     },
     runChain: async (data) => data,
-    setStatus: (text: string) => void status.push(text),
+    setStatus: record(status),
   })
   return { render, stale, status, tried }
 }
@@ -177,5 +183,5 @@ test('with two failed tracks the status shows the later error', async () => {
   )
   s.stale.add(0).add(1)
   await s.render()
-  assert.equal(s.status.at(-1), 'Background mixing failed: second error')
+  assert.equal(s.status.at(-1), 'Background mixing failed on tracks 1, 2: second error')
 })

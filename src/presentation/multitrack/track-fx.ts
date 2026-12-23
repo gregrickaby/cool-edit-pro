@@ -17,7 +17,7 @@ export interface TrackFxDeps {
  * isn't held up, and the mix plays a track dry until its render is done. A track whose render fails is left out of date
  * and the others still render. A call while a job runs gets that job, which then tries the failed tracks once more after
  * the rest, so an edit made meanwhile is picked up. A call that finishes without a render isn't kept, so the next call
- * checks the tracks again.
+ * checks the tracks again. A job that ends with failed tracks names them in its last status.
  */
 export function createTrackFxRenderer(deps: TrackFxDeps): () => Promise<void> {
   const { multitrack, setStatus } = deps
@@ -42,8 +42,13 @@ export function createTrackFxRenderer(deps: TrackFxDeps): () => Promise<void> {
               failed.clear()
               continue
             }
-            // A failed track that lost its rack during the job is no longer stale, so its failure is dropped.
-            if (failed.size > 0) setStatus(outcome([...failed].filter(([i]) => stale.includes(i)).map(([, e]) => e)))
+            // A failed track that lost its rack during the job is no longer stale, so it isn't named.
+            const last = stale.at(-1)
+            if (failed.size > 0) {
+              setStatus(
+                last === undefined ? 'Ready.' : `Background mixing failed on ${trackList(stale)}: ${failed.get(last)}`,
+              )
+            }
             break
           }
           setStatus(`Background mixing track ${index + 1}...`)
@@ -52,10 +57,10 @@ export function createTrackFxRenderer(deps: TrackFxDeps): () => Promise<void> {
           } catch (e) {
             failed.set(index, errorText(e))
           }
-          setStatus(outcome([...failed.values()]))
+          if (failed.size === 0) setStatus('Ready.')
         }
       } catch (e) {
-        setStatus(outcome([errorText(e)]))
+        setStatus(`Background mixing failed: ${errorText(e)}`)
       } finally {
         finished = true
         job = null
@@ -66,7 +71,7 @@ export function createTrackFxRenderer(deps: TrackFxDeps): () => Promise<void> {
   }
 }
 
-/** The status line after a render: the last of `errors`, or ready when there are none. */
-function outcome(errors: string[]): string {
-  return errors.length > 0 ? `Background mixing failed: ${errors.at(-1)}` : 'Ready.'
+/** Names the tracks at these 0-based indexes: `track 3`, or `tracks 1, 3`. */
+export function trackList(indexes: readonly number[]): string {
+  return `${indexes.length === 1 ? 'track' : 'tracks'} ${indexes.map((i) => i + 1).join(', ')}`
 }

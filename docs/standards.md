@@ -44,7 +44,7 @@ The code is split into four layers. Each layer imports only from the layers belo
 - Use Node's built-in runner (`node:test`, `node:assert/strict`) with no framework, except for the browser tests below.
 - Each module in domain and application has one test file at the same path under `test/`. For example, `src/domain/edits.ts` is tested by `test/domain/edits.test.ts`. Infrastructure modules with logic of their own (the WAV codec, the stores, the worker protocol) get one too.
 - Presentation and the infrastructure modules that only wrap a browser API (the worker, the worklet, `OfflineAudioContext`, downloads) are checked in the browser. Presentation's pure view math and dialog logic still get unit tests. `test/dom-ids.test.ts` checks that the ids and `data-act` names used in `src/` match `public/index.html`.
-- `test/browser/*.spec.ts` runs the main path (record, edit, reload, export) with Playwright, in Chromium, against the bundled build. Only the native file dialogs are stubbed. Wait for visible state, never for a fixed time. A page error or a Content Security Policy violation fails the test.
+- `test/browser/*.spec.ts` runs the main path (record, edit, reload, export) and the failures a user would see (a save that fails, an effects rack that fails) with Playwright, in Chromium, against the bundled build. Stub only the native file dialogs and the browser call a test makes fail. Wait for visible state, never for a fixed time. A page error or a Content Security Policy violation fails the test.
 - Test DSP against numbers you can check by hand, or against reference output. Give each tolerance a reason.
 
 ## Effects

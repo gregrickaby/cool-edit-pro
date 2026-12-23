@@ -12,6 +12,7 @@ import { errorText } from '../../domain/error-text.ts'
 import type { openProcessing } from '../processing/processing-dialog.ts'
 import type { Transport } from '../edit-view/transport.ts'
 import type { LoopDuplicateOptions } from './loop-duplicate-dialog.ts'
+import { trackList } from './track-fx.ts'
 
 export interface MultitrackActionsDeps {
   multitrack: Pick<
@@ -95,8 +96,8 @@ export interface MultitrackActions {
 /** What to add to a mix's status when tracks with an effects rack were mixed without it. */
 function dryNote(tracks: readonly number[]): string {
   if (tracks.length === 0) return ''
-  const [noun, verb] = tracks.length === 1 ? ['track', 'was'] : ['tracks', 'were']
-  return ` The effects rack was not applied, so ${noun} ${tracks.map((i) => i + 1).join(', ')} ${verb} mixed dry.`
+  const verb = tracks.length === 1 ? 'was' : 'were'
+  return ` The effects rack was not applied, so ${trackList(tracks)} ${verb} mixed dry.`
 }
 
 export function createMultitrackActions(deps: MultitrackActionsDeps): MultitrackActions {

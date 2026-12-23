@@ -94,7 +94,10 @@ type TakeTarget =
   | { kind: 'insert'; fileId: string; at: number; replaced: number; lanes: readonly number[]; format: SampleFormat }
   | { kind: 'new'; format: SampleFormat }
 
-/** The open file's pending edit couldn't be saved, so nothing else was opened or made. `cause` says why. */
+/**
+ * The open file's pending edit couldn't be saved, so no other file was opened, and only a finished take is still
+ * stored. `cause` says why.
+ */
 export class UnsavedFileError extends Error {
   constructor(name: string, cause: unknown) {
     super(`“${name}” isn’t saved.`, { cause })

@@ -47,7 +47,7 @@ If the open file closed, the next file in the Files tab opens in its place.
 A message says when your latest work couldn't be saved in this browser, often because its storage is full. After the first message, the status bar reports further failures.
 
 - Keep a copy on your disk with **File > Save As**, or **File > Save Session As** for a multitrack session.
-- Until the open file is saved, you can't open another one, from the **Files** tab or your disk, or make a new one. The status bar says which file isn't saved.
+- Until the open file is saved, you can't open another one, from the **Files** tab or your disk, or make a new one. The status bar says which file isn't saved. A recording you just finished is still kept if the browser has room for it, and shows in the **Files** tab after a reload.
 - To free space, close files you don't need. Closing removes a file and its raw recording from this browser. In the **Files** tab, Cmd-click (Ctrl-click on Windows and Linux) to add a file to the selection or take it out, without opening it. Select only the files you don't need, not the open file. Then click **Close File**, and answer **Yes** to save the files to your disk first, or **No** to remove them.
 - The app tries again after your next edit. The status bar says when autosave is working again.
 

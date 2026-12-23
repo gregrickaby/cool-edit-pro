@@ -308,3 +308,24 @@ test('setTempo saves a tempo that survives edits and replaces a stored one that 
   await backend.meta.put(rec.id, { ...stored!, tempo: { ...tempo, bpm: 5000 } })
   assert.equal((await store.get(rec.id))!.tempo?.bpm, 120)
 })
+
+for (const failing of ['samples', 'meta'] as const) {
+  test(`a create whose ${failing} write fails leaves nothing behind and passes the error on`, async () => {
+    const backend = memoryBackend()
+    backend[failing].put = () => Promise.reject(new Error('full'))
+    // A cleanup that fails too must not hide why the write failed.
+    backend.meta.delete = () => Promise.reject(new Error('delete failed'))
+    await assert.rejects(newStore(Date.now, backend).create('Take 1', mono(1)), /full/)
+    assert.equal(await backend.raw.get('id-1'), undefined)
+    assert.equal(await backend.samples.get('id-1'), undefined)
+    assert.equal(await backend.meta.get('id-1'), undefined)
+  })
+}
+
+test('has tells whether a file is still stored', async () => {
+  const store = newStore()
+  const { id } = await store.create('A', mono(1))
+  assert.equal(await store.has(id), true)
+  await store.remove(id)
+  assert.equal(await store.has(id), false)
+})

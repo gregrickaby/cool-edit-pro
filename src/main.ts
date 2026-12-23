@@ -9,7 +9,7 @@ import { actionEntry, effectEntry, toRecorderState, type WaveFrames } from './ap
 import { ScriptRecorder, type RecordedEntry } from './application/script-recorder.ts'
 import { ScriptStore } from './application/script-store.ts'
 import { Session } from './application/session.ts'
-import { recoverTakes, recoveryMessage, TakeSaver } from './application/take-recovery.ts'
+import { recoveryStatus, takeErrorMessage, TakeSaver } from './application/take-recovery.ts'
 import { autosaver, Store } from './application/store.ts'
 import type { SampleFormat } from './domain/audio.ts'
 import { invertChannels } from './domain/effects/invert.ts'
@@ -269,12 +269,17 @@ const favorites = createFavorites({
 
 const takes = idbTakeBackend()
 const takeLocks = webTakeLocks(navigator.locks)
+// Shown once a take has ended, so the message about the saved file doesn't overwrite it.
+let takeWarning = ''
 const takeSaver = new TakeSaver({
   takes,
   locks: takeLocks,
   newId: () => crypto.randomUUID(),
   now: Date.now,
-  onError: (e) => setStatus(`This take isn't being saved while it records: ${errorText(e)}`),
+  onError: (e, stage) => {
+    if (stage === 'remove') takeWarning = takeErrorMessage(e, stage)
+    else setStatus(takeErrorMessage(e, stage))
+  },
 })
 const wakeLock = new ScreenWakeLock(browserWakeLockHost(document, navigator))
 const transport = new Transport({
@@ -322,6 +327,8 @@ const transport = new Transport({
       wave.setLive(null)
       session.endTake()
       updateButtons()
+      if (takeWarning) setStatus(takeWarning)
+      takeWarning = ''
     },
   },
   workletUrl: 'dist/infrastructure/recorder-worklet.js',
@@ -330,17 +337,9 @@ const transport = new Transport({
   level: (peaks, source) => bars.pushLevel(peaks, source),
   recorded: async (chunks, mode) => {
     if (takeToMultitrack) {
-      return takeSaver.settle(async () => {
-        await multitrackActions.recordedIntoTracks(chunks)
-        await session.flush()
-      })
+      return takeSaver.settle(() => session.storeTake(() => multitrackActions.recordedIntoTracks(chunks)))
     }
-    const result = await takeSaver.settle(async () => {
-      const finished = await session.finishRecording(chunks, mode)
-      // A take put into an open file is only autosaved later, and its chunks go once it is stored.
-      await session.flush()
-      return finished
-    })
+    const result = await takeSaver.settle(() => session.storeTake(() => session.finishRecording(chunks, mode)))
     if (result.kind === 'inserted')
       setStatus(`Inserted ${formatTime(result.lengthSamples / editor.format.sampleRate)} at the cursor.`)
     if (result.kind === 'filled') {
@@ -1081,16 +1080,15 @@ function setEditChannel(channel: EditChannelPref) {
 async function init() {
   await favorites.load().catch((e: unknown) => setStatus(errorText(e)))
   await session.refresh()
-  const recovered = await recoverTakes({ takes, locks: takeLocks, save: (audio) => session.addTake(audio) }).catch(
-    (e: unknown) => setStatus(`Could not check for interrupted recordings: ${errorText(e)}`),
+  const recovered = await recoveryStatus({ takes, locks: takeLocks, save: (audio) => session.addTake(audio) }).catch(
+    (e: unknown) => `Could not check for interrupted recordings: ${errorText(e)}`,
   )
   await scriptStore.load().catch((e: unknown) => setStatus(`Scripts load failed: ${errorText(e)}`))
   await multitrackStore.load(multitrack).catch((e: unknown) => setStatus(`Session load failed: ${errorText(e)}`))
   void renderTrackFx()
   const first = session.files[0]
   if (first) await fileCommands.open(first.id)
-  const recoveredMessage = recovered ? recoveryMessage(recovered) : ''
-  if (recoveredMessage) setStatus(recoveredMessage)
+  if (recovered) setStatus(recovered)
   wave.setEditChannel(editChannel)
   syncEditChannelButtons()
   render()

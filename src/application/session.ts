@@ -355,6 +355,23 @@ export class Session {
   }
 
   /**
+   * Runs `finish`, which puts a recorded take into a file, and resolves once that file is stored. Rejects when the
+   * write fails, or when the file was deleted elsewhere, which `save` passes over in silence.
+   */
+  async storeTake<T>(finish: () => Promise<T>): Promise<T> {
+    const result = await finish()
+    const id = this.openId
+    // A take put into an open file is only autosaved later.
+    await this.flush()
+    if (id && !(await this.#d.store.has(id))) {
+      throw new Error(
+        'The file this take went into was deleted. To keep the take, before you reload: Edit > Select Entire Wave, Edit > Copy, File > New at the same sample rate, Edit > Paste.',
+      )
+    }
+    return result
+  }
+
+  /**
    * Runs effect steps, each with its own settings, on the selection or the whole file. A chain that starts with a
    * generator puts its output at the cursor or in place of the selection instead, and runs on an empty open file.
    * Returns the time taken in ms, or null if it couldn't start or was cancelled through `signal`. A cancelled run

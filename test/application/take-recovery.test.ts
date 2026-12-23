@@ -1,9 +1,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { enabledActions } from '../../src/application/actions.ts'
 import type { TakeBackend, TakeLocks } from '../../src/application/ports.ts'
-import { recoverTakes, recoveryMessage, TakeSaver } from '../../src/application/take-recovery.ts'
+import { Session } from '../../src/application/session.ts'
+import { Store } from '../../src/application/store.ts'
+import {
+  recoverTakes,
+  recoveryMessage,
+  recoveryStatus,
+  takeErrorMessage,
+  TakeSaver,
+} from '../../src/application/take-recovery.ts'
 import type { Audio, Channels, SampleFormat } from '../../src/domain/audio.ts'
-import { memoryTakeBackend } from '../../src/infrastructure/store.ts'
+import { memoryBackend, memoryTakeBackend } from '../../src/infrastructure/store.ts'
 import { memoryTakeLocks } from '../../src/infrastructure/take-locks.ts'
 
 // 4 Hz makes a chunk 8 frames, so tests can write samples out.
@@ -212,5 +221,128 @@ test('the recovery message names the recovered files and counts the failures', (
   assert.equal(
     recoveryMessage({ names: ['Take 3'], failed: 2 }),
     'Recovered “Take 3” from an interrupted recording. Could not recover 2 interrupted recordings. They are kept for the next load.',
+  )
+})
+
+/** A session on memory storage, its backend, and an open file. */
+async function openSession() {
+  const backend = memoryBackend()
+  let n = 0
+  const session = new Session({
+    store: new Store(
+      backend,
+      () => `file-${++n}`,
+      () => n,
+    ),
+    files: { decode: () => unused(), download: () => {} },
+    runChain: async (data) => data.map((c) => c.slice()),
+    timers: { set: () => 0, clear: () => {} },
+    clock: () => 0,
+    defaultFormat: fmt,
+  })
+  await session.create('A', { format: fmt, data: block(1, 2) })
+  return { session, backend }
+}
+
+/** Records one chunk into the open file and stores it, as main.ts does at Stop. */
+function insertTake(s: TakeSaver, session: Session) {
+  session.startTake('insert')
+  s.begin(fmt)
+  s.push(chunk(0))
+  return s.settle(() => session.storeTake(() => session.finishRecording([chunk(0)], 'insert')))
+}
+
+test('an insert take stored in the open file leaves no chunks', async () => {
+  const takes = memoryTakeBackend()
+  const { s } = saver(takes)
+  const { session, backend } = await openSession()
+  const result = await insertTake(s, session)
+  assert.equal(result.kind, 'inserted')
+  assert.equal(((await backend.samples.get('file-1')) as Float32Array[])[0].length, 10)
+  assert.deepEqual(await takes.chunks('take-1'), [])
+  assert.deepEqual(await takes.list(), [])
+})
+
+test('an insert take whose save fails keeps its chunks', async () => {
+  const takes = memoryTakeBackend()
+  const { s } = saver(takes)
+  const { session, backend } = await openSession()
+  backend.samples.put = broken
+  await assert.rejects(insertTake(s, session), /broken/)
+  assert.deepEqual(await takes.chunks('take-1'), [chunk(0)])
+})
+
+test('an insert take into a file deleted elsewhere keeps its chunks and says why', async () => {
+  const takes = memoryTakeBackend()
+  const { s } = saver(takes)
+  const { session, backend } = await openSession()
+  // Another tab deletes the open file: only the storage changes.
+  await backend.meta.delete('file-1')
+  await assert.rejects(insertTake(s, session), /was deleted/)
+  assert.deepEqual(await takes.chunks('take-1'), [chunk(0)])
+})
+
+test('the take of a deleted file can be copied into a new one, as the message says', async () => {
+  const { s } = saver(memoryTakeBackend())
+  const { session, backend } = await openSession()
+  await backend.meta.delete('file-1')
+  await assert.rejects(insertTake(s, session), (e: Error) => {
+    assert.match(e.message, /Edit > Select Entire Wave, Edit > Copy, File > New .*Edit > Paste/)
+    assert.match(e.message, /before you reload/)
+    return true
+  })
+  const take = Array.from(session.editor.data[0])
+  assert.equal(take.length, 10)
+  const can = (name: 'select-all' | 'copy' | 'new' | 'paste') => enabledActions(session.actionState())[name]
+
+  assert.ok(can('select-all'))
+  session.editor.selectAll()
+  assert.ok(can('copy'))
+  session.editor.copy()
+  assert.ok(can('new'))
+  const file = await session.newFile(session.editor.format)
+  assert.ok(can('paste'))
+  session.editor.paste()
+  await session.flush()
+
+  assert.deepEqual(Array.from(((await backend.samples.get(file.id)) as Float32Array[])[0]), take)
+  assert.equal(await backend.meta.get('file-1'), undefined)
+})
+
+test('a failed remove after a save is told apart from a failed write', async () => {
+  const stages: string[] = []
+  const s = new TakeSaver({
+    takes: { ...memoryTakeBackend(), remove: broken },
+    locks: memoryTakeLocks(),
+    newId: () => 'a',
+    now: () => 0,
+    onError: (_e, stage) => stages.push(stage),
+  })
+  s.begin(fmt)
+  await s.finish(true)
+  assert.deepEqual(stages, ['remove'])
+  assert.equal(takeErrorMessage(new Error('broken'), 'write'), "This take isn't being saved while it records: broken")
+  assert.equal(
+    takeErrorMessage(new Error('broken'), 'remove'),
+    'The take is saved, but its recovery copy could not be removed, so it may come back as a duplicate on the next load: broken',
+  )
+})
+
+test('the recovery status gives the reason for the first failure', async () => {
+  const takes = memoryTakeBackend()
+  for (const [i, id] of ['a', 'b'].entries()) {
+    await takes.start({ id, format: fmt, startedAt: i })
+    await takes.append(id, 0, chunk(0))
+  }
+  let calls = 0
+  const save = () => Promise.reject(new Error(++calls === 1 ? 'The disk is full.' : 'other'))
+  assert.equal(
+    await recoveryStatus({ takes, locks: memoryTakeLocks(), save }),
+    'Could not recover 2 interrupted recordings: The disk is full. They are kept for the next load.',
+  )
+  await takes.remove('b')
+  assert.equal(
+    await recoveryStatus({ takes, locks: memoryTakeLocks(), save }),
+    'Could not recover 1 interrupted recording: other. It is kept for the next load.',
   )
 })

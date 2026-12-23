@@ -2,6 +2,7 @@
 
 import type { Audio, Channels, SampleFormat } from '../domain/audio.ts'
 import { concat } from '../domain/edits.ts'
+import { errorText } from '../domain/error-text.ts'
 import type { TakeBackend, TakeLocks } from './ports.ts'
 
 /** Seconds of audio in each saved chunk. */
@@ -12,7 +13,8 @@ export interface TakeSaverDeps {
   locks: TakeLocks
   newId: () => string
   now: () => number
-  onError: (e: unknown) => void
+  /** `write`: the take isn't saved while it records. `remove`: it is saved, but its chunks could not be deleted. */
+  onError: (e: unknown, stage: 'write' | 'remove') => void
 }
 
 /** The state of one take being recorded. */
@@ -62,7 +64,7 @@ export class TakeSaver {
         await this.#d.takes.start(info)
       })
     } catch (e) {
-      this.#d.onError(e)
+      this.#d.onError(e, 'write')
     }
   }
 
@@ -85,7 +87,7 @@ export class TakeSaver {
     try {
       if (saved && take.release) await this.#d.takes.remove(take.id)
     } catch (e) {
-      this.#fail(take, e)
+      this.#d.onError(e, 'remove')
     } finally {
       take.release?.()
     }
@@ -130,7 +132,7 @@ export class TakeSaver {
     take.failed = true
     take.buffer = []
     take.frames = 0
-    this.#d.onError(e)
+    this.#d.onError(e, 'write')
   }
 }
 
@@ -138,6 +140,8 @@ export interface RecoverDeps {
   takes: TakeBackend
   locks: TakeLocks
   save: (audio: Audio) => Promise<string>
+  /** Gets why each take counted in `failed` could not be recovered. */
+  onError?: (e: unknown) => void
 }
 
 export interface RecoverResult {
@@ -146,7 +150,7 @@ export interface RecoverResult {
 }
 
 /** Saves each unfinished take that no tab holds as a file. */
-export async function recoverTakes({ takes, locks, save }: RecoverDeps): Promise<RecoverResult> {
+export async function recoverTakes({ takes, locks, save, onError }: RecoverDeps): Promise<RecoverResult> {
   const result: RecoverResult = { names: [], failed: 0 }
   for (const { id, format } of await takes.list()) {
     try {
@@ -166,20 +170,37 @@ export async function recoverTakes({ takes, locks, save }: RecoverDeps): Promise
       } finally {
         release()
       }
-    } catch {
+    } catch (e) {
       result.failed++
+      onError?.(e)
     }
   }
   return result
 }
 
-/** What to tell the user after `recoverTakes`, or '' when it found nothing. */
-export function recoveryMessage({ names, failed }: RecoverResult): string {
+/** What to tell the user when a take's chunks could not be written or removed. */
+export function takeErrorMessage(e: unknown, stage: 'write' | 'remove'): string {
+  return stage === 'write'
+    ? `This take isn't being saved while it records: ${errorText(e)}`
+    : `The take is saved, but its recovery copy could not be removed, so it may come back as a duplicate on the next load: ${errorText(e)}`
+}
+
+/** What to tell the user after `recoverTakes`, or '' when it found nothing. `reason` is why the first one failed. */
+export function recoveryMessage({ names, failed }: RecoverResult, reason?: string): string {
   const quoted = names.map((name) => `“${name}”`).join(', ')
+  const why = reason ? `: ${reason.replace(/\.$/, '')}` : ''
   const parts: string[] = []
   if (names.length === 1) parts.push(`Recovered ${quoted} from an interrupted recording.`)
   if (names.length > 1) parts.push(`Recovered ${names.length} interrupted recordings: ${quoted}.`)
-  if (failed === 1) parts.push('Could not recover 1 interrupted recording. It is kept for the next load.')
-  if (failed > 1) parts.push(`Could not recover ${failed} interrupted recordings. They are kept for the next load.`)
+  if (failed === 1) parts.push(`Could not recover 1 interrupted recording${why}. It is kept for the next load.`)
+  if (failed > 1)
+    parts.push(`Could not recover ${failed} interrupted recordings${why}. They are kept for the next load.`)
   return parts.join(' ')
+}
+
+/** Recovers unfinished takes and gives the message to show, or ''. */
+export async function recoveryStatus(deps: Omit<RecoverDeps, 'onError'>): Promise<string> {
+  let reason: string | undefined
+  const result = await recoverTakes({ ...deps, onError: (e) => (reason ??= errorText(e)) })
+  return recoveryMessage(result, reason)
 }

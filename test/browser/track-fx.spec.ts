@@ -78,7 +78,6 @@ test('names the track whose effects rack fails, after another track renders', as
   const statuses = await page.evaluate(() => (window as unknown as { statuses: string[] }).statuses)
   const after = statuses.slice(statuses.indexOf('Background mixing track 3...') + 1)
   expect(statuses).toContain('Background mixing track 3...')
-  expect(after.at(-1)).toBe(failed)
-  expect(after).not.toContain('Ready.')
+  expect(new Set(after.filter((t) => !t.startsWith('Background mixing track ')))).toEqual(new Set([failed]))
   expect(errors).toEqual([])
 })

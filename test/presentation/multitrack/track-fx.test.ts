@@ -2,6 +2,12 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createTrackFxRenderer, type TrackFxDeps } from '../../../src/presentation/multitrack/track-fx.ts'
 
+/** A `setStatus` that keeps each text in `status`. */
+const record = (status: string[]) => (text: string) => {
+  // A renderer that retries for ever gets an error here, so the test fails instead of hanging.
+  if (status.push(text) > 50) throw new Error('too many status updates')
+}
+
 function setup(stale: number[][], renderThrows = false) {
   const status: string[] = []
   const rendered: number[] = []
@@ -24,7 +30,7 @@ function setup(stale: number[][], renderThrows = false) {
       },
     },
     runChain: async () => [],
-    setStatus: (text: string) => void status.push(text),
+    setStatus: record(status),
   }
   const render = createTrackFxRenderer(deps)
   return { render, status, rendered, release }
@@ -91,10 +97,7 @@ function failing(tracks: number[], during: (s: ReturnType<typeof failing>, index
       },
     },
     runChain: async (data) => data,
-    setStatus: (text: string) => {
-      // A renderer that retries for ever gets an error here, so the test fails instead of hanging.
-      if (status.push(text) > 50) throw new Error('too many status updates')
-    },
+    setStatus: record(status),
   }
   const s = { render: createTrackFxRenderer(deps), stale, status, tried, broken }
   return s
@@ -153,7 +156,7 @@ function withErrors(errors: Map<number, string>) {
       },
     },
     runChain: async (data) => data,
-    setStatus: (text: string) => void status.push(text),
+    setStatus: record(status),
   })
   return { render, stale, status, tried }
 }

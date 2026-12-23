@@ -91,6 +91,22 @@ export class TakeSaver {
     }
   }
 
+  /**
+   * Runs `store`, which saves the finished take as a file, then removes the take. When `store` rejects, the take is
+   * kept for the next load and the error passed on.
+   */
+  async settle<T>(store: () => Promise<T>): Promise<T> {
+    let result: T
+    try {
+      result = await store()
+    } catch (e) {
+      await this.finish(false)
+      throw e
+    }
+    await this.finish(true)
+    return result
+  }
+
   /** Queues the buffered blocks as one chunk. */
   #write(take: Take): void {
     try {
@@ -155,4 +171,15 @@ export async function recoverTakes({ takes, locks, save }: RecoverDeps): Promise
     }
   }
   return result
+}
+
+/** What to tell the user after `recoverTakes`, or '' when it found nothing. */
+export function recoveryMessage({ names, failed }: RecoverResult): string {
+  const quoted = names.map((name) => `“${name}”`).join(', ')
+  const parts: string[] = []
+  if (names.length === 1) parts.push(`Recovered ${quoted} from an interrupted recording.`)
+  if (names.length > 1) parts.push(`Recovered ${names.length} interrupted recordings: ${quoted}.`)
+  if (failed === 1) parts.push('Could not recover 1 interrupted recording. It is kept for the next load.')
+  if (failed > 1) parts.push(`Could not recover ${failed} interrupted recordings. They are kept for the next load.`)
+  return parts.join(' ')
 }

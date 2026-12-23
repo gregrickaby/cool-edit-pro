@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { TakeBackend, TakeLocks } from '../../src/application/ports.ts'
-import { recoverTakes, TakeSaver } from '../../src/application/take-recovery.ts'
+import { recoverTakes, recoveryMessage, TakeSaver } from '../../src/application/take-recovery.ts'
 import type { Audio, Channels, SampleFormat } from '../../src/domain/audio.ts'
 import { memoryTakeBackend } from '../../src/infrastructure/store.ts'
 import { memoryTakeLocks } from '../../src/infrastructure/take-locks.ts'
@@ -168,4 +168,49 @@ test('a recovered file has as many channels as its chunks', async () => {
     },
   })
   assert.deepEqual(saved, [{ format: fmt, data: chunk(0) }])
+})
+
+test('settle keeps the take current while it is stored, then removes it and passes the result on', async () => {
+  const takes = memoryTakeBackend()
+  const locks = memoryTakeLocks()
+  const { s } = saver(takes, locks)
+  s.begin(fmt)
+  s.push(chunk(0))
+  const result = await s.settle(async () => {
+    s.push(chunk(8))
+    return 'stored'
+  })
+  assert.equal(result, 'stored')
+  assert.deepEqual(await takes.list(), [])
+  assert.deepEqual(await takes.chunks('take-1'), [])
+  assert.ok(await locks.hold('take-1'))
+})
+
+test('settle keeps the whole take when storing it fails, and passes the error on', async () => {
+  const takes = memoryTakeBackend()
+  const locks = memoryTakeLocks()
+  const { s } = saver(takes, locks)
+  s.begin(fmt)
+  s.push(chunk(0))
+  s.push(block(8, 9))
+  await assert.rejects(s.settle(broken), /broken/)
+  assert.deepEqual(await takes.chunks('take-1'), [chunk(0), block(8, 9)])
+  assert.ok(await locks.hold('take-1'))
+})
+
+test('the recovery message names the recovered files and counts the failures', () => {
+  assert.equal(recoveryMessage({ names: [], failed: 0 }), '')
+  assert.equal(recoveryMessage({ names: ['Take 3'], failed: 0 }), 'Recovered “Take 3” from an interrupted recording.')
+  assert.equal(
+    recoveryMessage({ names: ['Take 3', 'Take 4'], failed: 0 }),
+    'Recovered 2 interrupted recordings: “Take 3”, “Take 4”.',
+  )
+  assert.equal(
+    recoveryMessage({ names: [], failed: 1 }),
+    'Could not recover 1 interrupted recording. It is kept for the next load.',
+  )
+  assert.equal(
+    recoveryMessage({ names: ['Take 3'], failed: 2 }),
+    'Recovered “Take 3” from an interrupted recording. Could not recover 2 interrupted recordings. They are kept for the next load.',
+  )
 })

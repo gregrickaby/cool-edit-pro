@@ -9,7 +9,7 @@ interface Step {
   track: number
 }
 
-const FAILED = 'Background mixing failed: worker died'
+const failedOn = (named: string) => `Background mixing failed on ${named}: worker died`
 
 /** A session with a block on tracks 1 to 3 (indexes 0 to 2), and a rack on each index in `racks`. */
 function setup(racks: Record<number, Step['effect']>) {
@@ -45,14 +45,16 @@ function setup(racks: Record<number, Step['effect']>) {
     multitrack,
     runChain: async (data, _rate, steps) => {
       const step = steps[0] as unknown as Step
-      // A renderer that retries for ever gets a render that never ends, so the test fails instead of hanging.
-      if (tried.push(step.track) > 20) return new Promise<never>(() => {})
+      tried.push(step.track)
       started.get(step.track)?.()
       await held.get(step.track)
       if (step.effect === 'broken') throw new Error('worker died')
       return data
     },
-    setStatus: (text) => void status.push(text),
+    setStatus: (text) => {
+      // A renderer that retries for ever gets an error here, so the test fails instead of hanging.
+      if (status.push(text) > 50) throw new Error('too many status updates')
+    },
   }
   const render = createTrackFxRenderer(deps)
   return { multitrack, render, rack, hold, tried, status }
@@ -71,7 +73,7 @@ test('a track that fails does not stop the tracks after it', async () => {
 test('the failure is the last status after the other tracks render', async () => {
   const s = setup({ 0: 'broken', 2: 'works' })
   await s.render()
-  assert.equal(s.status.at(-1), FAILED)
+  assert.equal(s.status.at(-1), failedOn('track 1'))
 })
 
 test('the next call tries a failed track again', async () => {
@@ -104,14 +106,14 @@ test('when every stale track fails, each is tried once and the job ends', async 
     s.tried.toSorted((a, b) => a - b),
     [0, 1, 2],
   )
-  assert.equal(s.status.at(-1), FAILED)
+  assert.equal(s.status.at(-1), failedOn('tracks 1, 2, 3'))
 })
 
 test('a failure on the last track is the last status', async () => {
   const s = setup({ 0: 'works', 2: 'broken' })
   await s.render()
   assert.deepEqual(s.multitrack.staleFx(), [2])
-  assert.equal(s.status.at(-1), FAILED)
+  assert.equal(s.status.at(-1), failedOn('track 3'))
 })
 
 test('mixdown has the wet audio of the track rendered after a failure', async () => {

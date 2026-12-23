@@ -189,6 +189,34 @@ export const MULTITRACK_ACTIONS: ReadonlySet<ActionName> = new Set([
   'zoom-right',
 ])
 
+/** The transport commands, which manage playback themselves. */
+export const TRANSPORT_ACTIONS: ReadonlySet<ActionName> = new Set([
+  'play',
+  'pause',
+  'play-end',
+  'play-loop',
+  'stop',
+  'rec',
+])
+
+// The mix commands stop playback themselves, and only once they know no take is running: stopping it ends a punch.
+const MIX_ACTIONS: ReadonlySet<ActionName> = new Set([
+  'save-mixdown',
+  'mixdown-all',
+  'mixdown-selected',
+  'mixdown-all-mono',
+  'mixdown-selected-mono',
+  'bounce-all',
+  'bounce-selected',
+  'bounce-all-mono',
+  'bounce-selected-mono',
+])
+
+/** Whether playback is stopped before `name` runs. */
+export function stopsPlayback(name: ActionName): boolean {
+  return !TRANSPORT_ACTIONS.has(name) && !MIX_ACTIONS.has(name)
+}
+
 /** The block edits that need only a selected block. */
 const BLOCK_EDITS: ReadonlySet<ActionName> = new Set([
   'mute-blocks',

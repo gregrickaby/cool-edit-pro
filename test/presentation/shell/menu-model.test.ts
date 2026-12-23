@@ -12,6 +12,7 @@ import {
   multitrackActionEnabled,
   actionEnabled,
   parseLabel,
+  stopsPlayback,
 } from '../../../src/presentation/shell/menu-model.ts'
 import type { MenuView } from '../../../src/presentation/shell/menu-model.ts'
 import { TIME_FORMATS } from '../../../src/presentation/waveform.ts'
@@ -504,5 +505,18 @@ test('both views end the View menu with a Theme submenu of Classic, Modern and D
       ],
     )
     assert.ok(entries.every((m) => m.mnemonic !== null))
+  }
+})
+
+test('transport and mix commands do not have playback stopped for them', () => {
+  const transport: ActionName[] = ['play', 'pause', 'play-end', 'play-loop', 'stop', 'rec']
+  const mixes = [...MULTITRACK_ACTIONS].filter((name) => name.includes('mixdown') || name.startsWith('bounce'))
+  assert.ok(mixes.length >= 9, `${mixes.length} mix commands`)
+  for (const name of [...transport, ...mixes]) assert.equal(stopsPlayback(name), false, name)
+})
+
+test('other commands have playback stopped before they run', () => {
+  for (const name of ['cut', 'undo', 'open-session', 'remove-blocks'] as const) {
+    assert.equal(stopsPlayback(name), true, name)
   }
 })

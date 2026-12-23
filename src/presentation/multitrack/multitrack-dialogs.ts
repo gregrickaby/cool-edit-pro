@@ -63,7 +63,7 @@ export interface MultitrackDialogsDeps {
   render: () => void
   updateButtons: () => void
   scheduleSave: () => void
-  renderTrackFx: () => Promise<unknown>
+  renderTrackFx: () => Promise<void>
   setStatus: (text: string) => void
   openDevices: typeof openDevices
   openRecordDevice: typeof openRecordDevice
@@ -243,6 +243,7 @@ export function createMultitrackDialogs(deps: MultitrackDialogsDeps): Multitrack
 
   async function openTrackInfo() {
     await transport.listDevices().catch(() => {})
+    if (deps.busy()) return
     const index = multitrack.currentTrack
     const track = multitrack.session.tracks[index]
     if (!track) return

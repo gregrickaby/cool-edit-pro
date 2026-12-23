@@ -9,6 +9,7 @@ import type { MixRunner } from '../../../src/application/ports.ts'
 import type { ActionName, ActionState } from '../../../src/application/actions.ts'
 import { actionEnabled } from '../../../src/presentation/shell/menu-model.ts'
 import { runMix } from '../../../src/domain/multitrack.ts'
+import { createTrackFxRenderer } from '../../../src/presentation/multitrack/track-fx.ts'
 
 interface Fakes {
   crossfade?: boolean
@@ -52,6 +53,7 @@ function setup(f: Fakes = {}) {
   const processing = { opened: [] as string[], closed: false, cancel: () => {} }
   const made: string[] = []
   const held = { busy: false }
+  let stale: number[] = []
   const block = { mute: false, start: 0, length: 100 }
   const request = {
     session: { tracks: Array.from({ length: 4 }, () => ({ mute: false, solo: false, blocks: [block] })) },
@@ -67,6 +69,7 @@ function setup(f: Fakes = {}) {
       undo: () => f.undoOk ?? true,
       close: () => void log.push('close'),
       hasBlocks: () => !f.noBlocks,
+      staleFx: () => stale,
       mixDown: async (_o: unknown, run: (r: unknown, s: AbortSignal) => unknown, signal: AbortSignal) => {
         await run(request, signal)
         if (f.mixDownThrows) throw new Error('too big')
@@ -119,7 +122,7 @@ function setup(f: Fakes = {}) {
     stopPlayback: () => void log.push('stop'),
     renderTrackFx: async () => {
       log.push('fx')
-      return (await f.trackFx?.()) ?? []
+      stale = (await f.trackFx?.()) ?? []
     },
     runMix: f.runMix ?? (async () => ({})),
     busy: async <T>(work: () => Promise<T>) => work(),
@@ -558,7 +561,7 @@ test('a bounce completes after an Undo attempt during the mix', async () => {
 })
 
 test('each mix command says which tracks were mixed dry when an effects rack fails', async () => {
-  const dry = 'The effects rack failed, so track 2 was mixed dry.'
+  const dry = 'The effects rack was not applied, so track 2 was mixed dry.'
   for (const [name, command] of Object.entries(commands)) {
     const t = setup({ trackFx: async () => [1] })
     await command(t)
@@ -567,7 +570,10 @@ test('each mix command says which tracks were mixed dry when an effects rack fai
   }
   const two = setup({ trackFx: async () => [1, 3] })
   await two.actions.mixDownToFile({})
-  assert.equal(two.status.at(-1), 'Created “Mixdown 1”. The effects rack failed, so tracks 2, 4 were mixed dry.')
+  assert.equal(
+    two.status.at(-1),
+    'Created “Mixdown 1”. The effects rack was not applied, so tracks 2, 4 were mixed dry.',
+  )
 })
 
 test('the status says Mix down again once the track effects have rendered', async () => {
@@ -641,9 +647,10 @@ function fourTracks() {
 
 type Actions = ReturnType<typeof setup>['actions']
 
-/** The dry note after `run`, when the racks of tracks 1, 2, 4 and 5 failed. */
+/** The dry note after `run`, when the racks of tracks 1, 2, 4 and 5 were not rendered. */
 async function noteAfter(multitrack: Multitrack, run: (a: Actions) => Promise<void>) {
-  const t = setup({ multitrack, trackFx: async () => [0, 1, 3, 4], runMix: async (r) => runMix(r) })
+  for (const i of [0, 1, 3, 4]) multitrack.setTrackFx(i, [{ name: 'Amplify', step: { effect: 'amplify' } as never }])
+  const t = setup({ multitrack, runMix: async (r) => runMix(r) })
   await run(t.actions)
   return t.status
     .at(-1)!
@@ -655,14 +662,33 @@ const bounceAll = (a: Actions) => a.bounceToEmptyTrack({})
 const bounceSelected = (a: Actions) => a.bounceToEmptyTrack({ selectedOnly: true })
 
 test('the dry note names only the tracks that play in the mix', async () => {
-  assert.equal(await noteAfter(fourTracks(), save), 'The effects rack failed, so tracks 1, 4 were mixed dry.')
+  assert.equal(await noteAfter(fourTracks(), save), 'The effects rack was not applied, so tracks 1, 4 were mixed dry.')
   const soloed = fourTracks()
   soloed.session.tracks[3].solo = true
-  assert.equal(await noteAfter(soloed, save), 'The effects rack failed, so track 4 was mixed dry.')
+  assert.equal(await noteAfter(soloed, save), 'The effects rack was not applied, so track 4 was mixed dry.')
   const ranged = fourTracks()
   ranged.setRange(0, 10)
-  assert.equal(await noteAfter(ranged, bounceAll), 'The effects rack failed, so track 1 was mixed dry.')
+  assert.equal(await noteAfter(ranged, bounceAll), 'The effects rack was not applied, so track 1 was mixed dry.')
   const picked = fourTracks()
   picked.select({ track: 3, index: 0 })
-  assert.equal(await noteAfter(picked, bounceSelected), 'The effects rack failed, so track 4 was mixed dry.')
+  assert.equal(await noteAfter(picked, bounceSelected), 'The effects rack was not applied, so track 4 was mixed dry.')
+})
+
+test('a rack added after an idle background mix is named when it plays dry', async () => {
+  const multitrack = new Multitrack()
+  let render!: () => Promise<unknown>
+  const t = setup({ multitrack, trackFx: () => render() as Promise<void>, runMix: async (r) => runMix(r) })
+  render = createTrackFxRenderer({
+    multitrack,
+    runChain: async (data) => data,
+    setStatus: (s) => void t.status.push(s),
+  })
+  await render()
+  multitrack.insert('a', 'A', { format: short.format, data: [...short.data] })
+  multitrack.setTrackFx(0, [{ name: 'Amplify', step: { effect: 'amplify' } as never }])
+  await t.actions.saveMixdown()
+  assert.match(
+    t.status.at(-1)!,
+    /^Mix down done in \d+ ms\. The effects rack was not applied, so track 1 was mixed dry\.$/,
+  )
 })

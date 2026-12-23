@@ -354,12 +354,14 @@ for (const [name, open] of Object.entries(applies)) {
   })
 }
 
-test('Recording Device and the effects rack do not open when a mix starts while they load', async () => {
+test('Recording Device, the effects rack and Track Info do not open when a mix starts while they load', async () => {
   const s = setup()
   const device = s.dialogs.openRecordDevice(1)
   const rack = s.dialogs.openEffectsRack(1)
+  const info = s.dialogs.openTrackInfo()
   s.state.busy = true
-  await Promise.all([device, rack])
+  await Promise.all([device, rack, info])
+  assert.equal(s.opened.trackInfo, undefined)
   assert.equal(s.opened.recordDevice, undefined)
   assert.equal(s.opened.rack, undefined)
   assert.equal(s.multitrack.currentTrack, 0)

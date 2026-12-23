@@ -25,6 +25,7 @@ export interface MultitrackActionsDeps {
     | 'mixDown'
     | 'bounce'
     | 'hasBlocks'
+    | 'staleFx'
     | 'emptyTrack'
     | 'insert'
     | 'record'
@@ -41,8 +42,8 @@ export interface MultitrackActionsDeps {
   /** Shows the volume envelopes and keeps their buttons and the saved layout in step. */
   showVolumeEnvelopes: () => void
   stopPlayback: () => void
-  /** Waits for the background mix of every track whose effects rack is out of date. Resolves the tracks left dry. */
-  renderTrackFx: () => Promise<number[]>
+  /** Waits for the background mix of every track whose effects rack is out of date. */
+  renderTrackFx: () => Promise<void>
   /** Mixes the session down, for the three mix commands. */
   runMix: MixRunner
   /** The busy cursor wrapper from `createBusy`. */
@@ -91,11 +92,11 @@ export interface MultitrackActions {
   insertFileAt: (id: string, track: number, frame: number) => Promise<void>
 }
 
-/** What to add to a mix's status when effects racks failed and their tracks played dry. */
+/** What to add to a mix's status when effects racks were not applied and their tracks played dry. */
 function dryNote(tracks: readonly number[]): string {
   if (tracks.length === 0) return ''
   const [noun, verb] = tracks.length === 1 ? ['track', 'was'] : ['tracks', 'were']
-  return ` The effects rack failed, so ${noun} ${tracks.map((i) => i + 1).join(', ')} ${verb} mixed dry.`
+  return ` The effects rack was not applied, so ${noun} ${tracks.map((i) => i + 1).join(', ')} ${verb} mixed dry.`
 }
 
 export function createMultitrackActions(deps: MultitrackActionsDeps): MultitrackActions {
@@ -213,14 +214,14 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
     deps.stopPlayback()
     setStatus('Mix down…')
     const abort = new AbortController()
-    let rendering: Promise<number[]> | undefined
+    let rendering: Promise<void> | undefined
     const dialog = deps.openProcessing('Mix Down', () => {
       abort.abort()
       dialog.close()
       setStatus('Mix down cancelled.')
       // A render still going writes its own status, so this one is set again after it, unless it failed.
-      void rendering?.then((dry) => {
-        if (run === mixes && dry.length === 0) setStatus('Mix down cancelled.')
+      void rendering?.then(() => {
+        if (run === mixes && multitrack.staleFx().length === 0) setStatus('Mix down cancelled.')
         return undefined
       })
     })
@@ -238,7 +239,8 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
           abort.signal.addEventListener('abort', () => reject(abort.signal.reason)),
         )
         rendering = deps.renderTrackFx()
-        dry = await Promise.race([rendering, cancelled])
+        await Promise.race([rendering, cancelled])
+        dry = multitrack.staleFx()
         rendering = undefined
         abort.signal.throwIfAborted()
         setStatus('Mix down…')

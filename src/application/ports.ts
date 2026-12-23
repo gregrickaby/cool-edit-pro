@@ -7,7 +7,7 @@ import type { MixRequest } from '../domain/multitrack.ts'
 import type { EffectStep } from '../domain/settings.ts'
 import type { StoredFavorite, StoredPreset } from './presets.ts'
 import type { StoredSession, StoredSource } from './multitrack-store.ts'
-import type { StoredChannels, StoredMeta } from './store.ts'
+import type { StoredChannels, StoredMeta, StoredSamples } from './store.ts'
 
 /** One object store, keyed by file id. Implementations store copies of values. */
 export interface KV<T> {
@@ -17,11 +17,24 @@ export interface KV<T> {
   all(): Promise<T[]>
 }
 
+/** Changes to one file's records. A value writes the record, `null` deletes it, and a missing key leaves it alone. */
+export interface FileChanges {
+  meta?: StoredMeta | null
+  samples?: StoredSamples | null
+  raw?: StoredChannels | null
+}
+
 /** Saved files. Metadata, edited samples and raw samples are separate stores. */
 export interface Backend {
-  meta: KV<StoredMeta>
-  samples: KV<StoredChannels>
-  raw: KV<StoredChannels>
+  meta: Pick<KV<StoredMeta>, 'get' | 'all'>
+  samples: Pick<KV<StoredSamples>, 'get'>
+  raw: Pick<KV<StoredChannels>, 'get'>
+  /**
+   * Reads file `id`'s metadata and makes the changes `make` returns for it, in one step that no other change to the
+   * files, from this tab or another, can come between. All of them happen or none. Resolves once they are committed,
+   * and rejects with what `make` threw.
+   */
+  change(id: string, make: (stored: StoredMeta | undefined) => FileChanges): Promise<void>
 }
 
 /** A take being recorded: its id, its format, and when it started (ms since 1970). */

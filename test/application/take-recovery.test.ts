@@ -267,7 +267,7 @@ test('an insert take whose save fails keeps its chunks', async () => {
   const takes = memoryTakeBackend()
   const { s } = saver(takes)
   const { session, backend } = await openSession()
-  backend.samples.put = broken
+  backend.change = broken
   await assert.rejects(insertTake(s, session), /broken/)
   assert.deepEqual(await takes.chunks('take-1'), [chunk(0)])
 })

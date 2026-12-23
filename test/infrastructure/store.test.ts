@@ -1,13 +1,17 @@
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   committed,
   copyRecords,
+  idbBackend,
   memoryBackend,
   memoryPresetBackend,
   memoryTakeBackend,
   type RecordStores,
 } from '../../src/infrastructure/store.ts'
+import { Store } from '../../src/application/store.ts'
+import type { Audio } from '../../src/domain/audio.ts'
+import { fakeIndexedDB } from './fake-indexeddb.ts'
 
 test('memory backend stores copies, so later changes to a value do not leak in', async () => {
   const b = memoryBackend()
@@ -129,3 +133,166 @@ test('a write fails when its transaction aborts at commit', async () => {
   tx.onabort?.(new Event('abort'))
   await assert.rejects(done, { name: 'QuotaExceededError' })
 })
+
+/** Puts an empty fake in place of `globalThis.indexedDB` until the test ends. */
+function installFake(t: TestContext) {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB')
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'indexedDB', original)
+    else Reflect.deleteProperty(globalThis, 'indexedDB')
+  })
+  const fake = fakeIndexedDB()
+  Object.defineProperty(globalThis, 'indexedDB', { value: fake.factory, configurable: true })
+  return fake
+}
+
+const mono = (...n: number[]): Audio => ({
+  format: { sampleRate: 48000, bits: 32, channels: 1 },
+  data: [new Float32Array(n)],
+})
+const samplesOf = (a: Audio) => a.data.map((c) => Array.from(c))
+
+test('an empty file creates, saves and reads back', async (t) => {
+  installFake(t)
+  const store = new Store(idbBackend(), () => 'a', Date.now)
+  await store.create('Empty', mono())
+  assert.deepEqual(samplesOf((await store.get('a'))!.audio), [[]])
+  await store.save({ id: 'a', audio: mono() })
+  const got = await store.get('a')
+  assert.deepEqual(samplesOf(got!.audio), [[]])
+  assert.deepEqual(samplesOf(got!.raw), [[]])
+})
+
+test('records stored one put per store still open, save and remove', async (t) => {
+  const fake = installFake(t)
+  const db = await new Promise<IDBDatabase>((resolve) => {
+    const open = indexedDB.open('cool-edit-pro-files', 1)
+    open.onupgradeneeded = () => {
+      for (const s of ['meta', 'samples', 'raw']) open.result.createObjectStore(s)
+    }
+    open.onsuccess = () => resolve(open.result)
+  })
+  const put = (s: string, value: unknown) =>
+    new Promise<void>((resolve) => {
+      const tx = db.transaction(s, 'readwrite')
+      tx.oncomplete = () => resolve()
+      tx.objectStore(s).put(value, 'a')
+    })
+  const format = mono().format
+  await put('raw', [new Float32Array([1, 2])])
+  await put('samples', [new Float32Array([3])])
+  await put('meta', { id: 'a', name: 'Old', created: 1, updated: 2, format, rawFormat: format, seconds: 1 })
+  db.close()
+  const store = new Store(idbBackend(), () => 'b', Date.now)
+  const opened = await store.get('a')
+  assert.deepEqual(samplesOf(opened!.audio), [[3]])
+  assert.deepEqual(samplesOf(opened!.raw), [[1, 2]])
+  await store.save({ id: 'a', audio: mono(4) })
+  const saved = await store.get('a')
+  assert.deepEqual(samplesOf(saved!.audio), [[4]])
+  assert.deepEqual(samplesOf(saved!.raw), [[1, 2]])
+  await store.remove('a')
+  for (const s of ['meta', 'samples', 'raw']) assert.deepEqual(fake.keys('cool-edit-pro-files', s), [])
+})
+
+for (const [kind, make] of [
+  ['IndexedDB', idbBackend],
+  ['memory', memoryBackend],
+] as const) {
+  test(`${kind}: a change with a value that can't be stored leaves the old file intact`, async (t) => {
+    installFake(t)
+    const backend = make()
+    const store = new Store(backend, () => 'a', Date.now)
+    await store.create('A', mono(1, 2))
+    const meta = (await backend.meta.get('a'))!
+    // `raw` comes last, so the records before it were already accepted.
+    const raw = [() => {}] as unknown as Float32Array[]
+    await assert.rejects(
+      backend.change('a', () => ({ meta: { ...meta, name: 'B' }, samples: null, raw })),
+      { name: 'DataCloneError' },
+    )
+    const got = await store.get('a')
+    assert.equal(got!.name, 'A')
+    assert.deepEqual(samplesOf(got!.audio), [[1, 2]])
+    assert.deepEqual(samplesOf(got!.raw), [[1, 2]])
+  })
+
+  test(`${kind}: an empty change writes nothing`, async (t) => {
+    installFake(t)
+    const backend = make()
+    const store = new Store(backend, () => 'a', Date.now)
+    await store.create('A', mono(1))
+    await backend.change('a', () => ({}))
+    assert.deepEqual(samplesOf((await store.get('a'))!.audio), [[1]])
+  })
+}
+
+const stereo48 = (): Audio => ({
+  format: { sampleRate: 48000, bits: 32, channels: 2 },
+  data: [new Float32Array([5]), new Float32Array([6])],
+})
+
+/** Two tabs: a Store each over one database, both open, with file `a` stored as mono 44.1 kHz. */
+async function twoTabs(t: TestContext) {
+  const fake = installFake(t)
+  const one = new Store(idbBackend(), () => 'a', Date.now)
+  const two = new Store(idbBackend(), () => 'b', Date.now)
+  await one.create('A', { format: { sampleRate: 44100, bits: 32, channels: 1 }, data: [new Float32Array([1, 2])] })
+  assert.equal(await two.has('a'), true)
+  return { fake, one, two }
+}
+
+for (const first of ['save', 'remove'] as const) {
+  test(`a file another tab removes while it saves leaves no record, ${first} called first`, async (t) => {
+    const { fake, one, two } = await twoTabs(t)
+    const save = () => one.save({ id: 'a', audio: stereo48() })
+    const remove = () => two.remove('a')
+    await Promise.all(first === 'save' ? [save(), remove()] : [remove(), save()])
+    for (const s of ['meta', 'samples', 'raw']) assert.deepEqual(fake.keys('cool-edit-pro-files', s), [], s)
+  })
+}
+
+test('a rename in another tab during a save keeps the new name, format and samples', async (t) => {
+  const { one, two } = await twoTabs(t)
+  await Promise.all([one.save({ id: 'a', audio: stereo48() }), two.rename('a', 'Intro')])
+  const got = await two.get('a')
+  assert.equal(got!.name, 'Intro')
+  assert.deepEqual(got!.format, stereo48().format)
+  assert.deepEqual(samplesOf(got!.audio), [[5], [6]])
+})
+
+// Each delay lands the rename at a different point of the two saves, from before the first reads to after it commits.
+for (let ticks = 0; ticks <= 8; ticks++) {
+  test(`a rename in another tab ${ticks} ticks into a running and a waiting save is kept`, async (t) => {
+    const { one, two } = await twoTabs(t)
+    const first = one.save({ id: 'a', audio: mono(3) })
+    const second = one.save({ id: 'a', audio: stereo48() })
+    for (let i = 0; i < ticks; i++) await new Promise((resolve) => setImmediate(resolve))
+    await Promise.all([first, second, two.rename('a', 'Intro')])
+    const got = await two.get('a')
+    const when = `renamed after ${ticks} ticks`
+    assert.equal(got!.name, 'Intro', when)
+    assert.deepEqual(got!.format, stereo48().format, when)
+    assert.deepEqual(samplesOf(got!.audio), [[5], [6]], when)
+  })
+}
+
+for (const [kind, make] of [
+  ['IndexedDB', idbBackend],
+  ['memory', memoryBackend],
+] as const) {
+  test(`${kind}: a change whose function throws writes nothing and rejects with that error`, async (t) => {
+    installFake(t)
+    const backend = make()
+    const store = new Store(backend, () => 'a', Date.now)
+    await store.create('A', mono(1))
+    const error = new Error('no')
+    await assert.rejects(
+      backend.change('a', () => {
+        throw error
+      }),
+      (e) => e === error,
+    )
+    assert.deepEqual(samplesOf((await store.get('a'))!.audio), [[1]])
+  })
+}

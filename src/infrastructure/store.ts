@@ -2,6 +2,7 @@
 
 import type {
   Backend,
+  FileChanges,
   KV,
   MultitrackBackend,
   PresetBackend,
@@ -9,10 +10,10 @@ import type {
   TakeBackend,
   TakeInfo,
 } from '../application/ports.ts'
+import type { StoredChannels, StoredMeta, StoredSamples } from '../application/store.ts'
 import type { Channels } from '../domain/audio.ts'
 
-function memoryKV<T>(): KV<T> {
-  const m = new Map<string, T>()
+function memoryKV<T>(m = new Map<string, T>()): KV<T> {
   return {
     get: async (k) => (m.has(k) ? structuredClone(m.get(k)) : undefined),
     put: async (k, v) => void m.set(k, structuredClone(v)),
@@ -21,8 +22,31 @@ function memoryKV<T>(): KV<T> {
   }
 }
 
-export function memoryBackend(): Backend {
-  return { meta: memoryKV(), samples: memoryKV(), raw: memoryKV() }
+function apply<T>(m: Map<string, T>, key: string, value: T | null | undefined) {
+  if (value === null) m.delete(key)
+  else if (value !== undefined) m.set(key, value)
+}
+
+/** The memory backend's stores also take writes, which tests use to set them up. */
+export type MemoryBackend = Backend & { meta: KV<StoredMeta>; samples: KV<StoredSamples>; raw: KV<StoredChannels> }
+
+export function memoryBackend(): MemoryBackend {
+  const meta = new Map<string, StoredMeta>()
+  const samples = new Map<string, StoredSamples>()
+  const raw = new Map<string, StoredChannels>()
+  return {
+    meta: memoryKV(meta),
+    samples: memoryKV(samples),
+    raw: memoryKV(raw),
+    change: async (id, make) => {
+      // No await, so nothing comes between the read and the writes. Every value is copied before the first is stored,
+      // so one that can't be copied leaves all of them alone.
+      const copy: FileChanges = structuredClone(make(structuredClone(meta.get(id))))
+      apply(meta, id, copy.meta)
+      apply(samples, id, copy.samples)
+      apply(raw, id, copy.raw)
+    },
+  }
 }
 
 export function memoryMultitrackBackend(): MultitrackBackend {
@@ -111,7 +135,34 @@ export function idbBackend(dbName = 'cool-edit-pro-files', oldName = 'vo-recorde
     )
     return to
   })
-  return { meta: idbKV(db, 'meta'), samples: idbKV(db, 'samples'), raw: idbKV(db, 'raw') }
+  return {
+    meta: idbKV(db, 'meta'),
+    samples: idbKV(db, 'samples'),
+    raw: idbKV(db, 'raw'),
+    change: async (id, make) => {
+      const tx = (await db).transaction(FILE_STORES, 'readwrite')
+      const done = committed(tx)
+      let thrown: { error: unknown } | undefined
+      const read = tx.objectStore('meta').get(id)
+      // The writes are issued from the read's own event, while the transaction is still active.
+      read.onsuccess = () => {
+        try {
+          const changes = make(read.result as StoredMeta | undefined)
+          for (const s of FILE_STORES) {
+            const value = changes[s]
+            if (value === null) tx.objectStore(s).delete(id)
+            else if (value !== undefined) tx.objectStore(s).put(value, id)
+          }
+        } catch (error) {
+          thrown = { error }
+          tx.abort()
+        }
+      }
+      await done.catch((e: unknown) => {
+        throw thrown ? thrown.error : e
+      })
+    },
+  }
 }
 
 /** Reads and writes records by store name and key, so the database move can be tested on maps. */

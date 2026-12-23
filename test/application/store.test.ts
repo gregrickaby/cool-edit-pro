@@ -87,33 +87,33 @@ test('save of a removed file does nothing', async () => {
   assert.deepEqual(await store.list(), [])
 })
 
-/** A backend whose next samples write waits until `release` is called. */
-function slowSamples() {
+/** A backend whose next file write waits until `release` is called. */
+function slowWrite() {
   const backend = memoryBackend()
-  const put = backend.samples.put.bind(backend.samples)
+  const change = backend.change.bind(backend)
   let release: (() => void) | undefined
   let hold = false
-  backend.samples.put = async (k, v) => {
+  backend.change = async (id, make) => {
     if (hold) {
       hold = false
       await new Promise<void>((r) => (release = r))
     }
-    return put(k, v)
+    return change(id, make)
   }
   return { backend, holdNext: () => (hold = true), release: () => release?.() }
 }
 
 test('a rename or tempo change made while a save writes the audio is kept', async () => {
-  const slow = slowSamples()
+  const slow = slowWrite()
   const store = newStore(Date.now, slow.backend)
   const rec = await store.create('A', mono(1))
   slow.holdNext()
   const saving = store.save({ id: rec.id, audio: mono(5, 6) })
   await new Promise((r) => setTimeout(r, 0))
-  await store.rename(rec.id, 'Intro')
-  await store.setTempo(rec.id, { ...(await store.get(rec.id))!.tempo!, bpm: 90 })
+  const renaming = store.rename(rec.id, 'Intro')
+  const retiming = store.setTempo(rec.id, { ...(await store.get(rec.id))!.tempo!, bpm: 90 })
   slow.release()
-  await saving
+  await Promise.all([saving, renaming, retiming])
   const got = await store.get(rec.id)
   assert.equal(got!.name, 'Intro')
   assert.equal(got!.tempo!.bpm, 90)
@@ -121,15 +121,15 @@ test('a rename or tempo change made while a save writes the audio is kept', asyn
 })
 
 test('a file removed while a save writes the audio stays removed, with no samples left', async () => {
-  const slow = slowSamples()
+  const slow = slowWrite()
   const store = newStore(Date.now, slow.backend)
   const rec = await store.create('A', mono(1))
   slow.holdNext()
   const saving = store.save({ id: rec.id, audio: mono(5) })
   await new Promise((r) => setTimeout(r, 0))
-  await store.remove(rec.id)
+  const removing = store.remove(rec.id)
   slow.release()
-  await saving
+  await Promise.all([saving, removing])
   assert.deepEqual(await store.list(), [])
   assert.equal(await slow.backend.samples.get(rec.id), undefined)
 })
@@ -309,18 +309,14 @@ test('setTempo saves a tempo that survives edits and replaces a stored one that 
   assert.equal((await store.get(rec.id))!.tempo?.bpm, 120)
 })
 
-for (const failing of ['samples', 'meta'] as const) {
-  test(`a create whose ${failing} write fails leaves nothing behind and passes the error on`, async () => {
-    const backend = memoryBackend()
-    backend[failing].put = () => Promise.reject(new Error('full'))
-    // A cleanup that fails too must not hide why the write failed.
-    backend.meta.delete = () => Promise.reject(new Error('delete failed'))
-    await assert.rejects(newStore(Date.now, backend).create('Take 1', mono(1)), /full/)
-    assert.equal(await backend.raw.get('id-1'), undefined)
-    assert.equal(await backend.samples.get('id-1'), undefined)
-    assert.equal(await backend.meta.get('id-1'), undefined)
-  })
-}
+test('a create whose write fails leaves nothing behind and passes the error on', async () => {
+  const backend = memoryBackend()
+  backend.change = () => Promise.reject(new Error('full'))
+  await assert.rejects(newStore(Date.now, backend).create('Take 1', mono(1)), /full/)
+  assert.equal(await backend.raw.get('id-1'), undefined)
+  assert.equal(await backend.samples.get('id-1'), undefined)
+  assert.equal(await backend.meta.get('id-1'), undefined)
+})
 
 test('has tells whether a file is still stored', async () => {
   const store = newStore()
@@ -329,3 +325,170 @@ test('has tells whether a file is still stored', async () => {
   await store.remove(id)
   assert.equal(await store.has(id), false)
 })
+
+for (const first of ['save', 'remove'] as const) {
+  test(`a remove and a save running together, ${first} called first, leave no record`, async () => {
+    const backend = memoryBackend()
+    const store = newStore(Date.now, backend)
+    const { id } = await store.create('A', mono(1))
+    const save = () => store.save({ id, audio: mono(5) })
+    const remove = () => store.remove(id)
+    await Promise.all(first === 'save' ? [save(), remove()] : [remove(), save()])
+    assert.equal(await backend.meta.get(id), undefined)
+    assert.equal(await backend.samples.get(id), undefined)
+    assert.equal(await backend.raw.get(id), undefined)
+  })
+}
+
+test('a rename made while a save runs keeps the new name and the new format', async () => {
+  const slow = slowWrite()
+  const store = newStore(Date.now, slow.backend)
+  const { id } = await store.create('A', mono(1))
+  const hi: SampleFormat = { sampleRate: 44100, bits: 16, channels: 2 }
+  slow.holdNext()
+  const saving = store.save({ id, audio: { format: hi, data: [new Float32Array([1]), new Float32Array([2])] } })
+  await new Promise((r) => setTimeout(r, 0))
+  const renaming = store.rename(id, 'Intro')
+  slow.release()
+  await Promise.all([saving, renaming])
+  const got = await store.get(id)
+  assert.equal(got!.name, 'Intro')
+  assert.deepEqual(got!.format, hi)
+})
+
+test('a save, create or remove that fails does not block the changes after it', async () => {
+  const backend = memoryBackend()
+  const store = newStore(Date.now, backend)
+  const { id } = await store.create('A', mono(1))
+  const change = backend.change
+  backend.change = () => Promise.reject(new Error('full'))
+  await assert.rejects(store.create('B', mono(2)), /full/)
+  await assert.rejects(store.save({ id, audio: mono(5) }), /full/)
+  await assert.rejects(store.remove(id), /full/)
+  backend.change = change
+  await store.rename(id, 'Intro')
+  await store.save({ id, audio: mono(9) })
+  const got = await store.get(id)
+  assert.equal(got!.name, 'Intro')
+  assert.deepEqual(ch0(got!.audio), [9])
+})
+
+/** Lets a save that was just flushed start. */
+const started = () => new Promise((resolve) => setImmediate(resolve))
+
+/** An autosaver that only saves on `flush`, whose running save waits until it is let go or failed. */
+function heldSaver() {
+  const saved: number[] = []
+  let done = { resolve: () => {}, reject: (_e: Error) => {} }
+  const a = autosaver(
+    async (v: number) => {
+      await new Promise<void>((resolve, reject) => (done = { resolve, reject }))
+      saved.push(v)
+    },
+    500,
+    { set: () => 0, clear: () => {} },
+  )
+  return { a, saved, release: () => done.resolve(), fail: () => done.reject(new Error('quota')) }
+}
+
+test('a running save that fails leaves the value pending', async () => {
+  const { a, saved, release, fail } = heldSaver()
+  a.schedule(1)
+  const first = a.flush()
+  await started()
+  assert.equal(a.pending, true)
+  fail()
+  await assert.rejects(first, /quota/)
+  assert.equal(a.pending, true)
+  const retry = a.flush()
+  await started()
+  release()
+  await retry
+  assert.deepEqual(saved, [1])
+  assert.equal(a.pending, false)
+})
+
+for (const outcome of ['succeeds', 'fails'] as const) {
+  test(`a cancelled autosaver is pending only until the running save ${outcome}`, async () => {
+    const { a, release, fail } = heldSaver()
+    a.schedule(1)
+    a.flush().catch(() => undefined)
+    await started()
+    const cancelled = a.cancel()
+    assert.equal(a.pending, true)
+    if (outcome === 'succeeds') release()
+    else fail()
+    await cancelled
+    assert.equal(a.pending, false)
+  })
+}
+
+test('flush while a save runs waits for it without saving the value twice', async () => {
+  const { a, saved, release } = heldSaver()
+  a.schedule(1)
+  const first = a.flush()
+  await started()
+  const second = a.flush()
+  release()
+  await Promise.all([first, second])
+  assert.deepEqual(saved, [1])
+  assert.equal(a.pending, false)
+})
+
+test('flush after a cancelled save failed has nothing to do', async () => {
+  const { a, saved, release, fail } = heldSaver()
+  a.schedule(1)
+  a.flush().catch(() => undefined)
+  await started()
+  const cancelled = a.cancel()
+  fail()
+  await cancelled
+  await a.flush()
+  a.schedule(2)
+  const next = a.flush()
+  await started()
+  release()
+  await next
+  assert.deepEqual(saved, [2])
+})
+
+test('create stores the audio once: samples only points at raw', async () => {
+  const backend = memoryBackend()
+  const { id } = await newStore(Date.now, backend).create('A', mono(1, 2))
+  assert.deepEqual(await backend.samples.get(id), { sameAsRaw: true })
+  assert.deepEqual(await backend.raw.get(id), [new Float32Array([1, 2])])
+})
+
+test('a new file reads back its audio and raw copy as separate buffers', async () => {
+  const store = newStore()
+  const { id } = await store.create('A', mono(1, 2))
+  const got = await store.get(id)
+  assert.deepEqual(ch0(got!.audio), [1, 2])
+  assert.deepEqual(ch0(got!.raw), [1, 2])
+  assert.notEqual(got!.audio.data[0].buffer, got!.raw.data[0].buffer)
+  got!.audio.data[0][0] = 9
+  assert.deepEqual(ch0(got!.raw), [1, 2])
+})
+
+test('the first save of a file gives it samples of its own and leaves raw alone', async () => {
+  const backend = memoryBackend()
+  const store = newStore(Date.now, backend)
+  const { id } = await store.create('A', mono(1, 2))
+  await store.save({ id, audio: mono(9) })
+  assert.deepEqual(await backend.samples.get(id), [new Float32Array([9])])
+  assert.deepEqual(await backend.raw.get(id), [new Float32Array([1, 2])])
+  assert.deepEqual(ch0((await store.get(id))!.audio), [9])
+})
+
+for (const [kind, data] of [
+  ['no samples', [new Float32Array(0)]],
+  ['no channels', []],
+] as const) {
+  test(`a file with ${kind} reads back after create`, async () => {
+    const store = newStore()
+    const { id } = await store.create('A', { format: fmt, data: [...data] })
+    const got = await store.get(id)
+    assert.deepEqual(got!.audio.data, data)
+    assert.deepEqual(got!.raw.data, data)
+  })
+}

@@ -7,6 +7,7 @@ import { processMulti, type MultiStep } from '../../src/domain/multi.ts'
 import { encodeFlac } from '../../src/domain/flac.ts'
 import { encodeMp3File } from '../../src/domain/mp3.ts'
 import type { Audio } from '../../src/domain/audio.ts'
+import { createBlock, createSession } from '../../src/domain/multitrack.ts'
 import { bandSplitterDefaults } from '../../src/domain/effects/band-splitter.ts'
 import { stretchDefaults } from '../../src/domain/effects/stretch.ts'
 import { envelopeFollowerDefaults } from '../../src/domain/effects/envelope-follower.ts'
@@ -284,5 +285,40 @@ test('a FLAC error rejects with its message', async () => {
     c.run.encode({ format: { sampleRate: 0, bits: 16, channels: 1 }, data: wave() }, 'flac'),
     /sample rate/,
   )
+  c.close()
+})
+
+test('a mix posts its last progress inside the throttle interval', async () => {
+  const c = client(direct, (p) => serveChain(p, processChain, () => 0))
+  const session = createSession(48000, 32, 1)
+  session.tracks[0].blocks.push(createBlock('a', 0, 200000))
+  const sources = new Map([['a', [new Float32Array(200000)]]])
+  const seen: number[] = []
+  await c.run.mix({ session, sources, start: 0, frames: 200000 }, undefined, (f) => seen.push(f))
+  assert.deepEqual(seen, [65536 / 200000, 1])
+  c.close()
+})
+
+test('a mix sends an array that two sources share only once', async () => {
+  let sent: ReadonlyMap<string, readonly Float32Array[]> = new Map()
+  const c = client(direct, (p) => {
+    serveChain(p)
+    const serve = p.onmessage!
+    p.onmessage = (e) => {
+      sent = (e.data as { request: { sources: typeof sent } }).request.sources
+      serve(e)
+    }
+  })
+  const session = createSession(48000, 32, 1)
+  session.tracks[0].blocks.push(createBlock('a', 0, 4), createBlock('b', 4, 4))
+  const shared = Float32Array.of(1, 2, 3, 4)
+  const sources = new Map([
+    ['a', [shared]],
+    ['b', [shared, shared]],
+  ])
+  await c.run.mix({ session, sources, start: 0, frames: 8 })
+  assert.equal(sent.get('a')![0], sent.get('b')![0])
+  assert.equal(sent.get('b')![0], sent.get('b')![1])
+  assert.equal(shared.length, 4)
   c.close()
 })

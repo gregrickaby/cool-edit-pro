@@ -23,6 +23,8 @@ import {
   envelopeY,
   mixDown,
   mixSession,
+  runMix,
+  trimMixRequest,
   panEnvelopeGains,
   panGains,
   sessionFrames,
@@ -557,4 +559,39 @@ test('withGroupMates adds the rest of each group after the blocks given', () => 
   assert.deepEqual(withGroupMates(s, [blocks[3]]), [blocks[3], blocks[1]])
   assert.deepEqual(withGroupMates(s, [blocks[0]]), [blocks[0]])
   assert.equal(sharedGroup([blocks[1], blocks[0]]), 0)
+})
+
+test('trimMixRequest keeps only the sources and wet entries the range plays', () => {
+  const mixed = createSession(48000, 32, 4)
+  const [dry, muted, rack, unrendered] = mixed.tracks
+  dry.blocks.push(createBlock('used', 0, 100), createBlock('later', 500, 100))
+  dry.blocks.push({ ...createBlock('mutedBlock', 0, 100), mute: true })
+  muted.mute = true
+  muted.blocks.push(createBlock('mutedTrack', 0, 100))
+  rack.fx = [{ name: 'Amplify', step: { effect: 'amplify' } as never }]
+  rack.blocks.push(createBlock('underRack', 0, 100))
+  unrendered.fx = rack.fx
+  unrendered.blocks.push(createBlock('dryRack', 0, 100))
+  const names = ['used', 'later', 'mutedBlock', 'mutedTrack', 'underRack', 'dryRack', 'unused']
+  const sources = new Map(names.map((n) => [n, [new Float32Array(100)]]))
+  const rendered = [new Float32Array(100)]
+  const wet = new Map([
+    [rack, rendered],
+    [muted, rendered],
+  ])
+  const trimmed = trimMixRequest({ session: mixed, sources, start: 0, frames: 200, wet })
+  assert.deepEqual([...trimmed.sources.keys()], ['used', 'dryRack'])
+  assert.deepEqual([...(trimmed.wet?.keys() ?? [])], [rack])
+})
+
+test('mix progress counts the EQ pass and never falls', () => {
+  const mixed = createSession(48000, 32, 2)
+  mixed.tracks[0].eq = { ...defaultTrackEq(), lowGainDb: 6 }
+  for (const t of mixed.tracks) t.blocks.push(createBlock('a', 0, 200000))
+  const sources = new Map([['a', [new Float32Array(200000)]]])
+  const seen: number[] = []
+  runMix({ session: mixed, sources, start: 0, frames: 200000 }, (f) => seen.push(f))
+  assert.ok(seen.every((x, i) => i === 0 || x > seen[i - 1]))
+  assert.ok(seen.includes(2 / 3))
+  assert.equal(seen.at(-1), 1)
 })

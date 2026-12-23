@@ -21,7 +21,8 @@ export const test = base.extend<{ guard: void }>({
       await page.addInitScript(stubPickers)
       await use()
       // Violation events are queued tasks, so let the queued ones run before reading the list.
-      await page.evaluate(() => new Promise((resolve) => setTimeout(resolve)))
+      // A test may have closed the page itself.
+      if (!page.isClosed()) await page.evaluate(() => new Promise((resolve) => setTimeout(resolve)))
       expect(problems).toEqual([])
     },
     { auto: true },
@@ -60,10 +61,11 @@ export async function firstVisit(page: Page): Promise<void> {
   await expect(page.locator('#len')).toHaveText('0:00.000')
 }
 
-async function fileMenu(page: Page, item: RegExp): Promise<void> {
-  const menu = page.locator('#menubar')
-  await menu.getByRole('button', { name: 'File', exact: true }).click()
-  await menu.getByRole('menuitem', { name: item }).click()
+/** Picks `item` from the menu bar's `name` menu. */
+export async function menu(page: Page, name: string, item: RegExp): Promise<void> {
+  const bar = page.locator('#menubar')
+  await bar.getByRole('button', { name, exact: true }).click()
+  await bar.getByRole('menuitem', { name: item }).click()
 }
 
 /** File > Open on a WAV holding `bytes`. */
@@ -79,12 +81,12 @@ export async function openWav(page: Page, name: string, bytes: Uint8Array): Prom
     },
     { name, bytes: [...bytes] },
   )
-  await fileMenu(page, /^Open\.\.\./)
+  await menu(page, 'File', /^Open\.\.\./)
 }
 
 /** File > Save As, then the bytes the app wrote to `name`. */
 export async function saveAs(page: Page, name: string): Promise<Uint8Array> {
-  await fileMenu(page, /^Save As/)
+  await menu(page, 'File', /^Save As/)
   await expect(page.locator('#status')).toHaveText(`Saved “${name}” to disk.`)
   const written = await page.evaluate(async (file) => {
     const root = await navigator.storage.getDirectory()

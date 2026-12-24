@@ -7,6 +7,7 @@ import { DISPLAY_KEY } from '../../../src/presentation/edit-dialogs/settings-mod
 interface Fakes {
   multitrackShown?: boolean
   newFileThrows?: boolean
+  newFileStaysClosed?: boolean
   adjusted?: boolean
   converted?: boolean
   convertThrows?: boolean
@@ -24,12 +25,13 @@ function setup(f: Fakes = {}) {
   const saved: Record<string, string> = {}
   const deps = {
     session: {
+      openId: f.newFileStaysClosed ? 'old' : 'new',
       defaultFormat: FORMAT,
       tempo: 'file tempo',
       newFile: async () => {
         if (f.newFileThrows) throw new Error('disk full')
         log.push('newFile')
-        return { name: 'Untitled 2' }
+        return { id: 'new', name: 'Untitled 2' }
       },
       setDefaultFormat: () => void log.push('setDefaultFormat'),
       adjustSampleRate: (rate: number) => {
@@ -103,6 +105,15 @@ test('New still creates the file when storage is blocked', async () => {
   s.opened.newWaveform.create(FORMAT)
   await settle()
   assert.deepEqual(s.log, ['setDefaultFormat', 'stop', 'newFile', 'fileOpened', 'render'])
+})
+
+test('New says a file that did not open was added, and keeps the view', async () => {
+  const s = setup({ newFileStaysClosed: true })
+  s.dialogs.openNew()
+  s.opened.newWaveform.create(FORMAT)
+  await settle()
+  assert.deepEqual(s.log, ['setDefaultFormat', 'stop', 'newFile', 'render'])
+  assert.deepEqual(s.status, ['Added “Untitled 2” to the Files tab.'])
 })
 
 test('New shows why the file could not be created', async () => {

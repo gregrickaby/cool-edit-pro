@@ -251,15 +251,21 @@ test('a finished recording becomes a new take', async () => {
   assert.deepEqual(await session.finishRecording([], 'new'), { kind: 'empty' })
   assert.deepEqual(await session.finishRecording([block([]), block([])], 'new'), { kind: 'empty' })
   const r = await session.finishRecording([block([1]), block([2, 3])], 'new')
-  assert.deepEqual(r, { kind: 'created', name: 'Take 1' })
+  assert.deepEqual(r, { kind: 'created', name: 'Take 1', id: 'id-1', audio: mono(1, 2, 3) })
   assert.deepEqual(Array.from(session.editor.data[0]), [1, 2, 3])
-  assert.deepEqual(await session.finishRecording([block([4])], 'new'), { kind: 'created', name: 'Take 2' })
+  assert.deepEqual(await session.finishRecording([block([4])], 'new'), {
+    kind: 'created',
+    name: 'Take 2',
+    id: 'id-2',
+    audio: mono(4),
+  })
 })
 
 test('a stereo take creates a stereo file', async () => {
   const { session } = setup(stereoFmt)
   const r = await session.finishRecording([block([1, 2], [-1, -2]), block([3], [-3])], 'new')
-  assert.deepEqual(r, { kind: 'created', name: 'Take 1' })
+  const data = [new Float32Array([1, 2, 3]), new Float32Array([-1, -2, -3])]
+  assert.deepEqual(r, { kind: 'created', name: 'Take 1', id: 'id-1', audio: { format: stereoFmt, data } })
   assert.deepEqual(session.editor.format, stereoFmt)
   assert.deepEqual(Array.from(session.editor.data[0]), [1, 2, 3])
   assert.deepEqual(Array.from(session.editor.data[1]), [-1, -2, -3])
@@ -372,6 +378,8 @@ test('insert mode with no open file makes a new take', async () => {
   assert.deepEqual(await session.finishRecording([block([1])], 'insert'), {
     kind: 'created',
     name: 'Take 1',
+    id: 'id-1',
+    audio: mono(1),
   })
 })
 

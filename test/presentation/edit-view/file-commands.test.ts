@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { OpenResult, SaveManyOutcome, SaveOutcome } from '../../../src/application/disk-save.ts'
+import { UnsavedFileError } from '../../../src/application/session.ts'
 import type { CloseChoice } from '../../../src/presentation/edit-view/close-prompt.ts'
 import { createFileCommands, type FileCommandsDeps } from '../../../src/presentation/edit-view/file-commands.ts'
 
@@ -150,6 +151,13 @@ test('import opens a file from disk and reports it, or does nothing when cancell
   assert.deepEqual(none.log, ['stop', 'diskOpen'])
 })
 
+test('import says a file it could not open was added to the Files tab', async () => {
+  const s = setup({ diskOpen: { kind: 'added', name: 'song' } })
+  await s.files.openFromDisk()
+  assert.deepEqual(s.log, ['stop', 'diskOpen', 'render'])
+  assert.deepEqual(s.status, ['Added “song” to the Files tab.'])
+})
+
 test('save reports a write or a download, and resolves what happened', async () => {
   const written = setup()
   assert.equal(await written.files.save('save'), 'written')
@@ -283,4 +291,32 @@ test('the list redraws even when a remove fails partway', async () => {
   const s = setup({ files: three, removeThrows: 'c' })
   await assert.rejects(s.files.closeFiles(['b', 'c']), /quota/)
   assert.deepEqual(s.log, ['ask Take 2,Take 3', 'stop', 'remove b', 'forget b', 'remove c', 'render'])
+})
+
+/** File commands over a session with files `a` and `b` whose `open` rejects with `error`. */
+function failingOpen(error: Error) {
+  const deps = {
+    session: {
+      openFile: { id: 'a', name: 'Intro' },
+      files: [
+        { id: 'a', name: 'Intro' },
+        { id: 'b', name: 'Outro' },
+      ],
+      open: async () => {
+        throw error
+      },
+    },
+    stopPlayback: () => {},
+  }
+  return createFileCommands(deps as unknown as FileCommandsDeps)
+}
+
+test('a file that cannot open while the open one is unsaved names both', async () => {
+  const files = failingOpen(new UnsavedFileError('Intro', new Error('full')))
+  await assert.rejects(files.open('b'), { message: 'Couldn’t open “Outro”: “Intro” isn’t saved.' })
+})
+
+test('a file that cannot open for another reason keeps its own error', async () => {
+  const error = new Error('The file could not be read.')
+  await assert.rejects(failingOpen(error).open('b'), (e) => e === error)
 })

@@ -35,6 +35,8 @@ export interface SessionDeps {
   /** Format of new files, recordings and imports. */
   defaultFormat: SampleFormat
   autosaveDelayMs?: number
+  /** Told when an autosave of the open file fails, and when one works. */
+  onAutosave?: { failed?: (e: unknown) => void; saved?: () => void }
 }
 
 export type RecordMode = 'new' | 'insert'
@@ -92,6 +94,16 @@ type TakeTarget =
   | { kind: 'insert'; fileId: string; at: number; replaced: number; lanes: readonly number[]; format: SampleFormat }
   | { kind: 'new'; format: SampleFormat }
 
+/**
+ * The open file's pending edit couldn't be saved, so no other file was opened. A new file already stored by then, such
+ * as a finished take, stays listed. `cause` says why.
+ */
+export class UnsavedFileError extends Error {
+  constructor(name: string, cause: unknown) {
+    super(`“${name}” isn’t saved.`, { cause })
+  }
+}
+
 export class Session {
   readonly editor: Editor
   files: FileMeta[] = []
@@ -113,11 +125,13 @@ export class Session {
     this.editor = new Editor(silentAudio(deps.defaultFormat, 0))
     this.#saver = autosaver(
       async (v) => {
-        await deps.store.save(v)
+        const wrote = await deps.store.save(v)
         await this.refresh()
+        return wrote
       },
       deps.autosaveDelayMs ?? 800,
       deps.timers,
+      deps.onAutosave,
     )
     this.editor.onChange = () => {
       if (this.openId) this.#saver.schedule({ id: this.openId, audio: this.editor.audio })
@@ -178,24 +192,61 @@ export class Session {
     this.editor.load(audio)
   }
 
-  /** Opens a saved file, after any effect still running. Returns false if it no longer exists. */
+  /** Saves the open file's pending edit before another file takes its place. Throws `UnsavedFileError`. */
+  async #saveOpen(): Promise<void> {
+    await this.#work
+    try {
+      await this.flush()
+    } catch (e) {
+      const name = this.openFile?.name
+      if (name === undefined) throw e
+      throw new UnsavedFileError(name, e)
+    }
+  }
+
+  /**
+   * Opens a saved file, after any effect still running. Returns false if it no longer exists, or while an insert take
+   * records.
+   */
   async open(id: string): Promise<boolean> {
     if (this.recordingTake) return false
-    await this.#work
-    await this.flush()
+    await this.#saveOpen()
     const rec = await this.#d.store.get(id)
-    if (!rec) return false
+    // A take can start during the awaits above.
+    if (!rec || this.recordingTake) return false
     this.openId = id
     this.#load(rec.audio)
     if (!this.files.some((f) => f.id === id)) await this.refresh()
     return true
   }
 
-  /** Saves new audio as a file and opens it. Throws while an insert take records, before saving anything. */
+  /**
+   * Saves new audio as a file and opens it. Throws before storing anything while an insert take records, or when the
+   * open file can't be saved. After the new file is stored, it stays listed but not open if an insert take has started,
+   * or if an edit made meanwhile to the open file can't be saved, which also throws.
+   */
   async create(name: string, audio: Audio): Promise<FileMeta> {
+    this.#refuseDuringTake()
+    await this.#saveOpen()
+    // Again, since a take can start during the save.
+    this.#refuseDuringTake()
+    return this.#store(name, audio)
+  }
+
+  #refuseDuringTake(): void {
     if (this.recordingTake) throw new Error('Stop recording first.')
+  }
+
+  /** Stores audio as a new file, then opens it, or only lists it when it can't open. */
+  async #store(name: string, audio: Audio): Promise<FileMeta> {
     const rec = await this.#d.store.create(name, audio)
-    await this.open(rec.id)
+    try {
+      if (!(await this.open(rec.id))) await this.refresh()
+    } catch (e) {
+      // A failed list read must not take the place of the error from `open`.
+      await this.refresh().catch(() => undefined)
+      throw e
+    }
     return rec
   }
 
@@ -228,25 +279,48 @@ export class Session {
     return this.#d.defaultFormat
   }
 
-  /** Decodes a picked audio file and opens it. Returns the new file's name. */
-  async importFile(fileName: string, bytes: ArrayBuffer): Promise<string> {
+  /** Decodes a picked audio file and opens it. Returns the new file's name and id, and whether it opened. */
+  async importFile(fileName: string, bytes: ArrayBuffer): Promise<{ name: string; id: string; opened: boolean }> {
     const audio = await this.#d.files.decode(bytes, this.#d.defaultFormat.sampleRate)
     const name = fileName.replace(/\.[^.]+$/, '')
-    await this.create(name, audio)
-    return name
+    const { id } = await this.create(name, audio)
+    return { name, id, opened: this.openId === id }
+  }
+
+  /**
+   * Flushes the open file's pending edit before `id` is read. When that save fails, as with full storage, returns the
+   * open file's name and a copy of the editor's audio to use in place of the stored ones. A copy, since a Draw stroke
+   * writes the editor's arrays in place. Null when the stored file is up to date.
+   */
+  async #unsaved(id: string): Promise<{ name: string; audio: Audio } | null> {
+    if (id !== this.openId) return null
+    try {
+      await this.flush()
+      return null
+    } catch (e) {
+      const name = this.openFile?.name
+      if (id !== this.openId || name === undefined) throw e
+      const { format, data } = this.editor.audio
+      return { name, audio: { format, data: data.map((c) => c.slice()) } }
+    }
   }
 
   /** Downloads a file as WAV: the edited audio, or the raw recording. */
   async exportFile(id: string, raw: boolean): Promise<void> {
-    if (id === this.openId) await this.flush()
+    const unsaved = await this.#unsaved(id)
+    if (unsaved && !raw) return this.#d.files.download(exportFileName(unsaved.name, raw), unsaved.audio)
     const rec = await this.#d.store.get(id)
     if (!rec) return
     this.#d.files.download(exportFileName(rec.name, raw), raw ? rec.raw : rec.audio)
   }
 
-  /** The saved name and edited audio of a file, after flushing the open one's pending edit. Null when it's gone. */
+  /**
+   * The saved name and edited audio of a file, after flushing the open one's pending edit. When that fails, the open
+   * file's audio comes from the editor. Null when it's gone.
+   */
   async savedAudio(id: string): Promise<{ name: string; audio: Audio } | null> {
-    if (id === this.openId) await this.flush()
+    const unsaved = await this.#unsaved(id)
+    if (unsaved) return unsaved
     const rec = await this.#d.store.get(id)
     return rec ? { name: rec.name, audio: rec.audio } : null
   }
@@ -360,7 +434,8 @@ export class Session {
       return { kind: 'inserted', lengthSamples }
     }
     const name = nextTakeName(this.files)
-    await this.create(name, { format: take.format, data })
+    // Stored before the open file is saved: a take is kept even when that save fails.
+    await this.#store(name, { format: take.format, data })
     return { kind: 'created', name }
   }
 

@@ -4,6 +4,7 @@ import {
   committed,
   copyRecords,
   idbBackend,
+  idbScriptBackend,
   memoryBackend,
   memoryPresetBackend,
   memoryTakeBackend,
@@ -294,5 +295,26 @@ for (const [kind, make] of [
       (e) => e === error,
     )
     assert.deepEqual(samplesOf((await store.get('a'))!.audio), [[1]])
+  })
+}
+
+for (const [page, visibility, commits] of [
+  ['hidden', 'hidden', 1],
+  ['visible', 'visible', 0],
+  ['with no document', undefined, 0],
+] as const) {
+  test(`a write on a page ${page} ${commits ? 'commits at once' : 'leaves the commit to the browser'}`, async (t) => {
+    const fake = installFake(t)
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'document')
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, 'document', original)
+      else Reflect.deleteProperty(globalThis, 'document')
+    })
+    const value = visibility && { visibilityState: visibility }
+    Object.defineProperty(globalThis, 'document', { value, configurable: true })
+    const scripts = idbScriptBackend()
+    await scripts.last.put('a', { name: 'A' } as never)
+    assert.equal(fake.commits(), commits)
+    assert.deepEqual(fake.keys('cool-edit-pro-scripts', 'last'), ['a'])
   })
 }

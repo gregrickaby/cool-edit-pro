@@ -107,8 +107,9 @@ export function createBatchController(deps: BatchControllerDeps): BatchControlle
             const buffer = whole
               ? bytes.buffer
               : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
-            await session.importFile(source.name, buffer as ArrayBuffer)
-            tempId = session.openId
+            const { id, opened } = await session.importFile(source.name, buffer as ArrayBuffer)
+            if (!opened) throw new Error('The file was added to the Files tab but couldn’t open.')
+            tempId = id
             deps.fileOpened()
             deps.render()
           },

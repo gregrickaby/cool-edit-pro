@@ -2,6 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { DiskSaver, isWavName } from '../../src/application/disk-save.ts'
+import { Session } from '../../src/application/session.ts'
+import { Store } from '../../src/application/store.ts'
+import { memoryBackend } from '../../src/infrastructure/store.ts'
 import type { DiskFile, DiskFiles, DiskPick, DiskSaveResult } from '../../src/application/ports.ts'
 import type { Audio } from '../../src/domain/audio.ts'
 
@@ -38,7 +41,7 @@ function setup(
     importFile: async (name: string, bytes: ArrayBuffer) => {
       log.push(`import ${name} ${bytes.byteLength}`)
       session.openId = 'id-1'
-      return name.replace(/\.[^.]+$/, '')
+      return { name: name.replace(/\.[^.]+$/, ''), id: 'id-1', opened: true }
     },
     savedAudio: async (id: string) => (id.startsWith('id-') ? { name: `Take ${id.slice(3)}`, audio } : null),
   }
@@ -205,4 +208,47 @@ test('save many stops at a cancelled folder or save, and writes nothing after', 
 test('save many fails when a file is gone', async () => {
   const { saver } = setup({ folders: true })
   await assert.rejects(saver.saveMany(['id-1', 'nope']), /gone/)
+})
+
+test('a file stored but not opened, as an insert take started, keeps its own disk file', async () => {
+  let n = 0
+  const store = new Store(
+    memoryBackend(),
+    () => `id-${++n}`,
+    () => n,
+  )
+  const session = new Session({
+    store,
+    files: { decode: async () => audio, download: () => {} },
+    runChain: async (data) => [...data],
+    timers: { set: () => 0, clear: () => {} },
+    clock: () => 0,
+    defaultFormat: audio.format,
+  })
+  const a = await session.create('A', audio)
+  const create = store.create.bind(store)
+  store.create = async (name, data) => {
+    session.startTake('insert')
+    return create(name, data)
+  }
+  const written: string[] = []
+  const saver = new DiskSaver(
+    {
+      pick: async () => ({ name: 'x.wav', bytes: new Uint8Array(1), file: disk('x.wav'), exact: true }),
+      write: async (file) => void written.push(file.name),
+      saveAs: async () => null,
+      canSaveToFolder: false,
+      saveToFolder: async () => null,
+    },
+    session,
+    1000,
+  )
+  assert.deepEqual(await saver.open(), { kind: 'added', name: 'x' })
+  assert.equal(session.openId, a.id)
+  assert.equal(saver.sourceOf(a.id), undefined)
+  session.endTake()
+  await saver.save(a.id, 'save')
+  assert.deepEqual(written, [])
+  const added = session.files.find((f) => f.id !== a.id)
+  assert.equal(added && saver.sourceOf(added.id)?.name, 'x.wav')
 })

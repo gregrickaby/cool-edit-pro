@@ -2,7 +2,7 @@
 // Export Raw. main.ts builds it with the session, the disk saver and the close prompt.
 
 import type { DiskSaver, SaveManyOutcome, SaveMode, SaveOutcome } from '../../application/disk-save.ts'
-import type { Session } from '../../application/session.ts'
+import { UnsavedFileError, type Session } from '../../application/session.ts'
 import { errorText } from '../../domain/error-text.ts'
 import type { CloseChoice } from './close-prompt.ts'
 
@@ -22,7 +22,7 @@ export interface FileCommandsDeps {
 }
 
 export interface FileCommands {
-  /** Opens a stored file. */
+  /** Opens a stored file. When the open file can't be saved first, rejects with an error that names both. */
   open: (id: string) => Promise<void>
   /** Deletes the open file after asking. */
   deleteOpen: () => Promise<void>
@@ -43,7 +43,13 @@ export function createFileCommands(deps: FileCommandsDeps): FileCommands {
 
   async function open(id: string) {
     deps.stopPlayback()
-    if (await session.open(id)) deps.fileOpened()
+    try {
+      if (await session.open(id)) deps.fileOpened()
+    } catch (e) {
+      const next = session.files.find((f) => f.id === id)?.name
+      if (!(e instanceof UnsavedFileError) || next === undefined) throw e
+      throw new Error(`Couldn’t open “${next}”: ${e.message}`, { cause: e })
+    }
     deps.render()
   }
 
@@ -137,8 +143,10 @@ export function createFileCommands(deps: FileCommandsDeps): FileCommands {
     deps.stopPlayback()
     const result = await diskSaver.open()
     if (result.kind === 'cancelled') return
-    deps.fileOpened()
-    setStatus(`Opened “${result.name}”.`)
+    if (result.kind === 'opened') {
+      deps.fileOpened()
+      setStatus(`Opened “${result.name}”.`)
+    } else setStatus(`Added “${result.name}” to the Files tab.`)
     deps.render()
   }
 

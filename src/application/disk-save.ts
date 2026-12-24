@@ -7,7 +7,8 @@ import type { Session } from './session.ts'
 /** How a save command picks its target. */
 export type SaveMode = 'save' | 'save-as' | 'save-copy'
 
-export type OpenResult = { kind: 'cancelled' } | { kind: 'opened'; name: string }
+/** `added` is a file that was imported and listed but not opened. */
+export type OpenResult = { kind: 'cancelled' } | { kind: 'opened' | 'added'; name: string }
 
 export type SaveOutcome =
   | { kind: 'cancelled' }
@@ -25,7 +26,7 @@ export type SaveManyOutcome =
       folder: { name: string; count: number } | null
     }
 
-type SessionPort = Pick<Session, 'importFile' | 'savedAudio' | 'openId'> & {
+type SessionPort = Pick<Session, 'importFile' | 'savedAudio'> & {
   readonly files: readonly { id: string; name: string }[]
 }
 
@@ -56,16 +57,18 @@ export class DiskSaver {
     this.#sources.delete(id)
   }
 
-  /** Picks an audio file, imports it, and remembers the file it came from when it's a WAV that saves back as it was. */
+  /**
+   * Picks an audio file, imports it, and remembers the file it came from when it's a WAV that saves back as it was,
+   * also for a file added without opening. An import that throws remembers nothing, even if it stored the file.
+   */
   async open(): Promise<OpenResult> {
     const pick = await this.#disk.pick(this.#maxBytes)
     if (!pick) return { kind: 'cancelled' }
     const { bytes } = pick
     const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
-    const name = await this.#session.importFile(pick.name, buffer)
-    const id = this.#session.openId
-    if (id && pick.file && pick.exact && isWavName(pick.file.name)) this.#sources.set(id, pick.file)
-    return { kind: 'opened', name }
+    const { name, id, opened } = await this.#session.importFile(pick.name, buffer)
+    if (pick.file && pick.exact && isWavName(pick.file.name)) this.#sources.set(id, pick.file)
+    return { kind: opened ? 'opened' : 'added', name }
   }
 
   /**

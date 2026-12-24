@@ -51,6 +51,8 @@ export interface FakeIndexedDB {
   restart(): void
   /** Every committed key of one object store. Throws if the database or the store doesn't exist. */
   keys(dbName: string, store: string): string[]
+  /** How many transactions `commit()` was called on. */
+  commits(): number
 }
 
 const fail = (name: string, message: string) => new DOMException(message, name)
@@ -75,6 +77,7 @@ export function fakeIndexedDB(): FakeIndexedDB {
   let life = 0
   let crashed = false
   let countdown = 0
+  let commits = 0
 
   const pump = () => {
     if (running) return
@@ -106,9 +109,11 @@ export function fakeIndexedDB(): FakeIndexedDB {
     const pending: { request: Request; run: () => unknown }[] = []
     const staged = new Map<string, Data>()
     const view = (s: string) => staged.get(s) ?? db.stores.get(s)!
+    let committing = false
 
     const tx: Tx & { error: DOMException | null; oncomplete: Handler; onabort: Handler; onerror: Handler } & {
       objectStore(name: string): unknown
+      commit(): void
     } = {
       life: conn.life,
       done: false,
@@ -141,12 +146,17 @@ export function fakeIndexedDB(): FakeIndexedDB {
           fire(tx.onabort, tx)
         })
       },
+      commit() {
+        if (tx.done || committing) throw fail('InvalidStateError', 'The transaction has finished.')
+        committing = true
+        commits++
+      },
       objectStore(name: string) {
         if (!scope.includes(name)) throw fail('NotFoundError', `${name} is not in this transaction.`)
 
         const add = (run: () => unknown) => {
           if (crashed || tx.life !== life) throw fail('InvalidStateError', 'The tab died.')
-          if (tx.done) throw fail('TransactionInactiveError', 'The transaction has finished.')
+          if (tx.done || committing) throw fail('TransactionInactiveError', 'The transaction has finished.')
           const r = request()
           pending.push({ request: r, run })
           return r
@@ -285,6 +295,7 @@ export function fakeIndexedDB(): FakeIndexedDB {
     crashAt(n) {
       countdown = n
     },
+    commits: () => commits,
     restart() {
       crashed = false
       countdown = 0

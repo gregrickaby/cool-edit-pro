@@ -212,8 +212,8 @@ export class Session {
 
   /**
    * Opens a saved file, after any effect still running. Returns false if it no longer exists, or while an insert take
-   * records. An edit made to the open file while `id` is read is saved, and `id` read again, before it loads. Throws
-   * `UnsavedFileError` when a save fails.
+   * is fixed on the open one. An edit made to the open file while `id` is read is saved, and `id` read again, before it
+   * loads. Throws `UnsavedFileError` when a save fails.
    */
   async open(id: string): Promise<boolean> {
     if (this.recordingTake) return false
@@ -396,19 +396,19 @@ export class Session {
   }
 
   /**
-   * Fixes where the take being recorded goes: into the open file at the cursor or selection and channels as they are
-   * now, or as a new take. Until `finishRecording` or `endTake`, an insert take blocks edits, Undo and file changes.
+   * Fixes where a take goes, when Record is pressed: into the open file at the cursor or selection and channels as
+   * they are now, or as a new take. Until `finishRecording` or `endTake`, an insert take blocks edits, Undo and file changes.
    */
   startTake(mode: TakeMode): void {
     this.#take = this.#target(mode)
   }
 
-  /** Drops the take fixed by `startTake`, for a recording that ended without `finishRecording`. */
+  /** Drops the take fixed by `startTake`, for one that never started or ended without `finishRecording`. */
   endTake(): void {
     this.#take = null
   }
 
-  /** Whether an insert take is recording into the open file. */
+  /** Whether an insert take is fixed on the open file, from the Record press until the take is kept or dropped. */
   get recordingTake(): boolean {
     return this.#take?.kind === 'insert'
   }

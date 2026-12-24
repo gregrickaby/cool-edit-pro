@@ -335,9 +335,15 @@ const transport = new Transport({
     return session.recordFormat(takeMode(mode))
   },
   live: {
-    start: (channels, mode) => {
+    arm: (mode) => {
       session.startTake(takeMode(mode))
       updateButtons()
+    },
+    disarm: () => {
+      session.endTake()
+      updateButtons()
+    },
+    start: (channels, mode) => {
       takeSaver.begin({ ...session.recordFormat(takeMode(mode)), channels })
       if (!displayPrefs.liveUpdate) return
       const take = new LiveTake(channels)

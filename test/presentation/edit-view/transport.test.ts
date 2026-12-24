@@ -406,6 +406,107 @@ test('recording works without a live hook', async () => {
   assert.equal(t.recording, false)
 })
 
+/** A transport whose live hooks log each arm, start and disarm. */
+function armLog(extra: Partial<TransportOptions> = {}) {
+  const log: string[] = []
+  const t = transport({
+    live: {
+      arm: (mode) => void log.push(`arm ${mode}`),
+      disarm: () => void log.push('disarm'),
+      start: () => void log.push('start'),
+      push: () => {},
+      end: () => {},
+    },
+    ...extra,
+  })
+  return { t, log }
+}
+
+async function pressAndWait(t: Transport) {
+  t.toggleRecord()
+  await settle()
+  audio.release()
+  await settle()
+}
+
+test('Rec arms with the record mode before the mic is ready, and before the take starts', async () => {
+  const { t, log } = armLog()
+  t.setRecordMode('insert')
+  t.toggleRecord()
+  assert.deepEqual(log, ['arm insert'])
+  await settle()
+  audio.release()
+  await settle()
+  audio.grant()
+  await settle()
+  assert.deepEqual(log, ['arm insert', 'start'])
+  t.stop()
+})
+
+test('Rec with the mic already open arms then starts, without disarming', async () => {
+  const { t, log } = armLog()
+  await ready(t)
+  const opened = t.openMic()
+  await settle()
+  audio.grant()
+  await opened
+  t.toggleRecord()
+  await settle()
+  assert.deepEqual(log, ['arm new', 'start'])
+  t.stop()
+})
+
+const cancels = [
+  { name: 'Stop', cancel: (t: Transport) => t.stop() },
+  { name: 'Rec again', cancel: (t: Transport) => t.toggleRecord() },
+]
+
+for (const { name, cancel } of cancels) {
+  test(`${name} during the wait disarms once and never starts`, async () => {
+    const { t, log } = armLog()
+    await pressAndWait(t)
+    cancel(t)
+    assert.deepEqual(log, ['arm new', 'disarm'])
+    audio.grant()
+    await settle()
+    assert.deepEqual(log, ['arm new', 'disarm'])
+  })
+}
+
+test('a rejected mic prompt disarms once and never starts', async () => {
+  const { t, log } = armLog()
+  await pressAndWait(t)
+  audio.reject(new Error('Permission denied'))
+  await settle()
+  assert.deepEqual(log, ['arm new', 'disarm'])
+})
+
+test('a mic open at another sample rate disarms once and never starts', async () => {
+  const { t, log } = armLog()
+  await ready(t)
+  t.toggleMonitor()
+  await settle()
+  format.sampleRate = 22050
+  t.toggleRecord()
+  await settle()
+  audio.grant()
+  await settle()
+  assert.deepEqual(log, ['arm new', 'disarm'])
+})
+
+test('a cancelled press does not disarm the press that follows it', async () => {
+  const { t, log } = armLog()
+  await pressAndWait(t)
+  t.toggleRecord()
+  t.toggleRecord()
+  await settle()
+  assert.deepEqual(log, ['arm new', 'disarm', 'arm new'])
+  audio.grant()
+  await settle()
+  assert.deepEqual(log, ['arm new', 'disarm', 'arm new', 'start'])
+  t.stop()
+})
+
 test('arming is true only while Rec waits on the mic prompt', async () => {
   const t = transport()
   await ready(t)

@@ -51,6 +51,10 @@ export interface TransportOptions {
   busy?: (on: boolean) => void
   /** Told about a take as it records, so the view can draw it before Stop. */
   live?: {
+    /** Record was pressed for a take in this mode, before any wait for the mic. */
+    arm?: (mode: RecordMode) => void
+    /** An armed take ended without `start`: it was cancelled, or the mic failed. */
+    disarm?: () => void
     /** A take started, in this mode, with this many channels per block. */
     start: (channels: 1 | 2, mode: RecordMode) => void
     /** A block arrived, one array per channel; also the blocks that arrive after Stop until the take is kept. */
@@ -329,6 +333,7 @@ export class Transport {
   #cancelArming() {
     this.#recRun++
     this.#arming = false
+    this.#o.live?.disarm?.()
   }
 
   /**
@@ -523,28 +528,37 @@ export class Transport {
     this.stopPlayback()
     this.stopPreview()
     const want = this.#o.recordFormat(this.#mode)
-    if (this.#opening || this.#micDiffers(want)) {
-      const run = ++this.#recRun
-      this.#arming = true
-      try {
+    const waits = this.#opening !== null || this.#micDiffers(want)
+    const run = ++this.#recRun
+    this.#arming = waits
+    this.#o.live?.arm?.(this.#mode)
+    let ready = false
+    try {
+      if (waits) {
         try {
-          await this.openMic()
-        } catch (e) {
-          // A device picked since that open asked for its mic is still to be tried.
-          if (!this.#opening && this.#askedDevice === this.#deviceId) throw e
+          try {
+            await this.openMic()
+          } catch (e) {
+            // A device picked since that open asked for its mic is still to be tried.
+            if (!this.#opening && this.#askedDevice === this.#deviceId) throw e
+          }
+          // The open waited for may have been in flight already, for another format or device, with a picked device's
+          // open queued behind it. Only the channels or a picked device can be put right here: a new rate needs a new
+          // audio context, which iOS resumes only inside a tap.
+          const sameRate = (this.#micFormat?.sampleRate ?? this.#ctx?.sampleRate) === want.sampleRate
+          if (run === this.#recRun && sameRate && (this.#opening || this.#micDiffers(want))) await this.openMic()
+        } finally {
+          if (run === this.#recRun) this.#arming = false
         }
-        // The open waited for may have been in flight already, for another format or device, with a picked device's
-        // open queued behind it. Only the channels or a picked device can be put right here: a new rate needs a new
-        // audio context, which iOS resumes only inside a tap.
-        const sameRate = (this.#micFormat?.sampleRate ?? this.#ctx?.sampleRate) === want.sampleRate
-        if (run === this.#recRun && sameRate && (this.#opening || this.#micDiffers(want))) await this.openMic()
-      } finally {
-        if (run === this.#recRun) this.#arming = false
+        if (run !== this.#recRun) return
+        if (this.#micFormat?.sampleRate !== want.sampleRate) {
+          return this.#o.status('The mic opened at another sample rate. Press Record again.')
+        }
       }
-      if (run !== this.#recRun) return
-      if (this.#micFormat?.sampleRate !== want.sampleRate) {
-        return this.#o.status('The mic opened at another sample rate. Press Record again.')
-      }
+      ready = true
+    } finally {
+      // A cancelled press was disarmed by `#cancelArming`, and a newer press may be armed by now.
+      if (!ready && run === this.#recRun) this.#o.live?.disarm?.()
     }
     this.#chunks = []
     this.#o.live?.start(this.#micFormat!.channels, this.#mode)

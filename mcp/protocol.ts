@@ -1,7 +1,7 @@
 // The MCP stdio protocol: JSON-RPC 2.0, one message per line.
 import { callTool, toolList } from './tools.ts'
 
-const SERVER_INFO = { name: 'cool-edit-pro', version: '1.0.0' }
+const SERVER_INFO = { name: 'cool-edit-pro', version: '1.1.0' }
 const DEFAULT_PROTOCOL = '2025-06-18'
 
 type Id = string | number | null

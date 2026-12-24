@@ -496,12 +496,17 @@ export class Transport {
       this.#arming = true
       try {
         await this.openMic()
-        // The open waited for may have been in flight already, for another format.
-        if (run === this.#recRun && this.#micDiffers(want)) await this.openMic()
+        // The open waited for may have been in flight already, for another format. Only the channels can be put right
+        // here: a new rate needs a new audio context, which iOS resumes only inside a tap.
+        const sameRate = this.#micFormat?.sampleRate === want.sampleRate
+        if (run === this.#recRun && sameRate && this.#micDiffers(want)) await this.openMic()
       } finally {
         if (run === this.#recRun) this.#arming = false
       }
       if (run !== this.#recRun) return
+      if (this.#micFormat?.sampleRate !== want.sampleRate) {
+        return this.#o.status('The mic opened at another sample rate. Press Record again.')
+      }
     }
     this.#chunks = []
     this.#o.live?.start(this.#micFormat!.channels, this.#mode)

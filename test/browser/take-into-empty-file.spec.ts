@@ -15,6 +15,7 @@ const test = base.extend<{ consoleErrors: void }>({
 })
 
 const emptyFormat = { sampleRate: 22050, bits: 32, channels: 1 }
+const takeFormat = { sampleRate: 48000, bits: 32, channels: 1 }
 
 interface Meta {
   name: string
@@ -63,16 +64,15 @@ async function storedBlocks(page: Page): Promise<string[][]> {
 /** The Files tab's names, sorted, since the list is in order of last change. */
 const listed = async (page: Page) => (await page.locator('#files .file .name').allTextContents()).toSorted()
 
-/** File > New at 22050 Hz mono. */
-async function newEmptyFile(page: Page): Promise<void> {
-  await firstVisit(page)
+/** File > New at `sampleRate`, mono. */
+async function newEmptyFile(page: Page, sampleRate: number): Promise<void> {
   await menu(page, 'File', /^New/)
   const dialog = page.getByRole('dialog', { name: 'New Waveform' })
-  await dialog.locator('input[data-id="321"]').fill(String(emptyFormat.sampleRate))
+  await dialog.locator('input[data-id="321"]').fill(String(sampleRate))
   await dialog.locator('input[data-id="107"]').check()
   await dialog.getByRole('button', { name: 'OK', exact: true }).click()
   await expect(dialog).toBeHidden()
-  await expect(page.locator('#st-format')).toHaveText('22050 · 32-bit · Mono')
+  await expect(page.locator('#st-format')).toHaveText(`${sampleRate} · 32-bit · Mono`)
   await expect(page.locator('#len')).toHaveText('0:00.000')
 }
 
@@ -86,21 +86,26 @@ async function record(page: Page, clock: string, atLeast: number): Promise<void>
 }
 
 test('records into the armed track as a new file, leaving the open empty file empty', async ({ page }) => {
-  await newEmptyFile(page)
+  await firstVisit(page)
+  await newEmptyFile(page, emptyFormat.sampleRate)
+  // The last New sets the format of new recordings.
+  await newEmptyFile(page, takeFormat.sampleRate)
+  await page.locator('#files .file .name', { hasText: 'Untitled 1' }).click()
+  await expect(page.locator('#st-format')).toHaveText('22050 · 32-bit · Mono')
   await menu(page, 'View', /^Multitrack View/)
   const arm = page.getByTitle('Record Arm').first()
   await arm.click()
   await expect(arm).toHaveAttribute('aria-pressed', 'true')
 
   await record(page, '#time', 1)
-  await expect(page.locator('#status')).toHaveText('Recorded “Take 2” into the armed tracks.')
+  await expect(page.locator('#status')).toHaveText('Recorded “Take 3” into the armed tracks.')
 
   const check = async () => {
-    expect(await listed(page)).toEqual(['Take 2', 'Untitled 1'])
-    await expect.poll(() => storedBlocks(page)).toEqual([['Take 2'], []])
+    expect(await listed(page)).toEqual(['Take 3', 'Untitled 1', 'Untitled 2'])
+    await expect.poll(() => storedBlocks(page)).toEqual([['Take 3'], []])
     const [take, empty] = await storedFiles(page)
     expect(empty).toMatchObject({ name: 'Untitled 1', seconds: 0, format: emptyFormat })
-    expect(take).toMatchObject({ name: 'Take 2', format: emptyFormat })
+    expect(take).toMatchObject({ name: 'Take 3', format: takeFormat })
     expect(take.seconds).toBeGreaterThan(0.5)
   }
   await check()
@@ -111,7 +116,8 @@ test('records into the armed track as a new file, leaving the open empty file em
 })
 
 test('records into the open empty file in the Edit View', async ({ page }) => {
-  await newEmptyFile(page)
+  await firstVisit(page)
+  await newEmptyFile(page, emptyFormat.sampleRate)
   const len = page.locator('#len')
 
   // The fake microphone beeps about once a second, so a take this long holds a beep.

@@ -28,7 +28,8 @@ export interface FileCommands {
   deleteOpen: () => Promise<void>
   /** Closes the open file, asking whether to save it first. */
   closeOpen: () => Promise<void>
-  /** Closes the files selected in the Files tab, asking once whether to save them all. All close, or none. */
+  /** Closes the files selected in the Files tab, asking once whether to save them all. A cancelled or failed save closes none. Removing stops at the first file that an
+   * insert take or a failed remove blocks, and the files before it stay closed. */
   closeFiles: (ids: readonly string[]) => Promise<void>
   /** File > Open: reads a file from disk. */
   openFromDisk: () => Promise<void>

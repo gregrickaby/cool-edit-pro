@@ -48,7 +48,7 @@ const audio = { contexts: [] as FakeContext[], release: () => {}, grant: () => {
 
 class FakeContext {
   state = 'running'
-  sampleRate = 48000
+  sampleRate: number
   currentTime = 0
   destination = new FakeNode()
   sources: FakeSource[] = []
@@ -59,7 +59,8 @@ class FakeContext {
         audio.release = resolve
       }),
   }
-  constructor() {
+  constructor(options?: { sampleRate?: number }) {
+    this.sampleRate = options?.sampleRate ?? 48000
     audio.contexts.push(this)
   }
   createBuffer = () => ({ copyToChannel() {} })
@@ -328,6 +329,34 @@ test('Stop while the mic opens a second time cancels the recording', async () =>
   assert.equal(audio.prompts, 2)
   assert.equal(t.recording, false)
   assert.equal(t.arming, false)
+})
+
+test('Rec during a mic open at another sample rate records nothing until it is pressed again', async () => {
+  const status: string[] = []
+  const t = transport({ status: (text) => void status.push(text) })
+  await ready(t)
+  t.toggleMonitor()
+  await settle()
+  format.sampleRate = 22050
+  t.toggleRecord()
+  await settle()
+  audio.grant()
+  await settle()
+  assert.equal(t.recording, false)
+  assert.equal(t.arming, false)
+  assert.equal(audio.prompts, 1)
+  assert.equal(status.at(-1), 'The mic opened at another sample rate. Press Record again.')
+
+  t.toggleRecord()
+  await settle()
+  audio.release()
+  await settle()
+  audio.grant()
+  await settle()
+  assert.equal(t.recording, true)
+  assert.equal(audio.prompts, 2)
+  assert.equal(audio.contexts.at(-1)?.sampleRate, 22050)
+  t.stop()
 })
 
 test('Rec at another sample rate closes the old audio context, and a close that fails is ignored', async () => {

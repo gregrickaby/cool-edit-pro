@@ -12,7 +12,7 @@ export interface TabScreenView {
 
 const REFUSED: Record<Exclude<RefusalReason, 'save-failed'>, string> = {
   recording: 'The other tab is recording. Stop the recording there, then click Use Here again.',
-  busy: 'The other tab is still working on something. When it finishes, click Use Here again.',
+  busy: 'The other tab is still working on something, or has a recorded script to add or clear. Finish it there, then click Use Here again.',
   starting: 'The other tab is still starting. Wait a moment, then click Use Here again.',
   moving: 'The app is already moving to another tab.',
 }
@@ -34,9 +34,11 @@ export function tabScreenView(state: TabState): TabScreenView | null {
       return { text: 'Saving in the other tab…', button: 'waiting' }
     case 'slow':
       return {
-        text: 'The other tab is taking a long time to save. The app moves here when it finishes. Click Use Here to ask again, or close the other tab.',
+        text: "The other tab is taking a long time to save. The app moves here when it finishes. Click Use Here to ask again, or close the other tab, which loses what it hasn't saved.",
         button: 'ready',
       }
+    case 'loading':
+      return { text: 'Opening the app here…', button: 'waiting' }
     case 'failed':
       return {
         title: 'Cool Edit Pro couldn’t load',

@@ -67,7 +67,7 @@ The app can stay in the other tab. The message says why:
 - **It didn't answer.** Close the other tab, then click **Use Here** again.
 - **It's taking a long time to save.** A long file can take a while, and the app moves when the save finishes. You can click **Use Here** to ask again. If it never finishes, close the other tab, which loses what it hadn't saved.
 
-If the app can't load, the message says why. Reload the page to try again.
+If the app can't load, the message says why. Reload the page to try again, or click **Use Here** in another tab.
 
 Some browsers can't tell whether another tab is open. In those, don't work in two tabs at once, since one can overwrite the other's work.
 

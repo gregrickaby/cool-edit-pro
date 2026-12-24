@@ -27,6 +27,12 @@ test('a script playing, being recorded or not yet added to a collection is busy'
   assert.equal(scriptsBusy({ active: false }, { ...idle, pending: {} }), true)
 })
 
+test('the running app never says it is starting', () => {
+  // The type check holds this: `OneTab` itself refuses while the app starts.
+  const refusal: 'recording' | 'busy' | null = runningApp(deps()).refusal()
+  assert.equal(refusal, null)
+})
+
 test('anything a saver has waiting is pending', () => {
   assert.equal(runningApp(deps({ savers: [saver(false), saver(false)] })).pending(), false)
   assert.equal(runningApp(deps({ savers: [saver(false), saver(true)] })).pending(), true)

@@ -20,6 +20,8 @@ async function settle(): Promise<void> {
 interface Page {
   tab: OneTab
   starts: number
+  reloads: number
+  states: TabState['kind'][]
   /** Unloads the page: it hears nothing more and lets the lock go. */
   close: () => void
   /** Stops the page hearing the others, until the returned function is called. */
@@ -40,7 +42,9 @@ function browser() {
     holder = next.page
     next.grant(true)
   }
+  const posted: { kind: string; id: string }[] = []
   return {
+    posted,
     open(app: Partial<RunningApp> = {}, start?: () => Promise<RunningApp>): Page {
       const page = { dead: false, hear: (_message: unknown) => {} }
       pages.push(page)
@@ -68,6 +72,7 @@ function browser() {
         },
         channel: {
           post: (message) => {
+            posted.push(message as { kind: string; id: string })
             for (const other of pages) if (other !== page) setImmediate(() => void (other.dead || other.hear(message)))
           },
           onMessage: (fn) => (page.hear = fn),
@@ -85,12 +90,17 @@ function browser() {
           result.starts++
           return start ? start() : running
         },
-        reload: close,
-        onState: () => {},
+        reload: () => {
+          result.reloads++
+          close()
+        },
+        onState: (state) => void result.states.push(state.kind),
       })
       const result: Page = {
         tab,
         starts: 0,
+        reloads: 0,
+        states: [],
         close,
         deafen: () => {
           const heard = page.hear
@@ -236,12 +246,128 @@ test('a handover to an app that fails to load ends on the same state', async () 
   assert.deepEqual(asker.tab.state, { kind: 'failed', detail: 'No script.' })
 })
 
-test('the three messages between tabs are read', () => {
+test('a tab whose app failed to load hands the lock to the tab that asks', async () => {
+  const b = browser()
+  const broken = b.open({}, () => Promise.reject(new Error('No script.')))
+  await broken.tab.open()
+  const asker = b.open()
+  void asker.tab.open()
+  await b.advance(OPEN_WAIT_MS)
+  void asker.tab.useHere()
+  await settle()
+  assert.equal(broken.reloads, 1)
+  assert.equal(kind(broken), 'leaving')
+  assert.equal(kind(asker), 'active')
+})
+
+test('the tab says it is loading once the lock arrives, but never on open', async () => {
+  const b = browser()
+  let loaded: (app: RunningApp) => void = noop
+  const holder = b.open()
+  void holder.tab.open()
+  await settle()
+  const asker = b.open({}, () => new Promise((resolve) => (loaded = resolve)))
+  void asker.tab.open()
+  await b.advance(OPEN_WAIT_MS)
+  void asker.tab.useHere()
+  await settle()
+  assert.equal(kind(asker), 'loading')
+  loaded({ refusal: () => null, pending: () => false, flush: async () => {} })
+  await settle()
+  assert.equal(kind(asker), 'active')
+  assert.equal(holder.states.includes('loading'), false)
+})
+
+test('a second request that crosses the refusal is ignored', async () => {
+  const b = browser()
+  let fail: (e: Error) => void = noop
+  let flushes = 0
+  const holder = b.open({
+    flush: () => {
+      flushes++
+      return new Promise<void>((_, reject) => (fail = reject))
+    },
+  })
+  void holder.tab.open()
+  await settle()
+  const asker = b.open()
+  void asker.tab.open()
+  await b.advance(OPEN_WAIT_MS)
+  void asker.tab.useHere()
+  await settle()
+  await b.advance(SAVE_WAIT_MS)
+  // The save fails while the second request is on its way.
+  void asker.tab.useHere()
+  fail(new Error('full'))
+  await settle()
+  assert.equal(kind(asker), 'refused')
+  assert.equal(flushes, 1)
+  assert.equal(holder.reloads, 0)
+})
+
+test('a tab that closes during the save takes its request back', async () => {
+  const { b, save, holder, asker } = await saving()
+  asker.tab.cancel()
+  await settle()
+  assert.equal(kind(asker), 'elsewhere')
+  assert.equal(b.posted.filter((m) => m.kind === 'cancel').length, 1)
+  save.finish()
+  await settle()
+  assert.equal(holder.reloads, 0)
+  assert.equal(kind(holder), 'active')
+})
+
+test('a request made while a cancelled save runs takes that save over', async () => {
+  const b = browser()
+  const save = heldSave()
+  let flushes = 0
+  const holder = b.open({
+    flush: () => {
+      flushes++
+      return save.flush()
+    },
+  })
+  void holder.tab.open()
+  await settle()
+  const first = b.open()
+  void first.tab.open()
+  await b.advance(OPEN_WAIT_MS)
+  const second = b.open()
+  void second.tab.open()
+  await b.advance(OPEN_WAIT_MS)
+  void first.tab.useHere()
+  await settle()
+  first.tab.cancel()
+  first.close()
+  await settle()
+  void second.tab.useHere()
+  await settle()
+  assert.equal(kind(second), 'saving')
+  assert.equal(b.posted.filter((m) => m.kind === 'yes').length, 2)
+  assert.equal(flushes, 1)
+  save.finish()
+  await settle()
+  assert.equal(holder.reloads, 1)
+  assert.equal(kind(second), 'active')
+})
+
+test('no cancel is sent without a request, or once the lock is granted', async () => {
+  const { b, save, holder, asker } = await saving()
+  holder.tab.cancel()
+  save.finish()
+  await settle()
+  asker.tab.cancel()
+  assert.equal(kind(asker), 'active')
+  assert.equal(b.posted.filter((m) => m.kind === 'cancel').length, 0)
+})
+
+test('the messages between tabs are read', () => {
   for (const message of [
     { kind: 'ask', id: 'a', expiresMs: 5 },
     { kind: 'yes', id: 'a' },
     { kind: 'no', id: 'a', reason: 'busy' },
     { kind: 'no', id: 'a', reason: 'save-failed', detail: 'full' },
+    { kind: 'cancel', id: 'a' },
   ])
     assert.deepEqual(parseTabMessage(message), message)
 })
@@ -260,6 +386,8 @@ test('anything else on the channel is ignored', () => {
     { kind: 'yes', id: 'a'.repeat(101) },
     { kind: 'no', id: 'a', reason: 'because' },
     { kind: 'no', id: 'a', reason: 'busy', detail: 7 },
+    { kind: 'cancel' },
+    { kind: 'cancel', id: 7 },
     { kind: 'reload', id: 'a' },
   ])
     assert.equal(parseTabMessage(data), null)

@@ -18,6 +18,7 @@ test('each state has its text and button', () => {
     text: "The other tab didn't answer. Close it, then click Use Here again.",
     button: 'ready',
   })
+  assert.deepEqual(tabScreenView({ kind: 'loading' }), { text: 'Opening the app here…', button: 'waiting' })
   assert.deepEqual(tabScreenView({ kind: 'leaving' }), { text: 'Moving the app to another tab…', button: 'hidden' })
 })
 
@@ -30,7 +31,7 @@ test('a refusal says why, with the save error when there is one', () => {
   )
   assert.equal(
     text({ kind: 'refused', reason: 'busy' }),
-    'The other tab is still working on something. When it finishes, click Use Here again.',
+    'The other tab is still working on something, or has a recorded script to add or clear. Finish it there, then click Use Here again.',
   )
   assert.equal(
     text({ kind: 'refused', reason: 'starting' }),
@@ -49,7 +50,7 @@ test('a refusal says why, with the save error when there is one', () => {
 
 test('a long save keeps Use Here working, and a failed load says to reload', () => {
   assert.deepEqual(tabScreenView({ kind: 'slow' }), {
-    text: 'The other tab is taking a long time to save. The app moves here when it finishes. Click Use Here to ask again, or close the other tab.',
+    text: "The other tab is taking a long time to save. The app moves here when it finishes. Click Use Here to ask again, or close the other tab, which loses what it hasn't saved.",
     button: 'ready',
   })
   assert.deepEqual(tabScreenView({ kind: 'failed', detail: 'No script.' }), {

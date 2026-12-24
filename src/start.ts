@@ -34,6 +34,9 @@ const oneTab: OneTab = new OneTab({
   onState: showTabScreen,
 })
 
+// A closing page takes its request back, so the tab with the app doesn't reload for nobody.
+window.addEventListener('pagehide', () => oneTab.cancel())
+
 // A page from the back/forward cache no longer holds the lock.
 window.addEventListener('pageshow', (e) => {
   if (e.persisted) location.reload()

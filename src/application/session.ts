@@ -95,8 +95,8 @@ type TakeTarget =
   | { kind: 'new'; format: SampleFormat }
 
 /**
- * The open file's pending edit couldn't be saved, so no other file was opened, and only a finished take is still
- * stored. `cause` says why.
+ * The open file's pending edit couldn't be saved, so no other file was opened. A new file already stored by then, such
+ * as a finished take, stays listed. `cause` says why.
  */
 export class UnsavedFileError extends Error {
   constructor(name: string, cause: unknown) {
@@ -204,12 +204,16 @@ export class Session {
     }
   }
 
-  /** Opens a saved file, after any effect still running. Returns false if it no longer exists. */
+  /**
+   * Opens a saved file, after any effect still running. Returns false if it no longer exists, or while an insert take
+   * records.
+   */
   async open(id: string): Promise<boolean> {
     if (this.recordingTake) return false
     await this.#saveOpen()
     const rec = await this.#d.store.get(id)
-    if (!rec) return false
+    // A take can start during the awaits above.
+    if (!rec || this.recordingTake) return false
     this.openId = id
     this.#load(rec.audio)
     if (!this.files.some((f) => f.id === id)) await this.refresh()
@@ -218,18 +222,31 @@ export class Session {
 
   /**
    * Saves new audio as a file and opens it. Throws before storing anything while an insert take records, or when the
-   * open file can't be saved, so a failed try uses no storage.
+   * open file can't be saved. After the new file is stored, it stays listed but not open if an insert take has started,
+   * or if an edit made meanwhile to the open file can't be saved, which also throws.
    */
   async create(name: string, audio: Audio): Promise<FileMeta> {
-    if (this.recordingTake) throw new Error('Stop recording first.')
+    this.#refuseDuringTake()
     await this.#saveOpen()
+    // Again, since a take can start during the save.
+    this.#refuseDuringTake()
     return this.#store(name, audio)
   }
 
-  /** Stores audio as a new file, then opens it. */
+  #refuseDuringTake(): void {
+    if (this.recordingTake) throw new Error('Stop recording first.')
+  }
+
+  /** Stores audio as a new file, then opens it, or only lists it when it can't open. */
   async #store(name: string, audio: Audio): Promise<FileMeta> {
     const rec = await this.#d.store.create(name, audio)
-    await this.open(rec.id)
+    try {
+      if (!(await this.open(rec.id))) await this.refresh()
+    } catch (e) {
+      // A failed list read must not take the place of the error from `open`.
+      await this.refresh().catch(() => undefined)
+      throw e
+    }
     return rec
   }
 
@@ -262,12 +279,12 @@ export class Session {
     return this.#d.defaultFormat
   }
 
-  /** Decodes a picked audio file and opens it. Returns the new file's name. */
-  async importFile(fileName: string, bytes: ArrayBuffer): Promise<string> {
+  /** Decodes a picked audio file and opens it. Returns the new file's name and id, and whether it opened. */
+  async importFile(fileName: string, bytes: ArrayBuffer): Promise<{ name: string; id: string; opened: boolean }> {
     const audio = await this.#d.files.decode(bytes, this.#d.defaultFormat.sampleRate)
     const name = fileName.replace(/\.[^.]+$/, '')
-    await this.create(name, audio)
-    return name
+    const { id } = await this.create(name, audio)
+    return { name, id, opened: this.openId === id }
   }
 
   /**

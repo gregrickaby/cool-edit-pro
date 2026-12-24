@@ -151,6 +151,13 @@ test('import opens a file from disk and reports it, or does nothing when cancell
   assert.deepEqual(none.log, ['stop', 'diskOpen'])
 })
 
+test('import says a file it could not open was added to the Files tab', async () => {
+  const s = setup({ diskOpen: { kind: 'added', name: 'song' } })
+  await s.files.openFromDisk()
+  assert.deepEqual(s.log, ['stop', 'diskOpen', 'render'])
+  assert.deepEqual(s.status, ['Added “song” to the Files tab.'])
+})
+
 test('save reports a write or a download, and resolves what happened', async () => {
   const written = setup()
   assert.equal(await written.files.save('save'), 'written')

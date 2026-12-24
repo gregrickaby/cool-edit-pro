@@ -143,8 +143,10 @@ export function createFileCommands(deps: FileCommandsDeps): FileCommands {
     deps.stopPlayback()
     const result = await diskSaver.open()
     if (result.kind === 'cancelled') return
-    deps.fileOpened()
-    setStatus(`Opened “${result.name}”.`)
+    if (result.kind === 'opened') {
+      deps.fileOpened()
+      setStatus(`Opened “${result.name}”.`)
+    } else setStatus(`Added “${result.name}” to the Files tab.`)
     deps.render()
   }
 

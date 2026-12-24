@@ -425,8 +425,10 @@ test('liveLayout: a 44.1 kHz stereo file follows its channel choice, and a new t
 
 test('importFile keeps the decoded format and names the file without its extension', async () => {
   const { session, decoded } = setup()
-  const name = await session.importFile('voice.take.mp3', new ArrayBuffer(8))
+  const { name, id, opened } = await session.importFile('voice.take.mp3', new ArrayBuffer(8))
   assert.equal(name, 'voice.take')
+  assert.equal(id, session.openId)
+  assert.equal(opened, true)
   assert.deepEqual(decoded, [{ bytes: 8, fallbackRate: SR }])
   assert.equal(session.openFile?.name, 'voice.take')
   assert.deepEqual(session.editor.format, { sampleRate: 44100, bits: 16, channels: 2 })
@@ -1428,4 +1430,80 @@ test('an autosave of a file removed elsewhere is not reported as saved', async (
   await s.session.flush()
   assert.equal(saved, 0)
   assert.equal(s.session.savePending, false)
+})
+
+test('create stores nothing when an insert take starts while the open file is saving', async () => {
+  const { session, store } = setup()
+  const a = await session.create('A', mono(1, 2))
+  const save = store.save.bind(store)
+  let release: (() => void) | undefined
+  const held = new Promise<void>((r) => (release = r))
+  store.save = async (rec) => {
+    await held
+    return save(rec)
+  }
+  session.editor.select(0, 1)
+  session.editor.delete()
+  const created = session.create('C', mono(5))
+  session.startTake('insert')
+  release?.()
+  await assert.rejects(created, /^Error: Stop recording first\.$/)
+  assert.deepEqual(
+    (await store.list()).map((f) => f.name),
+    ['A'],
+  )
+  assert.equal(session.openId, a.id)
+})
+
+test('open leaves the open file in place when an insert take starts while the other is being read', async () => {
+  const { session, store } = setup()
+  const b = await session.create('B', mono(5))
+  const a = await session.create('A', mono(1, 2))
+  const get = store.get.bind(store)
+  store.get = async (id) => {
+    const rec = await get(id)
+    session.startTake('insert')
+    return rec
+  }
+  assert.equal(await session.open(b.id), false)
+  assert.equal(session.openId, a.id)
+  const result = await session.finishRecording([block([9])], 'insert')
+  assert.equal(result.kind, 'inserted')
+  assert.deepEqual(Array.from(session.editor.data[0]), [9, 1, 2])
+})
+
+test('a new file stored before the open one fails to save is listed', async () => {
+  const s = await unsavedSession()
+  const create = s.store.create.bind(s.store)
+  s.store.create = async (name, audio) => {
+    s.edit()
+    s.state.full = true
+    return create(name, audio)
+  }
+  await assert.rejects(s.session.create('C', mono(5)), unsavedA)
+  assert.deepEqual(s.session.files.map((f) => f.name).toSorted(), ['A', 'C'])
+  assert.equal(s.session.openId, s.id)
+})
+
+test('a take kept while the open file cannot be saved is listed at once', async () => {
+  const s = await unsavedSession()
+  let shown: string[] = []
+  s.session.onFilesChanged = () => (shown = s.session.files.map((f) => f.name).toSorted())
+  s.edit()
+  s.state.full = true
+  await assert.rejects(s.session.finishRecording([[new Float32Array([1])]], 'new'), unsavedA)
+  assert.deepEqual(shown, ['A', 'Take 2'])
+})
+
+test('a new file that cannot be read back after storing is still listed', async () => {
+  const { session, store } = setup()
+  const error = new Error('The file could not be read.')
+  store.get = async () => {
+    throw error
+  }
+  await assert.rejects(session.create('A', mono(1)), (e) => e === error)
+  assert.deepEqual(
+    session.files.map((f) => f.name),
+    ['A'],
+  )
 })

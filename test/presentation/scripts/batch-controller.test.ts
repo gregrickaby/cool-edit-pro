@@ -118,3 +118,39 @@ test('a failed reopen is reported and the batch still cleans up', async () => {
   assert.equal(t.scriptsSession.playing, false)
   assert.equal(t.closed(), 1)
 })
+
+test('a file imported but not opened is not saved or closed in place of the open one', async () => {
+  const log: string[] = []
+  const session = {
+    busy: false,
+    openId: 'mine',
+    files: [],
+    editor: { audio: {} },
+    importFile: async () => ({ name: 'x', id: 'new', opened: false }),
+    removeFile: async (id: string) => void log.push(`remove ${id}`),
+    open: async () => false,
+  }
+  const batch = createBatchController({
+    session,
+    scriptsSession: { title: '', pending: null, playing: false },
+    sessionFiles: { download: (name: string) => void log.push(`download ${name}`) },
+    scriptHostDeps: { alert: () => {} },
+    multitrackShown: () => false,
+    encodeWav: () => new Uint8Array(),
+    stopPlayback: () => {},
+    openProcessing: () => ({ progress: () => {}, close: () => {} }),
+    fileOpened: () => {},
+    render: () => {},
+    refreshScripts: () => {},
+    setStatus: () => {},
+  } as unknown as BatchControllerDeps)
+  await batch.start({
+    script: { title: 'Fade', lines: [] },
+    files: [{ name: 'x.wav', read: async () => new Uint8Array(1) }],
+    template: '*.wav',
+    format: {},
+    folder: null,
+    overwrite: false,
+  } as unknown as BatchRequest)
+  assert.deepEqual(log, [])
+})

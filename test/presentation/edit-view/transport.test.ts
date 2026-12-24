@@ -656,3 +656,46 @@ for (const [name, failure, message] of [
     assert.equal(t.arming, false)
   })
 }
+
+/** What a browser rejects with when the picked device is gone: no message. */
+const gone = () => Object.assign(new Error(''), { name: 'OverconstrainedError', constraint: 'deviceId' })
+
+const notConnected = 'The selected microphone is not connected. Pick another in Options > Device Order.'
+
+for (const [name, press] of [
+  ['Rec', async (t: Transport) => (t.setDevice('b'), t.toggleRecord())],
+  ['Monitor', async (t: Transport) => (t.setDevice('b'), t.toggleMonitor())],
+  [
+    'a device pick',
+    async (t: Transport) => {
+      await monitor(t)
+      t.setDevice('b')
+    },
+  ],
+] as const) {
+  test(`${name} says the picked mic is not connected, and the next Rec asks again`, async () => {
+    const { t, status } = await twoMics()
+    await press(t)
+    await settle()
+    audio.reject(gone())
+    await settle()
+    assert.equal(status.at(-1), notConnected)
+    assert.equal(t.recording, false)
+    assert.equal(t.arming, false)
+    assert.ok(!started().includes(true))
+    const asked = audio.prompts
+    t.toggleRecord()
+    await settle()
+    assert.equal(audio.prompts, asked + 1)
+    t.stop()
+  })
+}
+
+test('a mic error with no message shows its name', async () => {
+  const { t, status } = await twoMics()
+  t.toggleRecord()
+  await settle()
+  audio.reject(Object.assign(new Error(''), { name: 'NotReadableError' }))
+  await settle()
+  assert.equal(status.at(-1), 'NotReadableError')
+})

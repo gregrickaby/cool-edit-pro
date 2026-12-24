@@ -15,6 +15,7 @@ import {
   type PlayContext,
   type PlayMode,
   overdubRange,
+  micErrorText,
 } from './transport-model.ts'
 import type { LevelSource } from '../shell/bars.ts'
 import { keepDevice, type DeviceInfo } from '../edit-dialogs/settings-model.ts'
@@ -206,7 +207,7 @@ export class Transport {
       .catch((e: unknown) => {
         // An open already in flight is for a device picked during this one.
         if (!this.#opening) this.#monitoring = false
-        this.#o.status(errorText(e))
+        this.#o.status(micErrorText(e))
       })
   }
 
@@ -243,7 +244,7 @@ export class Transport {
       else if (!this.#opening && (this.#micNode || this.#monitoring)) await this.openMic()
     }
     // The open in flight is reported by whoever started it.
-    void (this.#opening?.then(reopen, reopen) ?? reopen()).catch((e: unknown) => this.#o.status(errorText(e)))
+    void (this.#opening?.then(reopen, reopen) ?? reopen()).catch((e: unknown) => this.#o.status(micErrorText(e)))
   }
 
   get paused(): boolean {
@@ -312,7 +313,7 @@ export class Transport {
   toggleRecord(): void {
     if (this.#arming) return this.#cancelArming()
     const p = this.#chunks ? this.#stopRecording() : this.#startRecording()
-    p.catch((e: unknown) => this.#o.status(errorText(e)))
+    p.catch((e: unknown) => this.#o.status(micErrorText(e)))
   }
 
   /** Stops recording if it's on, or a take waiting for the mic, otherwise playback. */

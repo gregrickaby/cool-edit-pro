@@ -91,3 +91,28 @@ test('Record shows why, and starts no take, when the open mic has gone', async (
   await expect(page.locator('#time')).not.toHaveClass(/\brec\b/)
   await expect(page.locator('#len')).toHaveText('0:00.000')
 })
+
+test('Record says so when the picked mic is not connected', async ({ page }) => {
+  await firstVisit(page)
+  // Lists one mic more than there is, so picking it has the browser itself refuse the id.
+  await page.evaluate(() => {
+    const media = navigator.mediaDevices
+    const list = media.enumerateDevices.bind(media)
+    const gone = { kind: 'audioinput', deviceId: 'gone', label: 'Unplugged mic', groupId: '' } as MediaDeviceInfo
+    media.enumerateDevices = async () => [...(await list()), gone]
+  })
+  await menu(page, 'Options', /^Device Order/)
+  const dialog = page.getByRole('dialog')
+  await dialog.locator('select[data-id="9102"]').selectOption({ label: 'Unplugged mic' })
+  await dialog.getByRole('button', { name: 'OK', exact: true }).click()
+
+  const rec = page.locator('#rec')
+  await rec.click()
+  await expect(page.locator('#status')).toHaveText(
+    'The selected microphone is not connected. Pick another in Options > Device Order.',
+  )
+  await expect(rec).not.toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('#time')).not.toHaveClass(/\brec\b/)
+  await expect(page.locator('#time')).toHaveText('0:00.000')
+  await expect(page.locator('#len')).toHaveText('0:00.000')
+})

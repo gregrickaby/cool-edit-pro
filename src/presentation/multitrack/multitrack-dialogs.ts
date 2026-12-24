@@ -54,7 +54,10 @@ export interface MultitrackDialogsDeps {
   >
   library: Pick<PresetLibrary, 'presets'>
   storage: Pick<Storage, 'getItem' | 'setItem'>
-  /** True while an effect or a mixdown holds the session; the windows and dialogs then change nothing. */
+  /**
+   * True while an effect, a mixdown or a converting insert holds the session; the windows and dialogs then change
+   * nothing.
+   */
   busy: () => boolean
   timeFormat: () => TimeFormat
   customFps: () => number

@@ -287,7 +287,7 @@ export class Multitrack {
   }
 
   /** The track a block of `length` frames at `at` goes on, or -1 for an empty one or when none has room. */
-  #trackFor(length: number, at: { track: number; cursor: number } = this.position): number {
+  #trackFor(length: number, at: { track: number; cursor: number }): number {
     return length === 0 ? -1 : freeTrack(this.session, at.track, at.cursor, length)
   }
 

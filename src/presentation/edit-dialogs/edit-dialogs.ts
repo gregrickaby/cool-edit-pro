@@ -19,7 +19,14 @@ import { DISPLAY_KEY, serializeDisplayPrefs, type DisplayPrefs } from './setting
 export interface EditDialogsDeps {
   session: Pick<
     Session,
-    'defaultFormat' | 'tempo' | 'newFile' | 'setDefaultFormat' | 'adjustSampleRate' | 'convertSampleType' | 'setTempo'
+    | 'openId'
+    | 'defaultFormat'
+    | 'tempo'
+    | 'newFile'
+    | 'setDefaultFormat'
+    | 'adjustSampleRate'
+    | 'convertSampleType'
+    | 'setTempo'
   >
   editor: Pick<Editor, 'format' | 'selection' | 'cursor'>
   multitrack: Pick<Multitrack, 'range' | 'tempo' | 'session' | 'cursor' | 'setTempo'>
@@ -64,8 +71,10 @@ export function createEditDialogs(deps: EditDialogsDeps): EditDialogs {
   async function createNew(format: SampleFormat) {
     try {
       const f = await session.newFile(format)
-      deps.fileOpened()
-      setStatus(`Created “${f.name}”.`)
+      if (session.openId === f.id) {
+        deps.fileOpened()
+        setStatus(`Created “${f.name}”.`)
+      } else setStatus(`Added “${f.name}” to the Files tab.`)
       deps.render()
     } catch (e) {
       setStatus(errorText(e))

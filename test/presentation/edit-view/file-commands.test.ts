@@ -20,13 +20,18 @@ interface Fakes {
   saveThrows?: string
   many?: SaveManyOutcome
   removeThrows?: string
+  /** An insert take starts while the close prompt is up. */
+  takeStarts?: boolean
+  /** The open file is removed elsewhere while the close prompt is up, and another one opens. */
+  goneWhileAsked?: boolean
 }
 
 function setup(f: Fakes = {}) {
   const log: string[] = []
   const status: string[] = []
   const open = f.open === undefined ? { id: 'a', name: 'Take 1' } : f.open
-  const state = { openId: open?.id ?? null }
+  const state = { openId: open?.id ?? null, recording: f.recording ?? false }
+  let files = f.files ?? (open ? [open] : [])
   const deps = {
     session: {
       openFile: open,
@@ -35,13 +40,19 @@ function setup(f: Fakes = {}) {
       },
       open: async (id: string) => {
         log.push(`open ${id}`)
+        if (f.opened ?? true) state.openId = id
         return f.opened ?? true
       },
-      files: f.files ?? (open ? [open] : []),
-      recordingTake: f.recording ?? false,
+      get files() {
+        return files
+      },
+      get recordingTake() {
+        return state.recording
+      },
       removeFile: async (id: string) => {
         log.push(`remove ${id}`)
         if (f.removeThrows === id) throw new Error('quota')
+        files = files.filter((x) => x.id !== id)
         if (state.openId === id) state.openId = null
       },
       deleteOpen: async () => {
@@ -81,6 +92,11 @@ function setup(f: Fakes = {}) {
     },
     askBeforeClose: async (name: string | readonly string[]) => {
       log.push(`ask ${String(name)}`)
+      if (f.takeStarts) state.recording = true
+      if (f.goneWhileAsked) {
+        files = files.filter((x) => x.id !== open?.id)
+        state.openId = files[0]?.id ?? null
+      }
       return f.choice ?? 'discard'
     },
   }
@@ -129,16 +145,67 @@ test('close does nothing without an open file, and stops on Cancel', async () =>
 test('close without saving removes the file', async () => {
   const s = setup()
   await s.files.closeOpen()
-  assert.deepEqual(s.log, ['ask Take 1', 'stop', 'deleteOpen', 'fileOpened', 'forget a', 'render'])
+  assert.deepEqual(s.log, ['ask Take 1', 'stop', 'remove a', 'forget a', 'render'])
 })
 
 test('close saves first, and keeps the file when the save is cancelled', async () => {
   const saved = setup({ choice: 'save' })
   await saved.files.closeOpen()
-  assert.deepEqual(saved.log, ['ask Take 1', 'stop', 'save a save', 'deleteOpen', 'fileOpened', 'forget a', 'render'])
+  assert.deepEqual(saved.log, ['ask Take 1', 'stop', 'save a save', 'remove a', 'forget a', 'render'])
   const kept = setup({ choice: 'save', save: { kind: 'cancelled' } })
   await kept.files.closeOpen()
   assert.deepEqual(kept.log, ['ask Take 1', 'stop', 'save a save'])
+})
+
+test('closing the last file opens nothing', async () => {
+  const s = setup()
+  await s.files.closeOpen()
+  assert.ok(!s.log.some((l) => l.startsWith('open ') || l === 'fileOpened'))
+})
+
+test('a named file already gone is no error, and the open file stays', async () => {
+  const s = setup({ files: three, goneWhileAsked: true })
+  await s.files.closeOpen()
+  assert.deepEqual(s.log, ['ask Take 1', 'stop', 'remove a', 'forget a', 'render'])
+  assert.deepEqual(s.status, [])
+})
+
+test('a failed save closes nothing', async () => {
+  const s = setup({ choice: 'save', save: new Error('denied') })
+  await s.files.closeOpen()
+  assert.deepEqual(s.log, ['ask Take 1', 'stop', 'save a save'])
+  assert.deepEqual(s.status, ['Save failed: denied'])
+})
+
+test('an insert recording started behind the prompt closes nothing and says so', async () => {
+  for (const choice of ['discard', 'save'] as const) {
+    const s = setup({ choice, takeStarts: true })
+    await s.files.closeOpen()
+    assert.deepEqual(s.log, ['ask Take 1'])
+    assert.deepEqual(s.status, ['Stop recording before closing files.'])
+  }
+})
+
+test('an insert recording started during the save closes nothing', async () => {
+  const log: string[] = []
+  const status: string[] = []
+  const session = { openFile: { id: 'a', name: 'Take 1' }, openId: 'a', recordingTake: false }
+  const files = createFileCommands({
+    session,
+    diskSaver: {
+      save: async () => {
+        session.recordingTake = true
+        return { kind: 'written', name: 'Take 1.wav' }
+      },
+    },
+    stopPlayback: () => {},
+    render: () => void log.push('render'),
+    setStatus: (t: string) => void status.push(t),
+    askBeforeClose: async () => 'save',
+  } as unknown as FileCommandsDeps)
+  await files.closeOpen()
+  assert.deepEqual(log, [])
+  assert.equal(status.at(-1), 'Stop recording before closing files.')
 })
 
 test('import opens a file from disk and reports it, or does nothing when cancelled', async () => {
@@ -194,13 +261,13 @@ const three = [
 test('closing one selected file is Close File', async () => {
   const s = setup({ files: three })
   await s.files.closeFiles(['a'])
-  assert.deepEqual(s.log, ['ask Take 1', 'stop', 'deleteOpen', 'fileOpened', 'forget a', 'render'])
+  assert.deepEqual(s.log, ['ask Take 1', 'stop', 'remove a', 'forget a', 'open b', 'fileOpened', 'render'])
 })
 
 test('with nothing selected, Close File closes the open file', async () => {
   const s = setup({ files: three })
   await s.files.closeFiles([])
-  assert.deepEqual(s.log, ['ask Take 1', 'stop', 'deleteOpen', 'fileOpened', 'forget a', 'render'])
+  assert.deepEqual(s.log, ['ask Take 1', 'stop', 'remove a', 'forget a', 'open b', 'fileOpened', 'render'])
 })
 
 test('closing several files asks once, then removes each and opens the first file left', async () => {

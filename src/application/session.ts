@@ -232,8 +232,8 @@ export class Session {
   }
 
   /**
-   * Saves new audio as a file and opens it. Throws before storing anything while an insert take records, or when the
-   * open file can't be saved. After the new file is stored, it stays listed but not open if an insert take has started,
+   * Saves new audio as a file and opens it. Throws before storing anything from the Record press of an insert take
+   * until it ends, or when the open file can't be saved. After the new file is stored, it stays listed but not open if an insert take has started,
    * or if an edit made meanwhile to the open file can't be saved, which also throws.
    */
   async create(name: string, audio: Audio): Promise<FileMeta> {
@@ -426,6 +426,11 @@ export class Session {
       lanes: [...editor.lanes],
       format,
     }
+  }
+
+  /** The format of the take fixed by `startTake`, or null with no take. */
+  get takeFormat(): SampleFormat | null {
+    return this.#take?.format ?? null
   }
 
   /** Where a recording will land, for drawing it live: in the open file, or as a new take. The started take's, if any. */

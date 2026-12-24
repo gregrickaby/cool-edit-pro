@@ -408,6 +408,29 @@ test('a take started in new mode blocks nothing', async () => {
   session.endTake()
 })
 
+test('takeFormat is the format an insert take was started in, whatever the record mode says later', async () => {
+  const { session } = setup()
+  const low: SampleFormat = { ...fmt, sampleRate: 22050 }
+  await session.create('A', { format: low, data: [new Float32Array([1, 2])] })
+  assert.equal(session.takeFormat, null)
+  session.startTake('insert')
+  assert.notDeepEqual(session.recordFormat('new'), low)
+  assert.deepEqual(session.takeFormat, low)
+  session.endTake()
+  assert.equal(session.takeFormat, null)
+})
+
+test('takeFormat is the format a new take was started in, after a file is opened', async () => {
+  const { session } = setup()
+  const low: SampleFormat = { ...fmt, sampleRate: 22050 }
+  session.startTake('insert')
+  await session.create('A', { format: low, data: [new Float32Array([1, 2])] })
+  assert.deepEqual(session.recordFormat('insert'), low)
+  assert.deepEqual(session.takeFormat, fmt)
+  await session.finishRecording([block([9])], 'insert')
+  assert.equal(session.takeFormat, null)
+})
+
 test('insert mode with no open file makes a new take', async () => {
   const { session } = setup()
   assert.deepEqual(await session.finishRecording([block([1])], 'insert'), {

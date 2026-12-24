@@ -407,7 +407,7 @@ test('recording works without a live hook', async () => {
 })
 
 /** A transport whose live hooks log each arm, start and disarm. */
-function armLog(extra: Partial<TransportOptions> = {}) {
+function armLog() {
   const log: string[] = []
   const t = transport({
     live: {
@@ -417,7 +417,6 @@ function armLog(extra: Partial<TransportOptions> = {}) {
       push: () => {},
       end: () => {},
     },
-    ...extra,
   })
   return { t, log }
 }

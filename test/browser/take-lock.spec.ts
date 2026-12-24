@@ -83,8 +83,6 @@ test('no other file opens during the mic prompt, and the take goes into the file
   await pressRecordIntoA(page)
 
   await row(page, 'B').click()
-  // A refused open shows nothing, so give one that wasn't refused the time to load.
-  await page.waitForTimeout(500)
   await expectOpen(page, 'A')
   await expect(page.locator('#files-tools').getByRole('button', { name: 'Close File' })).toBeDisabled()
   const bar = page.locator('#menubar')

@@ -532,33 +532,32 @@ export class Transport {
     const run = ++this.#recRun
     this.#arming = waits
     this.#o.live?.arm?.(this.#mode)
-    let ready = false
-    try {
-      if (waits) {
+    if (waits) {
+      let ready = false
+      try {
         try {
-          try {
-            await this.openMic()
-          } catch (e) {
-            // A device picked since that open asked for its mic is still to be tried.
-            if (!this.#opening && this.#askedDevice === this.#deviceId) throw e
-          }
-          // The open waited for may have been in flight already, for another format or device, with a picked device's
-          // open queued behind it. Only the channels or a picked device can be put right here: a new rate needs a new
-          // audio context, which iOS resumes only inside a tap.
-          const sameRate = (this.#micFormat?.sampleRate ?? this.#ctx?.sampleRate) === want.sampleRate
-          if (run === this.#recRun && sameRate && (this.#opening || this.#micDiffers(want))) await this.openMic()
-        } finally {
-          if (run === this.#recRun) this.#arming = false
+          await this.openMic()
+        } catch (e) {
+          // A device picked since that open asked for its mic is still to be tried.
+          if (!this.#opening && this.#askedDevice === this.#deviceId) throw e
         }
+        // The open waited for may have been in flight already, for another format or device, with a picked device's
+        // open queued behind it. Only the channels or a picked device can be put right here: a new rate needs a new
+        // audio context, which iOS resumes only inside a tap.
+        const sameRate = (this.#micFormat?.sampleRate ?? this.#ctx?.sampleRate) === want.sampleRate
+        if (run === this.#recRun && sameRate && (this.#opening || this.#micDiffers(want))) await this.openMic()
         if (run !== this.#recRun) return
         if (this.#micFormat?.sampleRate !== want.sampleRate) {
           return this.#o.status('The mic opened at another sample rate. Press Record again.')
         }
+        ready = true
+      } finally {
+        // A cancelled press was disarmed by `#cancelArming`, and a newer press may be armed by now.
+        if (run === this.#recRun) {
+          this.#arming = false
+          if (!ready) this.#o.live?.disarm?.()
+        }
       }
-      ready = true
-    } finally {
-      // A cancelled press was disarmed by `#cancelArming`, and a newer press may be armed by now.
-      if (!ready && run === this.#recRun) this.#o.live?.disarm?.()
     }
     this.#chunks = []
     this.#o.live?.start(this.#micFormat!.channels, this.#mode)

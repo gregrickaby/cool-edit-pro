@@ -2,6 +2,8 @@
 
 Your files live in this browser, and your edits are kept as you work. Saving writes a file to your disk.
 
+Files up to an hour long are kept. In a private window, edits to an hour-long file can't be saved, because there isn't room for both the old copy and the new one.
+
 ## Make and open files
 
 - **File > New** makes an empty file. Pick the sample rate, mono or stereo, and the resolution: 8-bit, 16-bit or 32-bit float. The default is 48 kHz stereo 32-bit float.

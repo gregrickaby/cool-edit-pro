@@ -17,18 +17,42 @@ export interface KV<T> {
   all(): Promise<T[]>
 }
 
-/** Changes to one file's records. A value writes the record, `null` deletes it, and a missing key leaves it alone. */
+/** Audio saved in chunks: they sit at the keys `[id, generation, 0]` to `[id, generation, count - 1]` of the same object store. */
+export interface ChunkRef {
+  generation: number
+  count: number
+  frames: number
+}
+
+/** Audio too long for one record, in chunks beside the records. */
+export interface ChunkStore {
+  /** Saves one chunk in a write of its own. Resolves once it is committed. */
+  putChunk(id: string, generation: number, index: number, chunk: Channels): Promise<void>
+  chunk(id: string, generation: number, index: number): Promise<Channels | undefined>
+  /** Deletes `id`'s chunks, except those of generation `keep`. */
+  clearChunks(id: string, keep?: number): Promise<void>
+}
+
+/**
+ * Changes to one file's records. A value writes the record, `null` deletes it, and a missing key leaves it alone.
+ * Writing or deleting samples or raw also deletes that store's chunks of the file, except those of the generation that
+ * `meta` names for it.
+ */
 export interface FileChanges {
   meta?: StoredMeta | null
   samples?: StoredSamples | null
   raw?: StoredChannels | null
+  /** Chunks to write under the generation `meta.samplesChunks` names, in place of the file's other samples chunks. */
+  samplesChunks?: Iterable<Channels>
+  /** The same for raw, under `meta.rawChunks`. */
+  rawChunks?: Iterable<Channels>
 }
 
 /** Saved files. Metadata, edited samples and raw samples are separate stores. */
 export interface Backend {
   meta: Pick<KV<StoredMeta>, 'get' | 'all'>
-  samples: Pick<KV<StoredSamples>, 'get'>
-  raw: Pick<KV<StoredChannels>, 'get'>
+  samples: Pick<KV<StoredSamples>, 'get'> & ChunkStore
+  raw: Pick<KV<StoredChannels>, 'get'> & ChunkStore
   /**
    * Reads file `id`'s metadata and makes the changes `make` returns for it, in one step that no other change to the
    * files, from this tab or another, can come between. All of them happen or none. Resolves once they are committed,
@@ -176,7 +200,16 @@ export interface PresetBackend {
 /** The saved multitrack session, under the key `current`, and the sources its blocks read, keyed by source id. */
 export interface MultitrackBackend {
   sessions: KV<StoredSession>
-  sources: KV<StoredSource>
+  sources: Omit<KV<StoredSource>, 'put' | 'delete'> &
+    ChunkStore & {
+      /**
+       * Writes a source's record, the `chunks` under the generation it names, and deletes the id's other chunks, in one
+       * step.
+       */
+      put(id: string, value: StoredSource, chunks?: Iterable<Channels>): Promise<void>
+      /** Deletes a source's record and chunks together. */
+      delete(id: string): Promise<void>
+    }
 }
 
 /** A saved script collection: its name and its `.scp` text. */

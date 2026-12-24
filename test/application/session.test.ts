@@ -1804,3 +1804,41 @@ test('a new file that cannot be read back after storing is still listed', async 
     ['A'],
   )
 })
+
+test('removeFile during a long save stops it before every chunk is written, and leaves nothing of the file', async () => {
+  const backend = memoryBackend()
+  const store = new Store(backend, () => 'a', Date.now, undefined, { chunkFrames: 1, oneWriteBytes: 0 })
+  const timers = { set: () => 0, clear: () => {} }
+  const files: AudioFiles = { decode: async () => mono(1), download: () => {} }
+  const session = new Session({
+    store,
+    files,
+    runChain: async (data) => [...data],
+    timers,
+    clock: () => 0,
+    defaultFormat: fmt,
+  })
+  await session.create('A', mono(1, 2, 3, 4, 5, 6))
+  const put = backend.samples.putChunk
+  let written = 0
+  let started!: () => void
+  const running = new Promise<void>((resolve) => (started = resolve))
+  backend.samples.putChunk = async (id, generation, index, chunk) => {
+    await new Promise((resolve) => setImmediate(resolve))
+    await put(id, generation, index, chunk)
+    written++
+    started()
+  }
+  session.editor.select(0, 1)
+  session.editor.delete()
+  const saving = session.flush()
+  await running
+  await session.removeFile('a')
+  await saving
+  assert.ok(written < 5, `${written} of 5 chunks written`)
+  assert.equal(session.openId, null)
+  assert.equal(await store.has('a'), false)
+  for (let index = 0; index < 5; index++) assert.equal(await backend.samples.chunk('a', 1, index), undefined)
+  await session.flush()
+  assert.equal(await store.has('a'), false)
+})

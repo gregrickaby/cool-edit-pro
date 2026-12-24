@@ -359,13 +359,16 @@ export class Session {
   async removeFile(id: string): Promise<void> {
     if (this.recordingTake) return
     await this.#work
+    let dropped: Promise<void> | undefined
     if (id === this.openId) {
-      await this.#saver.cancel()
+      dropped = this.#saver.cancel()
+      // Closed at once, so no edit made while the file is removed saves it again.
       this.openId = null
       this.#load(silentAudio(this.#d.defaultFormat, 0))
     }
     try {
-      await this.#d.store.remove(id)
+      // Not after the running save: removing the file stops a long one.
+      await Promise.all([dropped, this.#d.store.remove(id)])
     } catch (e) {
       // The list redraws with the file no longer open. A failed list read must not take the place of this error.
       await this.refresh().catch(() => undefined)

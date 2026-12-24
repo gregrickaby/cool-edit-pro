@@ -37,15 +37,23 @@ async function stored<T = unknown>(page: Page, database: string, store: string, 
         open.onsuccess = () => resolve(open.result)
         open.onerror = () => reject(open.error)
       })
-      const [value] = await new Promise<unknown[]>((resolve, reject) => {
+      const values = await new Promise<unknown[]>((resolve, reject) => {
         const all = db.transaction(input.store).objectStore(input.store).getAll()
         all.onsuccess = () => resolve(all.result)
         all.onerror = () => reject(all.error)
       })
       db.close()
-      if (input.store !== 'samples') return value
-      const [first] = value as Float32Array[]
-      return { frames: first.length, picked: input.picks.map((i) => first[i]) }
+      if (input.store !== 'samples') return values[0]
+      // A long file's samples are in chunks instead of one record, and `getAll` returns them in order.
+      const parts = (values as Float32Array[][]).map(([channel]) => channel)
+      const picked = input.picks.map((pick) => {
+        let at = pick
+        for (const part of parts) {
+          if (at < part.length) return part[at]
+          at -= part.length
+        }
+      })
+      return { frames: parts.reduce((frames, part) => frames + part.length, 0), picked }
     },
     { database, store, picks },
   )) as T
@@ -408,53 +416,58 @@ test('edits, saves and reopens a few minutes of audio', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
-/** Writes a 16-bit mono WAV of `frames` random samples into the private file system, for `showOpenFilePicker`. */
-async function writeLongWav(page: Page, frames: number) {
+/** Writes a 16-bit WAV of `frames` of random samples into the private file system, for `showOpenFilePicker`. */
+async function writeLongWav(page: Page, frames: number, channels: number) {
   await page.goto('/')
   await ready(page)
-  await page.evaluate(async (count) => {
-    const header = new DataView(new ArrayBuffer(44))
-    const text = (at: number, s: string) => [...s].forEach((c, i) => header.setUint8(at + i, c.charCodeAt(0)))
-    text(0, 'RIFF')
-    header.setUint32(4, 36 + count * 2, true)
-    text(8, 'WAVEfmt ')
-    header.setUint32(16, 16, true)
-    header.setUint16(20, 1, true)
-    header.setUint16(22, 1, true)
-    header.setUint32(24, 44100, true)
-    header.setUint32(28, 88200, true)
-    header.setUint16(32, 2, true)
-    header.setUint16(34, 16, true)
-    text(36, 'data')
-    header.setUint32(40, count * 2, true)
-    const root = await navigator.storage.getDirectory()
-    const dir = await root.getDirectoryHandle('open', { create: true })
-    const writable = await (await dir.getFileHandle('long.wav', { create: true })).createWritable()
-    await writable.write(header)
-    // Random, since Chromium compresses a value. 65536 bytes is the most `getRandomValues` fills in one call.
-    const block = new Uint8Array(4 * 1024 * 1024)
-    for (let left = count * 2; left > 0; left -= block.length) {
-      for (let i = 0; i < block.length; i += 65536) crypto.getRandomValues(block.subarray(i, i + 65536))
-      await writable.write(block.subarray(0, left))
-    }
-    await writable.close()
-  }, frames)
+  await page.evaluate(
+    async ([frameCount, channelCount]) => {
+      const count = frameCount * channelCount
+      const header = new DataView(new ArrayBuffer(44))
+      const text = (at: number, s: string) => [...s].forEach((c, i) => header.setUint8(at + i, c.charCodeAt(0)))
+      text(0, 'RIFF')
+      header.setUint32(4, 36 + count * 2, true)
+      text(8, 'WAVEfmt ')
+      header.setUint32(16, 16, true)
+      header.setUint16(20, 1, true)
+      header.setUint16(22, channelCount, true)
+      header.setUint32(24, 44100, true)
+      header.setUint32(28, 44100 * channelCount * 2, true)
+      header.setUint16(32, channelCount * 2, true)
+      header.setUint16(34, 16, true)
+      text(36, 'data')
+      header.setUint32(40, count * 2, true)
+      const root = await navigator.storage.getDirectory()
+      const dir = await root.getDirectoryHandle('open', { create: true })
+      const writable = await (await dir.getFileHandle('long.wav', { create: true })).createWritable()
+      await writable.write(header)
+      // Random, since Chromium compresses a value. 65536 bytes is the most `getRandomValues` fills in one call.
+      const block = new Uint8Array(4 * 1024 * 1024)
+      for (let left = count * 2; left > 0; left -= block.length) {
+        for (let i = 0; i < block.length; i += 65536) crypto.getRandomValues(block.subarray(i, i + 65536))
+        await writable.write(block.subarray(0, left))
+      }
+      await writable.close()
+    },
+    [frames, channels],
+  )
 }
 
 // A freshly started Chromium takes about 500 MB of values in one transaction until it can page them to disk. So this
 // test writes its WAV in one launch and opens it right after another. It needs full Chromium (the headless shell takes
 // more) and a profile on disk (an off-the-record context caps each value far lower).
-const freshStart = test.extend({
+const freshStart = test.extend<{ wav: { frames: number; channels: number } }>({
+  // 28 minutes of mono is 296 MB as Float32: one copy fits in the transaction, two don't.
+  wav: [{ frames: 28 * 60 * 44100, channels: 1 }, { option: true }],
   context: [
-    async ({ baseURL }, use, testInfo) => {
+    async ({ baseURL, wav }, use, testInfo) => {
       // In the test's output folder, so the next run clears it even when this one couldn't.
       const profile = testInfo.outputPath('profile')
       const launch = () => chromium.launchPersistentContext(profile, { baseURL, channel: 'chromium' })
       try {
         const first = await launch()
         try {
-          // 28 minutes is 296 MB as Float32: one copy fits in the transaction, two don't.
-          await writeLongWav(await first.newPage(), 28 * 60 * 44100)
+          await writeLongWav(await first.newPage(), wav.frames, wav.channels)
         } finally {
           await first.close()
         }
@@ -491,4 +504,82 @@ freshStart('creates and reopens a file of about 300 MB of samples', async ({ pag
   await expect(page.locator('#len')).toHaveText('28:00.000', { timeout: 15_000 })
   await expect(page.locator('#st-format')).toHaveText('44100 · 16-bit · Mono')
   expect(errors).toEqual([])
+})
+
+/**
+ * Compares both copies of the only stored file with `long.wav`, a chunk at a time in the page: the raw copy sample for
+ * sample, and the edited one with zeros from frame `from` up to `to`. Returns what differs, or the frames compared.
+ */
+function compareStored(page: Page, from: number, to: number) {
+  return page.evaluate(
+    async ([silentFrom, silentTo]) => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const open = indexedDB.open('cool-edit-pro-files')
+        open.onsuccess = () => resolve(open.result)
+        open.onerror = () => reject(open.error)
+      })
+      const read = <T>(store: string, ask: (records: IDBObjectStore) => IDBRequest<T>) =>
+        new Promise<T>((resolve, reject) => {
+          const request = ask(db.transaction(store).objectStore(store))
+          request.onsuccess = () => resolve(request.result)
+          request.onerror = () => reject(request.error)
+        })
+      const [meta] = await read('meta', (records) => records.getAll())
+      const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('open')
+      const wav = await (await dir.getFileHandle('long.wav')).getFile()
+      const compared: Record<string, number> = {}
+      for (const store of ['raw', 'samples']) {
+        const ref = meta[`${store}Chunks`]
+        let at = 0
+        for (let index = 0; index < ref.count; index++) {
+          const chunk: Float32Array[] = await read(store, (records) => records.get([meta.id, ref.generation, index]))
+          const frames = chunk[0].length
+          const pcm = new Int16Array(await wav.slice(44 + at * 4, 44 + (at + frames) * 4).arrayBuffer())
+          for (let c = 0; c < 2; c++) {
+            for (let i = 0; i < frames; i++) {
+              const silent = store === 'samples' && at + i >= silentFrom && at + i < silentTo
+              if (chunk[c][i] !== (silent ? 0 : pcm[i * 2 + c] / 32768)) return `${store} differs at ${at + i}`
+            }
+          }
+          at += frames
+        }
+        compared[store] = at
+      }
+      db.close()
+      return compared
+    },
+    [from, to],
+  )
+}
+
+// 25 minutes of stereo is 529 MB as Float32: more than one transaction takes just after the browser starts.
+freshStart.describe(() => {
+  const frames = 25 * 60 * 44100
+  freshStart.use({ wav: { frames, channels: 2 } })
+
+  freshStart('saves an edit in 25 minutes of stereo and reopens every sample', async ({ page }) => {
+    freshStart.setTimeout(60_000)
+    const errors = watchErrors(page)
+    await firstVisit(page)
+    await page.evaluate(() => sessionStorage.setItem('pick', 'long.wav'))
+    await menu(page, 'File', /^Open\.\.\./)
+    const status = page.locator('#status')
+    await expect
+      .poll(async () => [await status.innerText(), ...errors].join('\n'), { timeout: 30_000 })
+      .toMatch(/Opened|failed/)
+    await expect(status).toHaveText('Opened “long”.')
+
+    await select(page, '10:00.000', '10:01.000')
+    await menu(page, 'Effects', /^Silence/)
+    // The metadata names the edited samples' chunks once the save has committed.
+    await expect
+      .poll(() => stored(page, FILES, 'meta'), { timeout: 30_000 })
+      .toMatchObject({ samplesChunks: { generation: 1, frames } })
+
+    await page.reload()
+    await ready(page)
+    await expect(page.locator('#len')).toHaveText('25:00.000', { timeout: 30_000 })
+    expect(await compareStored(page, 600 * 44100, 601 * 44100)).toEqual({ raw: frames, samples: frames })
+    expect(errors).toEqual([])
+  })
 })

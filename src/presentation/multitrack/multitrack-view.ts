@@ -109,8 +109,11 @@ const LIVE_PAGE_LEAD = 0.1
 
 // A block snaps to another block's edge within this many pixels.
 const SNAP_PX = 8
-// A right-press moves the block once the pointer has gone this far.
+// A right-press moves the block once the pointer has gone this far. A left-drag selects a time range while the pointer
+// is at least this far left or right of the press.
 const DRAG_PX = 3
+// Far above the float error of a pixel position that went to a frame and back, and far below a pixel.
+const DRAG_TOLERANCE_PX = 0.001
 // A press this close to an envelope point grabs it, or this close to the line adds one.
 const ENVELOPE_HIT_PX = 3
 // The side of the square drawn on each envelope point while editing.
@@ -190,8 +193,8 @@ export class MultitrackView {
   #pitch = trackPitch(0)
   #drag: Drag | null = null
   #envDrag: EnvelopeDrag | null = null
-  /** A left-drag selecting a time range from `anchor`. */
-  #rangeDrag: { pointerId: number; anchor: number } | null = null
+  /** A left-drag selecting a time range from `anchor`. `pressFrame` is the frame under the press, before snapping. */
+  #rangeDrag: { pointerId: number; anchor: number; pressFrame: number } | null = null
   #envelopes: EnvelopeDisplay = { volume: false, pan: false, edit: false }
   #frame = 0
   // The track canvas's size and the pixel ratio of the last full draw, or null before the first one.
@@ -736,7 +739,8 @@ export class MultitrackView {
       const at = this.#snapped(frame)
       m.cursor = at
       m.setRange(at, at)
-      this.#rangeDrag = { pointerId: e.pointerId, anchor: at }
+      const pressFrame = xToSample(this.#view, e.clientX - this.#el.tracks.getBoundingClientRect().left)
+      this.#rangeDrag = { pointerId: e.pointerId, anchor: at, pressFrame }
       this.#el.tracks.setPointerCapture(e.pointerId)
     }
     if (moves && index >= 0) {
@@ -835,7 +839,10 @@ export class MultitrackView {
     const rd = this.#rangeDrag
     if (rd && e.pointerId === rd.pointerId) {
       const m = this.#m
-      m.setRange(rd.anchor, this.#snapped(this.#hit(e).frame))
+      const x = e.clientX - this.#el.tracks.getBoundingClientRect().left
+      // The press comes back from a frame, so the tolerance keeps float error from turning a move of DRAG_PX into a click.
+      const click = Math.abs(x - sampleToX(this.#view, rd.pressFrame)) < DRAG_PX - DRAG_TOLERANCE_PX
+      m.setRange(rd.anchor, click ? rd.anchor : this.#snapped(this.#hit(e).frame))
       m.cursor = m.range?.start ?? rd.anchor
       this.render()
       this.#changed()

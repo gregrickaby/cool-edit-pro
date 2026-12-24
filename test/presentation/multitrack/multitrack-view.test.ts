@@ -30,7 +30,10 @@ function setup() {
     elements: { tracks: canvas, ruler: other, overview: other, numbers: other } as unknown as MultitrackViewElements,
     changed: () => void changes++,
   })
-  const send = (type: string, over: { clientX?: number; pointerType?: string } = {}) =>
+  const send = (
+    type: string,
+    over: { clientX?: number; pointerType?: string; deltaX?: number; deltaY?: number } = {},
+  ) =>
     listeners.get(type)!({
       clientX: 5,
       clientY: trackPitch(0) + 1,
@@ -40,6 +43,7 @@ function setup() {
       shiftKey: false,
       ctrlKey: false,
       metaKey: false,
+      preventDefault() {},
       ...over,
     })
   return { view, multitrack, state, send, changes: () => changes }
@@ -91,8 +95,8 @@ test('a press that snaps to a block edge holds there until the drag passes 3 pix
   s.multitrack.cursor = 55
   const format = { sampleRate: s.multitrack.session.sampleRate, bits: 32 as const, channels: 1 as const }
   s.multitrack.insert('a', 'A', { format, data: [new Float32Array(20)] })
-  s.send('pointerdown', { clientX: 50 })
-  s.send('pointermove', { clientX: 52 })
+  s.send('pointerdown', { clientX: 48 })
+  s.send('pointermove', { clientX: 46 })
   assert.equal(s.multitrack.range, null)
   assert.equal(s.multitrack.cursor, 55)
   s.send('pointermove', { clientX: 90 })
@@ -120,6 +124,22 @@ test('the drag distance is in pixels when zoomed', () => {
   long.view.zoom(10)
   drag(long, 50, 53)
   assert.deepEqual(long.multitrack.range, { start: 500, end: 530 })
+})
+
+test('a press that moves 2.5 pixels either way leaves no range', () => {
+  for (const to of [52.5, 47.5]) {
+    const s = setup()
+    drag(s, 50, to)
+    assert.equal(s.multitrack.range, null)
+  }
+})
+
+test('a view scrolled during a press selects from the pressed frame to the pointer', () => {
+  const s = setup()
+  s.send('pointerdown', { clientX: 50 })
+  s.send('wheel', { deltaX: 1000, deltaY: 0 })
+  s.send('pointermove', { clientX: 51 })
+  assert.deepEqual(s.multitrack.range, { start: 50, end: 1051 })
 })
 
 /**

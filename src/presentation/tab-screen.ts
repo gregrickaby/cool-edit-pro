@@ -52,7 +52,7 @@ export function tabScreenView(state: TabState): TabScreenView | null {
     }
     case 'no-answer':
       return {
-        text: "The other tab didn't answer. If it has a message open, answer it, then click Use Here again. If that doesn't help, close the other tab.",
+        text: "The other tab didn't answer. If it has a message open, answer it, then click Use Here again. If that doesn't help, close the other tab and click Use Here again.",
         button: 'ready',
       }
     case 'leaving':

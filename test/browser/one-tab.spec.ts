@@ -234,6 +234,46 @@ test('an app that fails to load says to reload, with the reason', async ({ page 
   await expect(failed.getByRole('button')).toHaveCount(0)
 })
 
+/**
+ * Makes the page look prerendered until `window.activate` runs: `document.prerendering` is true, and a lock request
+ * waits for the activation, as Chromium's does. Notes if the screen ever opens.
+ */
+function prerender() {
+  let prerendering = true
+  Object.defineProperty(document, 'prerendering', { get: () => prerendering })
+  const activated = new Promise<void>((resolve) =>
+    document.addEventListener('prerenderingchange', () => resolve(), { once: true }),
+  )
+  const request = navigator.locks.request.bind(navigator.locks) as (...args: unknown[]) => Promise<unknown>
+  navigator.locks.request = ((name: string, options: LockOptions, callback: () => unknown) =>
+    new Promise<unknown>((resolve, reject) => {
+      options.signal?.addEventListener('abort', () => reject(options.signal?.reason))
+      void activated.then(() => request(name, options, callback).then(resolve, reject))
+    })) as LockManager['request']
+  Object.assign(window, {
+    activate: () => {
+      prerendering = false
+      document.dispatchEvent(new Event('prerenderingchange'))
+    },
+  })
+  new MutationObserver(() => {
+    if (document.querySelector('#tab-screen[open]')) sessionStorage.setItem('screen-shown', 'yes')
+  }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] })
+}
+
+// Playwright turns prerendering off in the browsers it drives, so the page is made to look prerendered.
+test('a prerendered tab activated late loads the app without showing the screen', async ({ page }) => {
+  await page.addInitScript(prerender)
+  await page.goto('/')
+  // Longer than the second a tab waits for the lock, which is what this test is about.
+  await page.waitForTimeout(1500)
+  await expect(screen(page)).toBeHidden()
+  await page.evaluate(() => (window as unknown as { activate: () => void }).activate())
+  await ready(page)
+  await expect(page.locator('#menubar')).not.toBeEmpty()
+  expect(await page.evaluate(() => sessionStorage.getItem('screen-shown'))).toBeNull()
+})
+
 test('reloading a single tab never shows the screen', async ({ page }) => {
   await page.addInitScript(() => {
     new MutationObserver(() => {

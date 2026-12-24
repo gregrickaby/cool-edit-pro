@@ -1,6 +1,7 @@
 // Entry point: lets one tab at a time load the app.
 
 import { OneTab } from './application/one-tab.ts'
+import { whenActivated } from './infrastructure/activation.ts'
 import { broadcastTabChannel, webTabLock } from './infrastructure/tab-lock.ts'
 import { createTabScreen } from './presentation/tab-screen.ts'
 import { themeAttribute } from './presentation/shell/theme-model.ts'
@@ -42,4 +43,5 @@ window.addEventListener('pageshow', (e) => {
   if (e.persisted) location.reload()
 })
 
-void oneTab.open()
+// The wait for the lock is timed, so it starts only when the browser will grant one.
+whenActivated(document, () => void oneTab.open())

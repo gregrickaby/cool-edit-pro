@@ -68,6 +68,13 @@ async function press(page: Page, plot: Locator, moves: number): Promise<void> {
   await page.mouse.move(to.x, to.y, { steps: moves })
 }
 
+/** A touch point, in page pixels. */
+interface Finger {
+  id: number
+  x: number
+  y: number
+}
+
 /** Edit > Undo, then checks that no undo step is left. */
 async function undoTheOnlyStep(page: Page): Promise<void> {
   await menu(page, 'Edit', /^Undo/)
@@ -92,8 +99,11 @@ test('a drag that leaves the plot and comes back is one stroke', async ({ page }
   const plot = await startDrawing(page)
 
   await press(page, plot, 16)
+  // One jump out, so no move on the way counts, then several moves that stay outside.
   const outside = await pointIn(plot, -0.2, 0.5)
   await page.mouse.move(outside.x, outside.y)
+  const further = await pointIn(plot, -0.2, 0.8)
+  await page.mouse.move(further.x, further.y, { steps: 8 })
   const back = await pointIn(plot, 0.5, 0.5)
   await page.mouse.move(back.x, back.y)
   const on = await pointIn(plot, 0.3, 0.6)
@@ -144,8 +154,83 @@ test('selects the written samples, starting at the cursor', async ({ page }) => 
   expect(firstDifference(drawn.slice(8080), source.slice(8080))).toBe(-1)
 })
 
-test('a touch drag on the phase plot does not scroll or zoom the page', async ({ page }) => {
+test('the phase plot leaves touch gestures to the app', async ({ page }) => {
   await open(page, 2, noise(64, 2 * RATE))
   const { plot } = await allowDrawing(page)
   await expect(plot).toHaveCSS('touch-action', 'none')
+})
+
+test('a press on the plot closes the right-click menu', async ({ page }) => {
+  await open(page, 2, noise(64, 2 * RATE))
+  const plot = await startDrawing(page)
+  const corner = await pointIn(plot, 0.1, 0.1)
+  await page.mouse.click(corner.x, corner.y, { button: 'right' })
+  const item = page.getByRole('menuitemcheckbox', { name: /Allow Drawing$/ })
+  await expect(item).toBeVisible()
+
+  const away = await pointIn(plot, 0.9, 0.9)
+  await page.mouse.move(away.x, away.y)
+  await page.mouse.down()
+  await expect(item).toBeHidden()
+  await page.mouse.up()
+})
+
+test('a press on the plot closes an open menu bar menu', async ({ page }) => {
+  await open(page, 2, noise(64, 2 * RATE))
+  const plot = await startDrawing(page)
+  const bar = page.locator('#menubar')
+  await bar.getByRole('button', { name: 'Edit', exact: true }).click()
+  const item = bar.getByRole('menuitem', { name: /^Undo/ })
+  await expect(item).toBeVisible()
+
+  const away = await pointIn(plot, 0.9, 0.9)
+  await page.mouse.move(away.x, away.y)
+  await page.mouse.down()
+  await expect(item).toBeHidden()
+  await page.mouse.up()
+})
+
+test('a second finger neither writes into a stroke nor ends it', async ({ page }) => {
+  const source = noise(64, 2 * RATE)
+  await open(page, 2, source)
+  const plot = await startDrawing(page)
+  const cdp = await page.context().newCDPSession(page)
+  // A start or move lists the fingers down. An end lists the fingers lifting, and none lifts them all.
+  const touch = async (type: 'touchStart' | 'touchMove' | 'touchEnd', ...touchPoints: Finger[]) => {
+    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+  }
+  const finger = async (id: number, across: number, down: number): Promise<Finger> => ({
+    id,
+    ...(await pointIn(plot, across, down)),
+  })
+
+  let first = await finger(1, 0.1, 0.2)
+  await touch('touchStart', first)
+  for (let i = 1; i <= 8; i++) await touch('touchMove', (first = await finger(1, 0.1 + i * 0.05, 0.2)))
+  let second = await finger(2, 0.1, 0.8)
+  await touch('touchStart', first, second)
+  for (let i = 1; i <= 8; i++) await touch('touchMove', first, (second = await finger(2, 0.1 + i * 0.05, 0.8)))
+  await touch('touchEnd', second)
+  for (let i = 1; i <= 24; i++) await touch('touchMove', await finger(1, 0.5 + i * 0.015, 0.2))
+  await touch('touchEnd')
+
+  // 8 frames before the second finger and 24 after it: 32 in all.
+  await expect(page.locator('#sel-len')).toHaveValue('0:00.004')
+  await undoTheOnlyStep(page)
+  expect(firstDifference(await saved(page), source)).toBe(-1)
+})
+
+test('closing the window ends a stroke', async ({ page }) => {
+  const source = noise(64, 2 * RATE)
+  await open(page, 2, source)
+  const plot = await startDrawing(page)
+
+  await press(page, plot, 16)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: 'Phase Analysis', exact: true })).toBeHidden()
+  await page.mouse.up()
+
+  await expect(page.locator('#sel-len')).toHaveValue('0:00.002')
+  await undoTheOnlyStep(page)
+  expect(firstDifference(await saved(page), source)).toBe(-1)
 })

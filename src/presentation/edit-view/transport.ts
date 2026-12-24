@@ -15,6 +15,7 @@ import {
   type PlayContext,
   type PlayMode,
   overdubRange,
+  micErrorText,
 } from './transport-model.ts'
 import type { LevelSource } from '../shell/bars.ts'
 import { keepDevice, type DeviceInfo } from '../edit-dialogs/settings-model.ts'
@@ -128,6 +129,8 @@ export class Transport {
   #arming = false
   /** The mic open in flight, which a second open waits for instead of asking for the mic again. */
   #opening: Promise<void> | null = null
+  /** The device id of the last mic asked for, or '' for the default. */
+  #askedDevice = ''
   #recStart = 0
   #player: { stop: () => void } | null = null
   #source: PlaySource | null = null
@@ -197,12 +200,14 @@ export class Transport {
       return
     }
     this.#monitoring = true
-    const ready = this.#micNode ? Promise.resolve() : this.openMic()
+    // A running take keeps its mic.
+    const ready = this.recording || this.#micOpen() ? Promise.resolve() : this.openMic()
     ready
       .then(() => this.#o.status('Monitoring the record level. Press Stop to quit.'))
       .catch((e: unknown) => {
-        this.#monitoring = false
-        this.#o.status(errorText(e))
+        // An open already in flight is for a device picked during this one.
+        if (!this.#opening) this.#monitoring = false
+        this.#o.status(micErrorText(e))
       })
   }
 
@@ -225,15 +230,21 @@ export class Transport {
     this.#mode = mode
   }
 
-  /** Picks a recording device. An open mic switches to it now. */
+  /**
+   * Picks a recording device. An open mic, or Monitor with none open, switches to it now, or once the open in flight
+   * settles. During a take, the next Record opens it. Picking the same device again does nothing while a mic is open
+   * or opening.
+   */
   setDevice(id: string): void {
-    if (id === this.#deviceId) return
+    if (id === this.#deviceId && (this.#micOpen() || this.#opening)) return
     this.#deviceId = id
-    // An open in flight is for the old device, so the new one opens after it, unless a take started in the meantime.
     const reopen = async () => {
-      if (this.#micNode && !this.recording) await this.openMic()
+      if (this.recording) this.#micFormat = null
+      // An open started since the one waited for is already for this device.
+      else if (!this.#opening && (this.#micNode || this.#monitoring)) await this.openMic()
     }
-    void (this.#opening?.then(reopen) ?? reopen()).catch((e: unknown) => this.#o.status(errorText(e)))
+    // The open in flight is reported by whoever started it.
+    void (this.#opening?.then(reopen, reopen) ?? reopen()).catch((e: unknown) => this.#o.status(micErrorText(e)))
   }
 
   get paused(): boolean {
@@ -302,7 +313,7 @@ export class Transport {
   toggleRecord(): void {
     if (this.#arming) return this.#cancelArming()
     const p = this.#chunks ? this.#stopRecording() : this.#startRecording()
-    p.catch((e: unknown) => this.#o.status(errorText(e)))
+    p.catch((e: unknown) => this.#o.status(micErrorText(e)))
   }
 
   /** Stops recording if it's on, or a take waiting for the mic, otherwise playback. */
@@ -418,10 +429,13 @@ export class Transport {
   }
 
   async #openMic(): Promise<void> {
+    // Set here for a failure before the prompt, and again at the prompt for a device picked in between.
+    this.#askedDevice = this.#deviceId
     const format = this.#o.recordFormat(this.#mode)
     if (this.#ctx && this.#ctx.sampleRate !== format.sampleRate) this.#closeContext()
     const c = await this.#audio(format.sampleRate)
-    this.#stream?.getTracks().forEach((t) => t.stop())
+    this.#dropMic()
+    this.#askedDevice = this.#deviceId
     this.#stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         deviceId: this.#deviceId ? { exact: this.#deviceId } : undefined,
@@ -432,15 +446,20 @@ export class Transport {
         sampleRate: format.sampleRate,
       },
     })
-    this.#micNode?.disconnect()
-    const node = new AudioWorkletNode(c, 'recorder', {
-      channelCount: format.channels,
-      channelCountMode: 'explicit',
-      processorOptions: { channels: format.channels },
-    })
+    let node: AudioWorkletNode
+    try {
+      node = new AudioWorkletNode(c, 'recorder', {
+        channelCount: format.channels,
+        channelCountMode: 'explicit',
+        processorOptions: { channels: format.channels },
+      })
+      c.createMediaStreamSource(this.#stream).connect(node)
+    } catch (e) {
+      this.#dropMic()
+      throw e
+    }
     this.#micNode = node
     this.#micFormat = format
-    c.createMediaStreamSource(this.#stream).connect(node)
     node.port.onmessage = ({ data }: MessageEvent<RecorderMessage>) => {
       if ('stopped' in data) return data.stopped === this.#stopId ? this.#tailDone?.() : undefined
       if (this.#chunks) this.#o.level(data.peaks, 'record')
@@ -459,13 +478,18 @@ export class Transport {
   /** The context's rate is fixed when it's made, so a recording at another rate needs a new one. */
   #closeContext() {
     this.stopPlayback()
+    this.#dropMic()
+    void this.#ctx?.close().catch(() => {})
+    this.#ctx = null
+  }
+
+  /** Stops the mic's tracks and disconnects its node. */
+  #dropMic() {
     this.#stream?.getTracks().forEach((t) => t.stop())
     this.#micNode?.disconnect()
-    void this.#ctx?.close().catch(() => {})
     this.#stream = null
     this.#micNode = null
     this.#micFormat = null
-    this.#ctx = null
   }
 
   async #audio(sampleRate: number = this.#ctx?.sampleRate ?? this.#o.recordFormat(this.#mode).sampleRate) {
@@ -480,10 +504,16 @@ export class Transport {
     return c
   }
 
+  /** Whether a mic is open: a node, its format, and a track that hasn't ended. */
+  #micOpen(): boolean {
+    const track = this.#stream?.getAudioTracks()[0]
+    return !!this.#micNode && !!this.#micFormat && track?.readyState !== 'ended'
+  }
+
   /** Whether there is no mic open in `want`'s rate and channels. */
   #micDiffers(want: SampleFormat): boolean {
     const have = this.#micFormat
-    return !this.#micNode || !have || have.sampleRate !== want.sampleRate || have.channels !== want.channels
+    return !this.#micOpen() || have?.sampleRate !== want.sampleRate || have.channels !== want.channels
   }
 
   async #startRecording() {
@@ -495,11 +525,16 @@ export class Transport {
       const run = ++this.#recRun
       this.#arming = true
       try {
-        await this.openMic()
-        // The open waited for may have been in flight already, for another format, with a picked device's open queued
-        // behind it. Only the channels or a picked device can be put right here: a new rate needs a new audio context,
-        // which iOS resumes only inside a tap.
-        const sameRate = this.#micFormat?.sampleRate === want.sampleRate
+        try {
+          await this.openMic()
+        } catch (e) {
+          // A device picked since that open asked for its mic is still to be tried.
+          if (!this.#opening && this.#askedDevice === this.#deviceId) throw e
+        }
+        // The open waited for may have been in flight already, for another format or device, with a picked device's
+        // open queued behind it. Only the channels or a picked device can be put right here: a new rate needs a new
+        // audio context, which iOS resumes only inside a tap.
+        const sameRate = (this.#micFormat?.sampleRate ?? this.#ctx?.sampleRate) === want.sampleRate
         if (run === this.#recRun && sameRate && (this.#opening || this.#micDiffers(want))) await this.openMic()
       } finally {
         if (run === this.#recRun) this.#arming = false

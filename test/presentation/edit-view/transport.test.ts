@@ -1,125 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FakeButton, FakeElement, installFakeDom } from '../fake-dom.ts'
-import {
-  Transport,
-  type PlaySource,
-  type TransportElements,
-  type TransportOptions,
-} from '../../../src/presentation/edit-view/transport.ts'
-import type { Editor } from '../../../src/domain/editor.ts'
-
-installFakeDom()
-const g = globalThis as Record<string, unknown>
-g.requestAnimationFrame = () => 0
-Object.assign(g.window as object, { setTimeout, clearTimeout })
-
-class FakeNode {
-  connect(): void {}
-  disconnect(): void {}
-}
-
-class FakeGain extends FakeNode {
-  connected = true
-  disconnect(): void {
-    this.connected = false
-  }
-}
-
-class FakeSource extends FakeNode {
-  buffer: unknown = null
-  loop = false
-  onended: (() => void) | null = null
-  started = false
-  stopped = false
-  start(): void {
-    this.started = true
-  }
-  stop(): void {
-    this.stopped = true
-  }
-}
-
-/**
- * The audio contexts made, a hold on the first worklet load, which `release` lets finish, and a hold on the mic prompt,
- * which `grant` answers.
- */
-const audio = { contexts: [] as FakeContext[], release: () => {}, grant: () => {}, prompts: 0 }
-
-class FakeContext {
-  state = 'running'
-  sampleRate: number
-  currentTime = 0
-  destination = new FakeNode()
-  sources: FakeSource[] = []
-  gains: FakeGain[] = []
-  audioWorklet = {
-    addModule: () =>
-      new Promise<void>((resolve) => {
-        audio.release = resolve
-      }),
-  }
-  constructor(options?: { sampleRate?: number }) {
-    this.sampleRate = options?.sampleRate ?? 48000
-    audio.contexts.push(this)
-  }
-  createBuffer = () => ({ copyToChannel() {} })
-  createBufferSource = () => {
-    const s = new FakeSource()
-    this.sources.push(s)
-    return s
-  }
-  createGain = () => {
-    const n = new FakeGain()
-    this.gains.push(n)
-    return n
-  }
-  createMediaStreamSource = () => new FakeNode()
-  createChannelSplitter = () => new FakeNode()
-  createAnalyser = () => Object.assign(new FakeNode(), { fftSize: 0, getFloatTimeDomainData() {} })
-  resume = async () => {}
-  close = () => Promise.reject(new Error('The context is already closed.'))
-}
-g.AudioContext = FakeContext
-/** The worklet nodes made, with the messages each was sent; `onStop` runs when a node is told to stop. */
-const worklets = { nodes: [] as FakeWorklet[], onStop: (_node: FakeWorklet, _id: number) => {} }
-
-class FakeWorklet extends FakeNode {
-  sent: unknown[] = []
-  port = {
-    postMessage: (message: unknown) => {
-      this.sent.push(message)
-      if (typeof message === 'object' && message && 'stop' in message) worklets.onStop(this, message.stop as number)
-    },
-    onmessage: null as ((e: { data: unknown }) => void) | null,
-  }
-  constructor() {
-    super()
-    worklets.nodes.push(this)
-  }
-  send(data: unknown): void {
-    this.port.onmessage?.({ data })
-  }
-}
-g.AudioWorkletNode = FakeWorklet
-const stream = { getTracks: () => [], getAudioTracks: () => [{ getSettings: () => ({}) }] }
-Object.defineProperty(globalThis, 'navigator', {
-  configurable: true,
-  value: {
-    mediaDevices: {
-      enumerateDevices: async () => [],
-      getUserMedia: () =>
-        new Promise((resolve) => {
-          audio.prompts++
-          const before = audio.grant
-          audio.grant = () => {
-            before()
-            resolve(stream)
-          }
-        }),
-    },
-  },
-})
+import { audio, format, ready, settle, transport, worklets } from './transport-fakes.ts'
+import type { PlaySource, Transport, TransportOptions } from '../../../src/presentation/edit-view/transport.ts'
 
 /** A session that plays from 0 to 100 under a recording. */
 const session: PlaySource = {
@@ -127,51 +9,6 @@ const session: PlaySource = {
   context: () => ({ cursor: 0, selection: null, length: 100, view: { start: 0, end: 100 } }),
   mix: (_start, frames) => [new Float32Array(frames), new Float32Array(frames)],
 }
-
-/** The record format, which a test can change to make Rec reopen the mic. */
-const format = { channels: 1, sampleRate: 48000 }
-
-const button = () => new FakeButton('button') as unknown as HTMLButtonElement
-
-function transport(extra: Partial<TransportOptions> = {}): Transport {
-  worklets.nodes = []
-  worklets.onStop = () => {}
-  audio.contexts = []
-  audio.prompts = 0
-  audio.grant = () => {}
-  format.channels = 1
-  format.sampleRate = 48000
-  const elements: TransportElements = {
-    rec: button(),
-    play: button(),
-    pause: button(),
-    playEnd: button(),
-    playLoop: button(),
-    time: new FakeElement('span') as unknown as HTMLElement,
-  }
-  const editor = {
-    cursor: 0,
-    selection: null,
-    length: 100,
-    format: { sampleRate: 48000, channels: 1, bitDepth: 16 },
-    data: [new Float32Array(100)],
-  } as unknown as Editor
-  const options: TransportOptions = {
-    elements,
-    editor,
-    recordFormat: () => ({ sampleRate: format.sampleRate, channels: format.channels, bitDepth: 16 }) as never,
-    workletUrl: 'worklet.js',
-    status: () => {},
-    recorded: async () => {},
-    view: () => ({ start: 0, end: 100 }),
-    level: () => {},
-    render: () => {},
-    ...extra,
-  }
-  return new Transport(options)
-}
-
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 test('Play pressed twice while the audio starts up plays nothing, as a second press stops it', async () => {
   const t = transport()
@@ -226,14 +63,6 @@ test('the playback under a recording replaces a play started while the mic promp
   await settle()
   assert.equal(t.playing, false)
 })
-
-/** Opens the audio context, so the next mic prompt is the only wait. */
-async function ready(t: Transport) {
-  t.togglePlay()
-  audio.release()
-  await settle()
-  t.stop()
-}
 
 test('Stop while the mic prompt is open cancels the recording', async () => {
   const t = transport()
@@ -588,4 +417,285 @@ test('arming is true only while Rec waits on the mic prompt', async () => {
   assert.equal(t.arming, false)
   audio.grant()
   await settle()
+})
+
+test('a mic that fails to connect has its tracks stopped', async () => {
+  const t = transport()
+  await ready(t)
+  const opened = t.openMic()
+  await settle()
+  audio.connectThrows = true
+  audio.grant()
+  await assert.rejects(opened, /did not connect/)
+  assert.equal(audio.stopped, 1)
+})
+
+test('a device picked while the monitor open fails is opened, and each failure is reported once', async () => {
+  const status: string[] = []
+  const t = transport({ status: (text) => void status.push(text) })
+  audio.inputs = ['a', 'b', 'c']
+  await ready(t)
+  t.toggleMonitor()
+  await settle()
+  t.setDevice('b')
+  t.setDevice('c')
+  audio.reject(new Error('The first mic is busy.'))
+  await settle()
+  assert.deepEqual(status, ['The first mic is busy.'])
+  assert.deepEqual(audio.asked, ['', 'c'])
+  assert.equal(t.monitoring, true)
+  audio.reject(new Error('The mic c is busy.'))
+  await settle()
+  assert.deepEqual(status, ['The first mic is busy.', 'The mic c is busy.'])
+  t.stop()
+})
+
+/** Opens the mic with no monitoring and no take. */
+async function open(t: Transport) {
+  const opened = t.openMic()
+  await settle()
+  audio.grant()
+  await opened
+}
+
+/** A ready transport with mics 'a' and 'b' listed, and the status messages it reports. */
+async function twoMics() {
+  const status: string[] = []
+  const t = transport({ status: (text) => void status.push(text) })
+  audio.inputs = ['a', 'b']
+  await ready(t)
+  return { t, status }
+}
+
+async function monitor(t: Transport) {
+  t.toggleMonitor()
+  await settle()
+  audio.grant()
+  await settle()
+}
+
+async function fail(message: string) {
+  audio.reject(new Error(message))
+  await settle()
+}
+
+test('Rec asks again for a mic whose track ended, and shows why it fails', async () => {
+  const { t, status } = await twoMics()
+  await open(t)
+  audio.tracks[0].readyState = 'ended'
+  t.toggleRecord()
+  await settle()
+  assert.equal(audio.prompts, 2)
+  await fail('The mic was unplugged.')
+  assert.equal(status.at(-1), 'The mic was unplugged.')
+  assert.equal(t.recording, false)
+  assert.deepEqual(started(), [false])
+})
+
+for (const [name, press] of [
+  [
+    'a device picked before Rec, while the monitor open fails',
+    async (t: Transport) => {
+      t.toggleMonitor()
+      await settle()
+      t.setDevice('b')
+      t.toggleRecord()
+    },
+  ],
+  [
+    'a device picked after Rec, while the monitor open fails',
+    async (t: Transport) => {
+      t.toggleMonitor()
+      await settle()
+      t.toggleRecord()
+      t.setDevice('b')
+    },
+  ],
+  [
+    'a device picked after a cancelled Rec, whose open then fails',
+    async (t: Transport) => {
+      t.toggleRecord()
+      await settle()
+      t.stop()
+      t.setDevice('b')
+      t.toggleRecord()
+    },
+  ],
+] as const) {
+  test(`Rec records on ${name}`, async () => {
+    const { t, status } = await twoMics()
+    await press(t)
+    await settle()
+    await fail('The first mic is busy.')
+    audio.grant()
+    await settle()
+    assert.deepEqual(audio.asked, ['', 'b'])
+    assert.equal(t.recording, true)
+    assert.deepEqual(started(), [true])
+    assert.ok(status.filter((s) => s === 'The first mic is busy.').length <= 1)
+    t.stop()
+  })
+
+  test(`Stop cancels Rec on ${name}`, async () => {
+    const { t } = await twoMics()
+    await press(t)
+    await settle()
+    await fail('The first mic is busy.')
+    t.stop()
+    audio.grant()
+    await settle()
+    assert.equal(t.recording, false)
+    assert.equal(t.arming, false)
+    assert.ok(!started().includes(true))
+  })
+}
+
+test('Rec asks once for a device picked while the audio starts up, and shows why it fails', async () => {
+  const status: string[] = []
+  const t = transport({ status: (text) => void status.push(text) })
+  t.toggleRecord()
+  t.setDevice('b')
+  audio.release()
+  await settle()
+  await fail('The mic b is busy.')
+  assert.deepEqual([audio.asked, status], [['b'], ['The mic b is busy.']])
+})
+
+test('the same device picked again while its prompt is open opens the mic once', async () => {
+  const t = transport()
+  await ready(t)
+  t.toggleMonitor()
+  await settle()
+  t.setDevice('')
+  audio.grant()
+  await settle()
+  assert.equal(audio.prompts, 1)
+  t.stop()
+})
+
+test('the same device picked again retries a mic that failed, while Monitor is on', async () => {
+  const { t } = await twoMics()
+  await monitor(t)
+  t.setDevice('b')
+  await settle()
+  await fail('The mic b is busy.')
+  t.setDevice('b')
+  await settle()
+  assert.equal(audio.prompts, 3)
+  t.stop()
+})
+
+test('the same device picked again with Monitor off and no mic open opens nothing', async () => {
+  const { t } = await twoMics()
+  await open(t)
+  t.setDevice('b')
+  await settle()
+  await fail('The mic b is busy.')
+  t.setDevice('b')
+  await settle()
+  assert.equal(audio.prompts, 2)
+})
+
+test('Monitor after a pick during a take opens the picked mic, but not while the take runs', async () => {
+  const { t } = await twoMics()
+  t.toggleRecord()
+  await settle()
+  audio.grant()
+  await settle()
+  t.setDevice('b')
+  t.toggleMonitor()
+  await settle()
+  assert.equal(audio.prompts, 1)
+  worklets.onStop = (node, id) => node.send({ stopped: id })
+  t.stop()
+  await settle()
+  await settle()
+  t.toggleMonitor()
+  await settle()
+  assert.deepEqual(audio.asked, ['', 'b'])
+  t.stop()
+})
+
+test('Monitor opens a mic whose track ended again', async () => {
+  const { t } = await twoMics()
+  await open(t)
+  audio.tracks[0].readyState = 'ended'
+  t.toggleMonitor()
+  await settle()
+  assert.equal(audio.prompts, 2)
+  t.stop()
+})
+
+test('Monitor stays on when the pick goes back to the first device during its failing open', async () => {
+  const { t } = await twoMics()
+  t.toggleMonitor()
+  await settle()
+  t.setDevice('b')
+  t.setDevice('')
+  await fail('The mic is busy.')
+  assert.equal(audio.prompts, 2)
+  assert.equal(t.monitoring, true)
+  t.stop()
+})
+
+for (const [name, failure, message] of [
+  ['the audio context cannot be made', 'contextThrows', 'No audio context.'],
+  ['the recorder worklet does not load', 'moduleRejects', 'The worklet did not load.'],
+] as const) {
+  test(`Rec with a device picked shows why when ${name}, and asks for no mic`, async () => {
+    const status: string[] = []
+    const t = transport({ status: (text) => void status.push(text) })
+    t.setDevice('b')
+    await settle()
+    audio[failure] = true
+    t.toggleRecord()
+    await settle()
+    assert.equal(status.at(-1), message)
+    assert.equal(audio.prompts, 0)
+    assert.equal(t.recording, false)
+    assert.equal(t.arming, false)
+  })
+}
+
+/** What a browser rejects with when the picked device is gone: no message. */
+const gone = () => Object.assign(new Error(''), { name: 'OverconstrainedError', constraint: 'deviceId' })
+
+const notConnected = 'The selected microphone is not connected. Pick another in Options > Device Order.'
+
+for (const [name, press] of [
+  ['Rec', async (t: Transport) => (t.setDevice('b'), t.toggleRecord())],
+  ['Monitor', async (t: Transport) => (t.setDevice('b'), t.toggleMonitor())],
+  [
+    'a device pick',
+    async (t: Transport) => {
+      await monitor(t)
+      t.setDevice('b')
+    },
+  ],
+] as const) {
+  test(`${name} says the picked mic is not connected, and the next Rec asks again`, async () => {
+    const { t, status } = await twoMics()
+    await press(t)
+    await settle()
+    audio.reject(gone())
+    await settle()
+    assert.equal(status.at(-1), notConnected)
+    assert.equal(t.recording, false)
+    assert.equal(t.arming, false)
+    assert.ok(!started().includes(true))
+    const asked = audio.prompts
+    t.toggleRecord()
+    await settle()
+    assert.equal(audio.prompts, asked + 1)
+    t.stop()
+  })
+}
+
+test('a mic error with no message shows its name', async () => {
+  const { t, status } = await twoMics()
+  t.toggleRecord()
+  await settle()
+  audio.reject(Object.assign(new Error(''), { name: 'NotReadableError' }))
+  await settle()
+  assert.equal(status.at(-1), 'NotReadableError')
 })

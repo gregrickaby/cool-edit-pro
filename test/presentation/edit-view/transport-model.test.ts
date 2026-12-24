@@ -8,6 +8,7 @@ import {
   playheadAt,
   shuttleCursor,
   spaceBarAction,
+  micErrorText,
   type PlayContext,
 } from '../../../src/presentation/edit-view/transport-model.ts'
 
@@ -99,4 +100,18 @@ test('recording over a session selection punches in: it plays just the selection
     view: { start: 0, end: 300 },
   }
   assert.deepEqual(overdubRange(session), { from: 200, to: 900, punch: true })
+})
+
+const notConnected = 'The selected microphone is not connected. Pick another in Options > Device Order.'
+
+test('micErrorText: a selected device that is gone says to pick another', () => {
+  const error = Object.assign(new Error(''), { name: 'OverconstrainedError' })
+  assert.equal(micErrorText(error), notConnected)
+  assert.equal(micErrorText({ name: 'OverconstrainedError', message: '' }), notConnected)
+})
+
+test('micErrorText: an error keeps its message, else its name, and is never blank', () => {
+  assert.equal(micErrorText(new Error('Permission denied')), 'Permission denied')
+  assert.equal(micErrorText(Object.assign(new Error(''), { name: 'NotReadableError' })), 'NotReadableError')
+  assert.equal(micErrorText(''), 'The microphone didn’t open.')
 })

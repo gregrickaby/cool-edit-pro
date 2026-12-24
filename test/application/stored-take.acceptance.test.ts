@@ -59,16 +59,16 @@ test('a finished take resolves as stored while the open file cannot be saved', a
   s.state.full = true
 
   const result = await s.session.finishRecording([block(1, 2)], 'new')
-  const take = s.session.files.find((f) => f.name === 'Take 1')
+  const take = s.session.files.find((f) => f.name === 'Take 2')
   assert.ok(take)
   assert.deepEqual(result, {
     kind: 'stored',
-    name: 'Take 1',
+    name: 'Take 2',
     id: take.id,
     audio: mono(1, 2),
     reason: '“A” isn’t saved.',
   })
-  assert.deepEqual(s.session.files.map((f) => f.name).toSorted(), ['A', 'Take 1'])
+  assert.deepEqual(s.session.files.map((f) => f.name).toSorted(), ['A', 'Take 2'])
   assert.equal(s.session.openId, s.id)
   assert.equal(s.session.openFile?.name, 'A')
   assert.deepEqual(Array.from(s.session.editor.data[0]), [2, 3])
@@ -81,9 +81,9 @@ test('two takes finished while the open file cannot be saved get different names
 
   const first = await s.session.finishRecording([block(1)], 'new')
   const second = await s.session.finishRecording([block(2)], 'new')
-  assert.partialDeepStrictEqual(first, { kind: 'stored', name: 'Take 1', reason: '“A” isn’t saved.' })
-  assert.partialDeepStrictEqual(second, { kind: 'stored', name: 'Take 2', reason: '“A” isn’t saved.' })
-  assert.deepEqual(s.session.files.map((f) => f.name).toSorted(), ['A', 'Take 1', 'Take 2'])
+  assert.partialDeepStrictEqual(first, { kind: 'stored', name: 'Take 2', reason: '“A” isn’t saved.' })
+  assert.partialDeepStrictEqual(second, { kind: 'stored', name: 'Take 3', reason: '“A” isn’t saved.' })
+  assert.deepEqual(s.session.files.map((f) => f.name).toSorted(), ['A', 'Take 2', 'Take 3'])
 })
 
 test('a stored take removes its recovery copy and is held once in the store', async () => {
@@ -98,11 +98,11 @@ test('a stored take removes its recovery copy and is held once in the store', as
   saver.push(chunk)
 
   const result = await saver.settle(() => s.session.storeTake(() => s.session.finishRecording([chunk], 'new')))
-  const take = s.session.files.find((f) => f.name === 'Take 1')
+  const take = s.session.files.find((f) => f.name === 'Take 2')
   assert.ok(take)
   assert.deepEqual(result, {
     kind: 'stored',
-    name: 'Take 1',
+    name: 'Take 2',
     id: take.id,
     audio: mono(1, 2),
     reason: '“A” isn’t saved.',
@@ -113,7 +113,7 @@ test('a stored take removes its recovery copy and is held once in the store', as
     names: [],
     failed: 0,
   })
-  assert.deepEqual((await s.store.list()).map((f) => f.name).toSorted(), ['A', 'Take 1'])
+  assert.deepEqual((await s.store.list()).map((f) => f.name).toSorted(), ['A', 'Take 2'])
   assert.deepEqual((await s.store.get(take.id))?.audio, mono(1, 2))
 })
 
@@ -155,7 +155,7 @@ test('a take deleted from the store before storeTake finishes stays in recovery'
   const settled = saver.settle(() =>
     s.session.storeTake(async () => {
       const result = await s.session.finishRecording([chunk], 'new')
-      const take = (await s.store.list()).find((f) => f.name === 'Take 1')
+      const take = (await s.store.list()).find((f) => f.name === 'Take 2')
       assert.ok(take)
       await s.store.remove(take.id)
       deleted = true

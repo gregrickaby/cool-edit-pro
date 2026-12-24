@@ -71,11 +71,11 @@ test('a take recorded while the open file cannot be saved goes on the armed trac
   const chunk = takeChannels(0.25, 0.5)
 
   const result = await actions.recordedIntoTracks([chunk])
-  const take = session.files.find((f) => f.name === 'Take 1')
+  const take = session.files.find((f) => f.name === 'Take 2')
   assert.ok(take)
   assert.deepEqual(result, {
     kind: 'stored',
-    name: 'Take 1',
+    name: 'Take 2',
     id: take.id,
     audio: { format, data: chunk },
     reason: '“A” isn’t saved.',
@@ -99,11 +99,11 @@ test('a take recorded with no armed track while the open file cannot be saved is
   const chunk = takeChannels(0.25, 0.5)
 
   const result = await actions.recordedIntoTracks([chunk])
-  const take = session.files.find((f) => f.name === 'Take 1')
+  const take = session.files.find((f) => f.name === 'Take 2')
   assert.ok(take)
   assert.deepEqual(result, {
     kind: 'stored',
-    name: 'Take 1',
+    name: 'Take 2',
     id: take.id,
     audio: { format, data: chunk },
     reason: '“A” isn’t saved.',

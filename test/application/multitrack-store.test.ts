@@ -305,6 +305,27 @@ test('the metronome, SMPTE start offset and notes are saved and loaded, and bad 
 
 const SEPARATE = { chunkFrames: 4, oneWriteBytes: 0 }
 
+test('a session whose long source is one whole record loads, and still loads after its next save', async () => {
+  const backend = memoryMultitrackBackend()
+  const audio = mono(11)
+  const m = new Multitrack()
+  m.insert('a', 'A', audio)
+  await new MultitrackStore(backend).save(m)
+  await backend.sources.put('a', { name: 'A', data: audio.data })
+
+  const store = new MultitrackStore(backend, SEPARATE)
+  const n = new Multitrack()
+  assert.equal(await store.load(n), true)
+  assert.deepEqual(n.sourceChannels('a'), audio.data)
+  n.cursor = 7
+  await store.save(n)
+
+  const o = new Multitrack()
+  assert.equal(await new MultitrackStore(backend, SEPARATE).load(o), true)
+  assert.deepEqual(o.sourceChannels('a'), audio.data)
+  assert.equal(o.cursor, 7)
+})
+
 test('a long source saved in one write never calls putChunk, and loads', async () => {
   const backend = memoryMultitrackBackend()
   backend.sources.putChunk = () => assert.fail('putChunk was called')

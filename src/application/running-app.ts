@@ -2,7 +2,7 @@
 
 import type { RunningApp } from './one-tab.ts'
 
-/** Counts the commands still running, so the app isn't moved while one writes. */
+/** Counts the work still running, such as file commands or writes. */
 export class Work {
   #count = 0
 
@@ -10,10 +10,19 @@ export class Work {
     return this.#count > 0
   }
 
+  /** Runs `work`, counted as running from before it starts until it settles. */
+  async run<T>(work: () => Promise<T>): Promise<T> {
+    this.#count++
+    try {
+      return await work()
+    } finally {
+      this.#count--
+    }
+  }
+
   /** Counts `promise` as running until it settles. */
   track<T>(promise: Promise<T>): Promise<T> {
-    this.#count++
-    return promise.finally(() => this.#count--)
+    return this.run(() => promise)
   }
 
   /** The same commands, each counted while the promise it returns is unsettled. */

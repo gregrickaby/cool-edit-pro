@@ -1,5 +1,7 @@
 // Counts the files being created in storage or written to disk, so closing the tab can warn and Use Here is refused.
 
+import { Work } from './running-app.ts'
+
 export interface PendingWrites {
   /** True while any tracked write runs. */
   readonly pending: boolean
@@ -8,18 +10,11 @@ export interface PendingWrites {
 }
 
 export function createPendingWrites(): PendingWrites {
-  let count = 0
+  const writes = new Work()
   return {
     get pending() {
-      return count > 0
+      return writes.running
     },
-    async track<T>(work: () => Promise<T>) {
-      count++
-      try {
-        return await work()
-      } finally {
-        count--
-      }
-    },
+    track: (work) => writes.run(work),
   }
 }

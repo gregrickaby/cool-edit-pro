@@ -75,3 +75,4 @@ Some browsers can't tell whether another tab is open. In those, don't work in tw
 
 - Files stay in this browser, on this site only. A file saved on `localhost` doesn't show on the hosted site.
 - Clearing the site's data deletes your files. Export anything you want to keep.
+- If the browser asks before it closes the tab, the app is recording or has work it hasn't saved yet. Stop the recording, or wait for the save to finish, then close the tab. If a message says the save failed, see **If autosave fails** above.

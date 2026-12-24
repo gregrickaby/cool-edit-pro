@@ -1121,6 +1121,16 @@ kbd { font: var(--font-kbd); padding: 0 3px; }
   .dlg-presets-head button { height: 32px; }
 }
 
+/* The screen of a tab that doesn't hold the app (src/presentation/tab-screen.ts). */
+.tab-screen { width: min(360px, calc(100% - 16px)); margin: auto; color: var(--ink); font-family: var(--font-dialog); }
+.tab-screen::backdrop { background: var(--face-shadow); }
+.tab-screen .dlg-title { height: auto; min-height: 20px; margin: 0; padding: 2px 4px; font-size: inherit; }
+.tab-screen-body { display: grid; justify-items: center; gap: 12px; padding: 12px 10px 8px; }
+.tab-screen-body p { margin: 0; justify-self: stretch; line-height: 1.3; overflow-wrap: anywhere; }
+.tab-screen-body .dlg-button { min-width: 90px; min-height: 24px; }
+.tab-screen-body .dlg-button[aria-disabled=true] { color: var(--ink-disabled); text-shadow: var(--disabled-shadow); }
+@media (pointer: coarse) { .tab-screen-body .dlg-button { min-height: 44px; } }
+
 /* The hourglass while an effect or a preview processes (src/presentation/busy.ts). */
 :root.busy,
 :root.busy * {

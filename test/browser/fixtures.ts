@@ -4,26 +4,36 @@ import { test as base, expect, type Page } from '@playwright/test'
 
 export { expect }
 
+/**
+ * Stands in the file pickers on `page`, and collects its uncaught errors and Content Security Policy violations in
+ * `problems`, from the first load on. Returns the check to run at the end.
+ */
+export async function guardPage(page: Page, problems: string[] = []): Promise<() => Promise<void>> {
+  page.on('pageerror', (e) => problems.push(`page error: ${e.message}`))
+  // A binding and an init script both survive a reload.
+  await page.exposeBinding('reportViolation', (_source, text: string) => void problems.push(text))
+  await page.addInitScript(() => {
+    const report = (window as unknown as { reportViolation: (text: string) => void }).reportViolation
+    document.addEventListener('securitypolicyviolation', (e) =>
+      report(`CSP violation: ${e.violatedDirective} blocked ${e.blockedURI}`),
+    )
+  })
+  await page.addInitScript(stubPickers)
+  return async () => {
+    // Violation events are queued tasks, so let the queued ones run before reading the list.
+    // A test may have closed the page itself.
+    if (!page.isClosed()) await page.evaluate(() => new Promise((resolve) => setTimeout(resolve)))
+    expect(problems).toEqual([])
+  }
+}
+
 /** Fails a test on any uncaught page error or Content Security Policy violation, from the first load on. */
 export const test = base.extend<{ guard: void }>({
   guard: [
     async ({ page }, use) => {
-      const problems: string[] = []
-      page.on('pageerror', (e) => problems.push(`page error: ${e.message}`))
-      // A binding and an init script both survive a reload.
-      await page.exposeBinding('reportViolation', (_source, text: string) => void problems.push(text))
-      await page.addInitScript(() => {
-        const report = (window as unknown as { reportViolation: (text: string) => void }).reportViolation
-        document.addEventListener('securitypolicyviolation', (e) =>
-          report(`CSP violation: ${e.violatedDirective} blocked ${e.blockedURI}`),
-        )
-      })
-      await page.addInitScript(stubPickers)
+      const check = await guardPage(page)
       await use()
-      // Violation events are queued tasks, so let the queued ones run before reading the list.
-      // A test may have closed the page itself.
-      if (!page.isClosed()) await page.evaluate(() => new Promise((resolve) => setTimeout(resolve)))
-      expect(problems).toEqual([])
+      await check()
     },
     { auto: true },
   ],

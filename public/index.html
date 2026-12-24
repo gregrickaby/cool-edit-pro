@@ -21,7 +21,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="styles.css">
-<script type="module" src="dist/main.js"></script>
+<script type="module" src="dist/start.js"></script>
 </head>
 <body>
 <svg class="sprite" aria-hidden="true">
@@ -182,5 +182,12 @@
     <span class="field mods" id="st-modifiers" data-field="modifiers"><b data-key="ctrl">Ctrl</b> <b data-key="shift">Shift</b> <b data-key="alt">Alt</b></span>
   </div>
 </div>
+<dialog id="tab-screen" class="dlg tab-screen" closedby="none" aria-labelledby="tab-screen-title">
+  <h1 class="dlg-title" id="tab-screen-title">Cool Edit Pro is open in another tab</h1>
+  <div class="tab-screen-body">
+    <p id="tab-screen-status" role="status"></p>
+    <button type="button" class="dlg-button default" id="tab-screen-use" autofocus>Use Here</button>
+  </div>
+</dialog>
 </body>
 </html>

@@ -7,7 +7,8 @@ A 1:1 re-creation of Cool Edit Pro 2.1 as a browser app. TypeScript compiled by 
 `src/` is split into layers (see `docs/standards.md`). `docs/architecture.md` describes every module; read the entries for the files you touch, and update them when a module's job changes. The rules that apply everywhere:
 
 - `public/`: the published site. `index.html`, `styles.css`, `favicon.svg`, the manifest, `icons/` and `presets/` are tracked; the build writes `dist/`, `help/` and `sw.js` into it, gitignored.
-- `src/main.ts`: the entry point and the `actions` table. Presentation can't import infrastructure, so `main.ts` builds the adapters and passes them to the presentation modules. Keep logic out of it, so it can be tested.
+- `src/start.ts`: the entry point. It takes the lock that lets one tab work at a time, then loads `main.ts`, so a waiting tab never opens the files.
+- `src/main.ts`: the app and the `actions` table. Presentation can't import infrastructure, so `main.ts` builds the adapters and passes them to the presentation modules. Keep logic out of it, so it can be tested.
 - `src/presentation/cool-edit-ui.ts` is generated layout data: the menus, toolbars, effects list and dialog templates. Don't edit it by hand.
 - `src/domain/settings.ts`: every preset value. Change values here, not in `dsp.ts`.
 - `src/domain/presets.ts`: the JSON preset and bundle formats, the validator for imported files, and the built-in bundle. `public/presets/rickaby.json` is that bundle as a file, published for download; a test keeps it in sync with `settings.ts`. Imports are capped: `PRESET_FILE_MAX_BYTES` (64 MiB) and 10000 presets or 1000 favorites per bundle, and the MCP server reads bundles to the same cap.
@@ -19,7 +20,7 @@ A 1:1 re-creation of Cool Edit Pro 2.1 as a browser app. TypeScript compiled by 
 
 - `npm run dev`: `tsc --watch` plus the server on :3000. AudioWorklet fails on `file://`. `npm start` builds once, then serves.
 - `npm run format` and `npm run lint:fix`: oxfmt and oxlint, with fixes applied.
-- `npm run bundle`: esbuild bundles and minifies the entry points into a fresh `public/dist/`: `main.js`, `chain-worker.js` (at the root, beside `main.js`, since the worker URL resolves from the bundle), `infrastructure/recorder-worklet.js` and `presentation/help-search.js`. A new worker, worklet or page script needs an entry point here. Deploy and CI only: it wipes the `tsc` output the dev server uses.
+- `npm run bundle`: esbuild bundles and minifies the entry points into a fresh `public/dist/`: `start.js`, `chain-worker.js` (at the root, beside `start.js`, since the worker URL resolves from the bundle), `infrastructure/recorder-worklet.js` and `presentation/help-search.js`. A new worker, worklet or page script needs an entry point here. Deploy and CI only: it wipes the `tsc` output the dev server uses.
 - `npm run check`: format check, lint, typecheck (including `tsconfig.core.json`, which has no DOM lib), then tests.
 - `npm run test:browser`: bundles, then runs the Playwright tests in `test/browser/*.spec.ts` in Chromium: record, edit, reload and export. `npm run check` leaves them out. Run `npx playwright install chromium` once first. It wipes the `tsc` output, as `npm run bundle` does.
 - `npm run help`: builds the help pages into `public/help/`, which `serve.mjs` serves and the Pages deploy publishes.

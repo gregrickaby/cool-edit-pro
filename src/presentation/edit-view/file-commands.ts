@@ -35,7 +35,7 @@ export interface FileCommands {
   /** Runs a save command on the open file and reports it. Resolves what happened. */
   save: (mode: SaveMode) => Promise<SaveOutcome['kind']>
   /** Downloads the open file, as raw samples when `raw` is set. */
-  exportOpen: (raw: boolean) => void
+  exportOpen: (raw: boolean) => Promise<void>
 }
 
 export function createFileCommands(deps: FileCommandsDeps): FileCommands {
@@ -150,9 +150,9 @@ export function createFileCommands(deps: FileCommandsDeps): FileCommands {
     deps.render()
   }
 
-  function exportOpen(raw: boolean) {
-    if (session.openId)
-      session.exportFile(session.openId, raw).catch((e: unknown) => setStatus(`Export failed: ${errorText(e)}`))
+  async function exportOpen(raw: boolean) {
+    if (!session.openId) return
+    await session.exportFile(session.openId, raw).catch((e: unknown) => setStatus(`Export failed: ${errorText(e)}`))
   }
 
   return { open, deleteOpen, closeOpen, closeFiles, openFromDisk, save, exportOpen }

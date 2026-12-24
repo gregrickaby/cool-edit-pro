@@ -1,4 +1,4 @@
-// Entry point: builds the adapters and the presentation modules, and wires the actions to the page.
+// The app: builds the adapters and the presentation modules, and wires the actions to the page. `start.ts` loads it.
 
 import { errorText } from './domain/error-text.ts'
 import { ACTION_NAMES, canRunEffects, type ActionName } from './application/actions.ts'
@@ -11,6 +11,7 @@ import { ScriptStore } from './application/script-store.ts'
 import { Session } from './application/session.ts'
 import { recoveryStatus, takeErrorMessage, TakeSaver } from './application/take-recovery.ts'
 import { autosaver, Store } from './application/store.ts'
+import { runningApp, Work } from './application/running-app.ts'
 import type { Timers } from './application/ports.ts'
 import { autosaveBlocked, createAutosaveNotice } from './presentation/shell/autosave-notice.ts'
 import type { SampleFormat } from './domain/audio.ts'
@@ -218,6 +219,9 @@ function setStatus(msg: string) {
   statusEl.textContent = msg
 }
 
+/** The commands that read or write files, counted while they run. */
+const commands = new Work()
+
 const audioEncoders = createAudioEncoders(browserEncoderHost(globalThis), workerRunners().encode)
 const diskFiles = createDiskFiles(
   browserDiskHost(window),
@@ -269,6 +273,8 @@ const analysisWindows = createAnalysisWindows({
 })
 
 const library = new PresetLibrary(idbPresetBackend(), browserTextFiles, () => crypto.randomUUID())
+const importText = library.importText.bind(library)
+library.importText = (text) => commands.track(importText(text))
 const presets = new PresetsPanel({
   library,
   elements: {
@@ -542,16 +548,18 @@ const editDialogs = createEditDialogs({
 })
 const WAVE_MAX_BYTES = 1024 * 1024 * 1024
 const diskSaver = new DiskSaver(diskFiles, session, WAVE_MAX_BYTES)
-const fileCommands = createFileCommands({
-  session,
-  diskSaver,
-  stopPlayback: () => transport.stopPlayback(),
-  fileOpened,
-  render,
-  setStatus,
-  confirm: (text) => window.confirm(text),
-  askBeforeClose: (name) => askBeforeClose(name),
-})
+const fileCommands = commands.trackAll(
+  createFileCommands({
+    session,
+    diskSaver,
+    stopPlayback: () => transport.stopPlayback(),
+    fileOpened,
+    render,
+    setStatus,
+    confirm: (text) => window.confirm(text),
+    askBeforeClose: (name) => askBeforeClose(name),
+  }),
+)
 const sessionFiles = createSessionFiles(browserSessionHost(window), {
   pickAll: (max) => pickFiles('.ses,.wav,audio/*', max),
   download: (name, bytes) => saveBytes(name, bytes, 'application/octet-stream'),
@@ -688,45 +696,47 @@ const trackControls = new TrackControls({
   trackMenu: (e, index) => multitrackMenus.trackMenu(e, index),
 })
 
-const multitrackActions = createMultitrackActions({
-  multitrack,
-  session,
-  sessionDisk,
-  editAudio: () => editor.audio,
-  transport,
-  confirmCloseWaves: (names) =>
-    window.confirm(
-      `Close the session and remove these files from this browser?\n\n${names.join('\n')}\n\nTo keep one, cancel, then save it from the Edit View.`,
-    ),
-  removeFile: async (id) => {
-    await session.removeFile(id)
-    diskSaver.forget(id)
-  },
-  openFileById: (id) => fileCommands.open(id).catch((e: unknown) => setStatus(errorText(e))),
-  volumeEnvelopesShown: () => mtView.envelopes.volume,
-  showVolumeEnvelopes: () => {
-    mtView.setEnvelopes({ volume: true })
-    syncEnvelopeButtons()
-    saveUi()
-  },
-  stopPlayback: () => transport.stopPlayback(),
-  renderTrackFx,
-  runMix: fxRunners.runMix,
-  busy: (work) => busy(work),
-  openProcessing,
-  render: renderMultitrack,
-  updateButtons: () => {
-    updateButtons()
-    files.showTitle()
-  },
-  updateTrackControls: () => trackControls.update(),
-  scheduleSave: () => multitrackSaver.schedule(undefined),
-  fileOpened,
-  showMultitrack: (on) => multitrackShell.show(on),
-  downloadMixdown: (audio) => browserAudioFiles.download('Mixdown.wav', audio),
-  openLoopDuplicateDialog: openLoopDuplicate,
-  setStatus,
-})
+const multitrackActions = commands.trackAll(
+  createMultitrackActions({
+    multitrack,
+    session,
+    sessionDisk,
+    editAudio: () => editor.audio,
+    transport,
+    confirmCloseWaves: (names) =>
+      window.confirm(
+        `Close the session and remove these files from this browser?\n\n${names.join('\n')}\n\nTo keep one, cancel, then save it from the Edit View.`,
+      ),
+    removeFile: async (id) => {
+      await session.removeFile(id)
+      diskSaver.forget(id)
+    },
+    openFileById: (id) => fileCommands.open(id).catch((e: unknown) => setStatus(errorText(e))),
+    volumeEnvelopesShown: () => mtView.envelopes.volume,
+    showVolumeEnvelopes: () => {
+      mtView.setEnvelopes({ volume: true })
+      syncEnvelopeButtons()
+      saveUi()
+    },
+    stopPlayback: () => transport.stopPlayback(),
+    renderTrackFx,
+    runMix: fxRunners.runMix,
+    busy: (work) => busy(work),
+    openProcessing,
+    render: renderMultitrack,
+    updateButtons: () => {
+      updateButtons()
+      files.showTitle()
+    },
+    updateTrackControls: () => trackControls.update(),
+    scheduleSave: () => multitrackSaver.schedule(undefined),
+    fileOpened,
+    showMultitrack: (on) => multitrackShell.show(on),
+    downloadMixdown: (audio) => browserAudioFiles.download('Mixdown.wav', audio),
+    openLoopDuplicateDialog: openLoopDuplicate,
+    setStatus,
+  }),
+)
 
 const files = new FilesPanel({
   session,
@@ -1108,6 +1118,25 @@ document.addEventListener('visibilitychange', () => {
   multitrackSaver.flush().catch(() => undefined)
 })
 
+/** What the tab handover asks of the running app. */
+export const app = runningApp({
+  booting: () => document.documentElement.classList.contains('booting'),
+  recording: () => transport.recording || transport.arming,
+  busy: () => session.busy || scriptsSession.playing || commands.running,
+  savers: [
+    { pending: () => session.savePending, flush: () => session.flush() },
+    { pending: () => multitrackSaver.pending, flush: () => multitrackSaver.flush() },
+  ],
+})
+
+let booted: () => void
+/** Resolves when startup has loaded the saved work and shown the page. */
+export const ready = new Promise<void>((resolve) => (booted = resolve))
+function showPage() {
+  document.documentElement.classList.remove('booting')
+  booted()
+}
+
 function setEditChannel(channel: EditChannelPref) {
   editChannel = channel
   wave.setEditChannel(channel)
@@ -1131,7 +1160,7 @@ async function init() {
   syncEditChannelButtons()
   render()
   if (multitrackShell.wasShown()) multitrackShell.show(true)
-  document.documentElement.classList.remove('booting')
+  showPage()
   import('./presentation/offline.ts').then((m) => m.registerOfflineWorker(setStatus, () => !unsaved())).catch(() => {})
   await navigator.storage?.persist?.()
   await transport.listDevices().catch(() => {})
@@ -1141,4 +1170,4 @@ async function init() {
 
 init()
   .catch((e: unknown) => setStatus(`Startup failed: ${errorText(e)}`))
-  .finally(() => document.documentElement.classList.remove('booting'))
+  .finally(showPage)

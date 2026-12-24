@@ -43,7 +43,7 @@ export async function readChunks(store: ChunkStore, id: string, ref: ChunkRef): 
     const chunk = await store.chunk(id, ref.generation, index)
     if (!chunk) return undefined
     joined ??= chunk.map(() => new Float32Array(ref.frames))
-    chunk.forEach((c, channel) => joined![channel]!.set(c, at))
+    for (const [channel, c] of chunk.entries()) joined[channel].set(c, at)
     at += chunk[0]?.length ?? 0
   }
   return joined ?? []

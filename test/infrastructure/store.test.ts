@@ -12,6 +12,8 @@ import {
   memoryTakeBackend,
   type RecordStores,
 } from '../../src/infrastructure/store.ts'
+import { MultitrackStore } from '../../src/application/multitrack-store.ts'
+import { Multitrack } from '../../src/application/multitrack.ts'
 import { Store } from '../../src/application/store.ts'
 import type { Audio } from '../../src/domain/audio.ts'
 import { fakeIndexedDB } from './fake-indexeddb.ts'
@@ -512,3 +514,73 @@ test('IndexedDB: opening deletes the source chunks its record does not name', as
   assert.deepEqual(await sources.get('b'), { name: 'B', data: chunk(4) })
   assert.deepEqual(fake.keys('cool-edit-pro-sessions', 'sources'), ['a', 'b', ['a', 1, 0], ['a', 1, 1]])
 })
+
+test('IndexedDB: a source whose second chunk fails in a one-write save keeps its previous audio', async (t) => {
+  installFake(t)
+  const m = new Multitrack()
+  m.insert('a', 'Take 1', mono(1, 2, 3, 4, 5))
+  const store = new MultitrackStore(idbMultitrackBackend(), ONE_WRITE)
+  await store.save(m)
+  m.close()
+  m.insert('a', 'Take 2', mono(6, 7, 8, 9, 10))
+  const [channel] = m.sourceChannels('a')!
+  const error = new RangeError('Array buffer allocation failed')
+  const slice = channel!.slice.bind(channel)
+  let cuts = 0
+  channel!.slice = (start, end) => {
+    if (++cuts === 2) throw error
+    return slice(start, end)
+  }
+  await assert.rejects(store.save(m), (e) => e === error)
+
+  const n = new Multitrack()
+  assert.equal(await new MultitrackStore(idbMultitrackBackend()).load(n), true)
+  assert.equal(n.sourceName('a'), 'Take 1')
+  assert.deepEqual(n.sourceChannels('a'), [new Float32Array([1, 2, 3, 4, 5])])
+  assert.equal(n.session.tracks[0].blocks.length, 1)
+})
+
+for (const [kind, make, makeFiles] of [
+  ['IndexedDB', idbMultitrackBackend, idbBackend],
+  ['memory', memoryMultitrackBackend, memoryBackend],
+] as const) {
+  test(`${kind}: a source put whose chunks throw partway writes nothing`, async (t) => {
+    installFake(t)
+    const { sources } = make()
+    await sources.put('a', sourceOfTwo(1), [chunk(1), chunk(2)])
+    const error = new Error('no memory')
+    function* failing() {
+      yield chunk(3)
+      throw error
+    }
+    await assert.rejects(sources.put('a', sourceOfTwo(2), failing()), (e) => e === error)
+    assert.deepEqual(await sources.get('a'), sourceOfTwo(1))
+    assert.deepEqual(await sources.chunk('a', 1, 0), chunk(1))
+    assert.deepEqual(await sources.chunk('a', 1, 1), chunk(2))
+    assert.equal(await sources.chunk('a', 2, 0), undefined)
+  })
+
+  test(`${kind}: chunks that no record names are refused, and nothing is written`, async (t) => {
+    installFake(t)
+    const { sources } = make()
+    await sources.put('a', sourceOfTwo(1), [chunk(1), chunk(2)])
+    const refused = /no record to name them/
+    await assert.rejects(sources.put('a', { name: 'B', data: chunk(3) }, [chunk(4)]), refused)
+    assert.deepEqual(await sources.get('a'), sourceOfTwo(1))
+    assert.deepEqual(await sources.chunk('a', 1, 0), chunk(1))
+
+    const files = makeFiles()
+    const store = new Store(files, () => 'a', Date.now)
+    await store.create('A', mono(1, 2))
+    const meta = (await files.meta.get('a'))!
+    for (const chunks of [{ samplesChunks: [chunk(9)] }, { rawChunks: [chunk(9)] }]) {
+      await assert.rejects(
+        files.change('a', () => ({ meta: { ...meta, name: 'B' }, ...chunks })),
+        refused,
+      )
+    }
+    const got = await store.get('a')
+    assert.equal(got!.name, 'A')
+    assert.deepEqual(samplesOf(got!.raw), [[1, 2]])
+  })
+}

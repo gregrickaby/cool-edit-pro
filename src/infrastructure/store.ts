@@ -2,6 +2,7 @@
 
 import type {
   Backend,
+  ChunkRef,
   ChunkStore,
   FileChanges,
   KV,
@@ -29,24 +30,35 @@ function apply<T>(m: Map<string, T>, key: string, value: T | null | undefined) {
   else if (value !== undefined) m.set(key, value)
 }
 
-const cloneChunks = (chunks?: Iterable<Channels>) => chunks && Array.from(chunks, (c) => structuredClone(c))
+/** The generation chunks are written under: the one `ref` names. Throws without a ref. */
+function namedGeneration(ref: ChunkRef | undefined): number {
+  if (!ref) throw new Error('These audio chunks have no record to name them.')
+  return ref.generation
+}
+
+/** `chunks` copied, with the generation `ref` names for them. Without chunks, undefined. */
+function copyNamed(ref: ChunkRef | undefined, chunks?: Iterable<Channels>) {
+  if (!chunks) return undefined
+  return { generation: namedGeneration(ref), chunks: Array.from(chunks, (c) => structuredClone(c)) }
+}
 
 /** Chunks in memory, by file id and then `generation:index`. */
 function memoryChunks(m = new Map<string, Map<string, Channels>>()) {
   const set = (id: string, generation: number, index: number, chunk: Channels) =>
     void m.set(id, (m.get(id) ?? new Map<string, Channels>()).set(`${generation}:${index}`, chunk))
   const clear = (id: string, keep?: number) => {
-    for (const key of m.get(id)?.keys() ?? []) if (!key.startsWith(`${keep}:`)) m.get(id)!.delete(key)
+    const held = m.get(id) ?? new Map<string, Channels>()
+    for (const key of held.keys()) if (!key.startsWith(`${keep}:`)) held.delete(key)
   }
   const store: ChunkStore = {
     putChunk: async (id, generation, index, chunk) => set(id, generation, index, structuredClone(chunk)),
     chunk: async (id, generation, index) => structuredClone(m.get(id)?.get(`${generation}:${index}`)),
     clearChunks: async (id, keep) => clear(id, keep),
   }
-  /** Deletes `id`'s chunks, except those of `generation`, or all of them to write `added` under it. */
-  const replace = (id: string, generation: number | undefined, added?: Channels[]) => {
-    clear(id, added ? undefined : generation)
-    added?.forEach((c, index) => set(id, generation!, index, c))
+  /** Deletes `id`'s chunks, except those of generation `keep`, or all of them to write `added`. */
+  const replace = (id: string, keep: number | undefined, added?: ReturnType<typeof copyNamed>) => {
+    clear(id, added ? undefined : keep)
+    added?.chunks.forEach((c, index) => set(id, added.generation, index, c))
   }
   return { store, clear, replace }
 }
@@ -74,8 +86,8 @@ export function memoryBackend(): MemoryBackend {
       const made: FileChanges = make(structuredClone(meta.get(id)))
       const { samplesChunks: newSamples, rawChunks: newRaw, ...records } = made
       const copy = structuredClone(records)
-      const samplesCopies = cloneChunks(newSamples)
-      const rawCopies = cloneChunks(newRaw)
+      const samplesCopies = copyNamed(copy.meta?.samplesChunks, newSamples)
+      const rawCopies = copyNamed(copy.meta?.rawChunks, newRaw)
       apply(meta, id, copy.meta)
       apply(samples, id, copy.samples)
       apply(raw, id, copy.raw)
@@ -96,9 +108,10 @@ export function memoryMultitrackBackend(): MultitrackBackend {
       ...chunks.store,
       put: async (id, value, added) => {
         const copy = structuredClone(value)
-        const copies = cloneChunks(added)
+        const ref = 'chunks' in copy ? copy.chunks : undefined
+        const copies = copyNamed(ref, added)
         records.set(id, copy)
-        chunks.replace(id, 'chunks' in copy ? copy.chunks.generation : undefined, copies)
+        chunks.replace(id, ref?.generation, copies)
       },
       delete: async (id) => {
         records.delete(id)
@@ -165,7 +178,14 @@ async function write(
 ): Promise<void> {
   const tx = (await db).transaction(stores, 'readwrite')
   const done = committed(tx)
-  change(tx)
+  try {
+    change(tx)
+  } catch (error) {
+    // Without this, the requests made before the throw would commit.
+    tx.abort()
+    await done.catch(() => undefined)
+    throw error
+  }
   // A page being unloaded never gets the request's success event, which the commit would otherwise wait for.
   if (globalThis.document?.visibilityState === 'hidden') tx.commit()
   await done
@@ -292,9 +312,9 @@ export function idbBackend(dbName = 'cool-edit-pro-files', oldName = 'vo-recorde
           for (const s of ['samples', 'raw'] as const) {
             const chunks = changes[`${s}Chunks`]
             if (changes[s] === undefined && !chunks) continue
-            const generation = changes.meta?.[`${s}Chunks`]?.generation
-            deleteChunks(tx.objectStore(s), id, chunks ? undefined : generation)
-            if (chunks) putAll(tx.objectStore(s), id, generation!, chunks)
+            const ref = changes.meta?.[`${s}Chunks`]
+            deleteChunks(tx.objectStore(s), id, chunks ? undefined : ref?.generation)
+            if (chunks) putAll(tx.objectStore(s), id, namedGeneration(ref), chunks)
           }
         } catch (error) {
           thrown = { error }
@@ -419,9 +439,9 @@ export function idbMultitrackBackend(dbName = 'cool-edit-pro-sessions'): Multitr
         write(db, 'sources', (tx) => {
           const store = tx.objectStore('sources')
           store.put(value, id)
-          const generation = 'chunks' in value ? value.chunks.generation : undefined
-          deleteChunks(store, id, chunks ? undefined : generation)
-          if (chunks) putAll(store, id, generation!, chunks)
+          const ref = 'chunks' in value ? value.chunks : undefined
+          deleteChunks(store, id, chunks ? undefined : ref?.generation)
+          if (chunks) putAll(store, id, namedGeneration(ref), chunks)
         }),
       delete: (id) =>
         write(db, 'sources', (tx) => {

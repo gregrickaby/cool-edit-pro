@@ -41,10 +41,13 @@ export interface SessionDeps {
 
 export type RecordMode = 'new' | 'insert'
 
+/** Where a take goes: the user's record mode, or `tracks`, a Multitrack take, always a new file in the default format. */
+export type TakeMode = RecordMode | 'tracks'
+
 export type RecordResult =
   | { kind: 'empty' }
-  | { kind: 'inserted'; lengthSamples: number }
-  | { kind: 'filled'; name: string; lengthSamples: number }
+  | { kind: 'inserted'; lengthSamples: number; id: string; sampleRate: number }
+  | { kind: 'filled'; name: string; lengthSamples: number; id: string; sampleRate: number }
   | { kind: 'created'; name: string; id: string; audio: Audio }
   /** The take is saved and listed, but the open file couldn't be saved, so the take didn't open. `reason` is the `UnsavedFileError` message. */
   | { kind: 'stored'; name: string; id: string; audio: Audio; reason: string }
@@ -141,12 +144,13 @@ export class Session {
   }
 
   /** The format a recording starts at now. */
-  recordFormat(mode: RecordMode): SampleFormat {
+  recordFormat(mode: TakeMode): SampleFormat {
     return recordFormatFor(this.#recordMode(mode), this.openId ? this.editor.format : null, this.#d.defaultFormat)
   }
 
   /** An open empty file, such as one from File > New, takes the recording, as in Cool Edit. */
-  #recordMode(mode: RecordMode): RecordMode {
+  #recordMode(mode: TakeMode): RecordMode {
+    if (mode === 'tracks') return 'new'
     return this.openId && this.editor.length === 0 ? 'insert' : mode
   }
 
@@ -390,7 +394,7 @@ export class Session {
    * Fixes where the take being recorded goes: into the open file at the cursor or selection and channels as they are
    * now, or as a new take. Until `finishRecording` or `endTake`, an insert take blocks edits, Undo and file changes.
    */
-  startTake(mode: RecordMode): void {
+  startTake(mode: TakeMode): void {
     this.#take = this.#target(mode)
   }
 
@@ -404,7 +408,7 @@ export class Session {
     return this.#take?.kind === 'insert'
   }
 
-  #target(mode: RecordMode): TakeTarget {
+  #target(mode: TakeMode): TakeTarget {
     const format = this.recordFormat(mode)
     if (this.#recordMode(mode) !== 'insert' || !this.openId) return { kind: 'new', format }
     const { editor } = this
@@ -420,7 +424,7 @@ export class Session {
   }
 
   /** Where a recording will land, for drawing it live: in the open file, or as a new take. The started take's, if any. */
-  liveLayout(mode: RecordMode): LiveLayout {
+  liveLayout(mode: TakeMode): LiveLayout {
     const take = this.#take ?? this.#target(mode)
     if (take.kind === 'insert') {
       return { file: this.editor.data, at: take.at, replaced: take.replaced, lanes: take.lanes }
@@ -435,7 +439,7 @@ export class Session {
    * file's id and the take's audio, whichever file is open by then. When the open file's edit can't be saved, the take
    * is stored and listed and the result is `stored` with the reason it didn't open.
    */
-  async finishRecording(chunks: readonly Channels[], mode: RecordMode): Promise<RecordResult> {
+  async finishRecording(chunks: readonly Channels[], mode: TakeMode): Promise<RecordResult> {
     const take = this.#take ?? this.#target(mode)
     this.#take = null
     const data = concat(chunks)
@@ -444,8 +448,9 @@ export class Session {
     if (take.kind === 'insert' && take.fileId === this.openId) {
       const wasEmpty = this.editor.length === 0
       this.editor.insertAt(data, take.at, take.at + take.replaced, take.lanes)
-      if (wasEmpty) return { kind: 'filled', name: this.openFile?.name ?? '', lengthSamples }
-      return { kind: 'inserted', lengthSamples }
+      const into = { lengthSamples, id: take.fileId, sampleRate: this.editor.format.sampleRate }
+      if (wasEmpty) return { kind: 'filled', name: this.openFile?.name ?? '', ...into }
+      return { kind: 'inserted', ...into }
     }
     const name = nextTakeName(this.files)
     // Stored before the open file is saved: a take is kept even when that save fails.
@@ -462,23 +467,23 @@ export class Session {
 
   /**
    * Runs `finish`, which puts a recorded take into a file, and resolves once that file is stored. A new take, `created`
-   * or `stored`, is stored already. Other results flush the open file, and reject when that save fails. Rejects when the
-   * file holding the take was deleted elsewhere.
+   * or `stored`, is stored already. A take put into a file flushes the open one, and rejects when that save fails.
+   * Rejects when the file holding the take, named by the result's `id`, was deleted elsewhere. An `empty` result
+   * checks no file.
    */
   async storeTake(finish: () => Promise<RecordResult>): Promise<RecordResult> {
     const result = await finish()
-    const newTake = result.kind === 'created' || result.kind === 'stored'
-    const id = newTake ? result.id : this.openId
+    if (result.kind === 'empty') return result
     // A take put into an open file is only autosaved later.
-    if (!newTake) await this.flush()
-    if (id && !(await this.#d.store.has(id))) {
+    if (result.kind === 'inserted' || result.kind === 'filled') await this.flush()
+    if (await this.#d.store.has(result.id)) return result
+    if (result.id === this.openId) {
       throw new Error(
-        newTake && this.openId !== result.id
-          ? `The take “${result.name}” was deleted before it finished saving.`
-          : 'The file this take went into was deleted. To keep the take, before you reload: Edit > Select Entire Wave, Edit > Copy, File > New at the same sample rate, Edit > Paste.',
+        'The file this take went into was deleted. To keep the take, before you reload: Edit > Select Entire Wave, Edit > Copy, File > New at the same sample rate, Edit > Paste.',
       )
     }
-    return result
+    const take = 'name' in result ? `The take “${result.name}”` : 'The file this take went into'
+    throw new Error(`${take} was deleted before it finished saving.`)
   }
 
   /**

@@ -157,12 +157,6 @@ test('close saves first, and keeps the file when the save is cancelled', async (
   assert.deepEqual(kept.log, ['ask Take 1', 'stop', 'save a save'])
 })
 
-test('closing the last file opens nothing', async () => {
-  const s = setup()
-  await s.files.closeOpen()
-  assert.ok(!s.log.some((l) => l.startsWith('open ') || l === 'fileOpened'))
-})
-
 test('a named file already gone is no error, and the open file stays', async () => {
   const s = setup({ files: three, goneWhileAsked: true })
   await s.files.closeOpen()

@@ -277,7 +277,7 @@ test('a new take records into the open file when it is empty, keeping its name a
   const meta = await session.newFile(open)
   assert.deepEqual(session.recordFormat('new'), open)
   const r = await session.finishRecording([block([1, 2])], 'new')
-  assert.deepEqual(r, { kind: 'filled', name: meta.name, lengthSamples: 2 })
+  assert.deepEqual(r, { kind: 'filled', name: meta.name, lengthSamples: 2, id: meta.id, sampleRate: 44100 })
   assert.equal(session.files.length, 1)
   assert.equal(session.openFile?.name, meta.name)
   assert.deepEqual(Array.from(session.editor.data[0]), [1, 2])
@@ -289,7 +289,7 @@ test('insert mode records into the open file at the cursor', async () => {
   await session.create('A', mono(1, 2))
   session.editor.setCursor(1)
   const r = await session.finishRecording([block([9, 9])], 'insert')
-  assert.deepEqual(r, { kind: 'inserted', lengthSamples: 2 })
+  assert.deepEqual(r, { kind: 'inserted', lengthSamples: 2, id: session.openId, sampleRate: SR })
   assert.deepEqual(Array.from(session.editor.data[0]), [1, 9, 9, 2])
   assert.equal(session.files.length, 1)
 })
@@ -316,7 +316,7 @@ test('an insert take lands where it was when Record was pressed, whatever moves 
     { at: 1, replaced: 1, lanes: [0] },
   )
   const r = await session.finishRecording([block([9, 9])], 'new')
-  assert.deepEqual(r, { kind: 'inserted', lengthSamples: 2 })
+  assert.deepEqual(r, { kind: 'inserted', lengthSamples: 2, id: session.openId, sampleRate: SR })
   assert.deepEqual(Array.from(session.editor.data[0]), [1, 9, 9, 3, 4])
   assert.equal(session.files.length, 1)
 })
@@ -381,6 +381,65 @@ test('insert mode with no open file makes a new take', async () => {
     id: 'id-1',
     audio: mono(1),
   })
+})
+
+test('a tracks take with no file open is a new file in the default format', async () => {
+  const { session } = setup(stereoFmt)
+  assert.deepEqual(session.recordFormat('tracks'), stereoFmt)
+  session.startTake('tracks')
+  assert.equal(session.recordingTake, false)
+  const r = await session.finishRecording([block([1], [2])], 'tracks')
+  assert.equal(r.kind, 'created')
+  assert.deepEqual(session.editor.format, stereoFmt)
+})
+
+test('a tracks take leaves an empty open file and one with audio alone', async () => {
+  const open: SampleFormat = { sampleRate: 44100, bits: 16, channels: 1 }
+  for (const audio of [{ format: open, data: [new Float32Array(0)] }, mono(1, 2)]) {
+    const { session, store } = setup(stereoFmt)
+    const first = await session.create('A', audio)
+    assert.deepEqual(session.recordFormat('tracks'), stereoFmt)
+    assert.deepEqual(session.liveLayout('tracks'), { file: [], at: 0, replaced: 0, lanes: [0, 1] })
+    session.startTake('tracks')
+    assert.equal(session.recordingTake, false)
+    const r = await session.finishRecording([block([9], [9])], 'tracks')
+    assert.ok(r.kind === 'created', r.kind)
+    assert.notEqual(r.id, first.id)
+    assert.deepEqual((await store.get(first.id))?.audio, audio)
+  }
+})
+
+test('storeTake resolves an empty result when the open file was deleted elsewhere', async () => {
+  const { session, store } = setup()
+  const { id } = await session.create('A', mono(1))
+  await store.remove(id)
+  assert.deepEqual(await session.storeTake(() => session.finishRecording([], 'insert')), { kind: 'empty' })
+})
+
+test('storeTake names a filled file deleted after another one opened', async () => {
+  const { session, store } = setup()
+  const other = await session.create('B', mono(5))
+  const meta = await session.newFile(fmt)
+  const stored = session.storeTake(async () => {
+    const result = await session.finishRecording([block([1])], 'new')
+    await session.open(other.id)
+    await store.remove(meta.id)
+    return result
+  })
+  await assert.rejects(stored, { message: `The take “${meta.name}” was deleted before it finished saving.` })
+})
+
+test('storeTake reports an inserted take whose file was deleted after another one opened', async () => {
+  const { session, store } = setup()
+  const other = await session.create('B', mono(5))
+  const a = await session.create('A', mono(1))
+  const stored = session.storeTake(async () => {
+    const result = await session.finishRecording([block([2])], 'insert')
+    await session.open(other.id)
+    await store.remove(a.id)
+    return result
+  })
+  await assert.rejects(stored, { message: 'The file this take went into was deleted before it finished saving.' })
 })
 
 test('liveLayout: a new take when no file is open, or in new mode over a file with audio', async () => {

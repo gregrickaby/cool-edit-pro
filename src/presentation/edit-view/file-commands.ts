@@ -110,10 +110,10 @@ export function createFileCommands(deps: FileCommandsDeps): FileCommands {
     if (choice === 'cancel' || refusedByTake()) return
     deps.stopPlayback()
     if (choice === 'save' && ((await saveFile(f.id, 'save')) === 'cancelled' || refusedByTake())) return
-    await session.removeFile(f.id)
-    diskSaver.forget(f.id)
-    const next = session.openId === null ? session.files[0] : undefined
     try {
+      await session.removeFile(f.id)
+      diskSaver.forget(f.id)
+      const next = session.openId === null ? session.files[0] : undefined
       if (next && (await session.open(next.id))) deps.fileOpened()
     } finally {
       deps.render()
@@ -134,9 +134,9 @@ export function createFileCommands(deps: FileCommandsDeps): FileCommands {
     if (closing.length === 1 && closing[0].id === session.openId) return closeOpen()
     if (refusedByTake()) return
     const choice = await deps.askBeforeClose(closing.map((f) => f.name))
-    if (choice === 'cancel') return
+    if (choice === 'cancel' || refusedByTake()) return
     deps.stopPlayback()
-    if (choice === 'save' && !(await saveForClose(closing.map((f) => f.id)))) return
+    if (choice === 'save' && (!(await saveForClose(closing.map((f) => f.id))) || refusedByTake())) return
     const closingIds = new Set(closing.map((f) => f.id))
     const wasOpen = session.openId !== null && closingIds.has(session.openId)
     try {

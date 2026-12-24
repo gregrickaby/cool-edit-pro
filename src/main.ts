@@ -8,8 +8,8 @@ import { SessionDisk } from './application/session-files.ts'
 import { actionEntry, effectEntry, toRecorderState, type WaveFrames } from './application/script-host.ts'
 import { ScriptRecorder, type RecordedEntry } from './application/script-recorder.ts'
 import { ScriptStore } from './application/script-store.ts'
-import { Session } from './application/session.ts'
-import { notOpenedMessage, recoveryStatus, takeErrorMessage, TakeSaver } from './application/take-recovery.ts'
+import { Session, type RecordMode, type TakeMode } from './application/session.ts'
+import { recoveryStatus, takeErrorMessage, TakeSaver } from './application/take-recovery.ts'
 import { autosaver, Store } from './application/store.ts'
 import { runningApp, scriptsBusy, Work } from './application/running-app.ts'
 import type { Timers } from './application/ports.ts'
@@ -90,6 +90,7 @@ import { createMultitrackDialogs } from './presentation/multitrack/multitrack-di
 import { createEditDialogs } from './presentation/edit-dialogs/edit-dialogs.ts'
 import { createFileCommands } from './presentation/edit-view/file-commands.ts'
 import { LiveTake } from './presentation/edit-view/live-take.ts'
+import { showRecordedTake } from './presentation/edit-view/recorded-take.ts'
 import { createMultitrackActions } from './presentation/multitrack/multitrack-actions.ts'
 import { createBatchController } from './presentation/scripts/batch-controller.ts'
 import { openLoopDuplicate } from './presentation/multitrack/loop-duplicate-dialog.ts'
@@ -122,7 +123,7 @@ import { openProcessing } from './presentation/processing/processing-dialog.ts'
 import { shuttleCursor } from './presentation/edit-view/transport-model.ts'
 import { WaveView } from './presentation/edit-view/wave-view.ts'
 import { askBeforeClose } from './presentation/edit-view/close-prompt.ts'
-import { formatTime, parseRulerFormats, serializeRulerFormats } from './presentation/waveform.ts'
+import { parseRulerFormats, serializeRulerFormats } from './presentation/waveform.ts'
 
 const defaultFormat: SampleFormat = parseStoredFormat(
   (() => {
@@ -311,6 +312,7 @@ const takeSaver = new TakeSaver({
     else setStatus(takeErrorMessage(e, stage))
   },
 })
+const takeMode = (mode: RecordMode): TakeMode => (takeToMultitrack ? 'tracks' : mode)
 const wakeLock = new ScreenWakeLock(browserWakeLockHost(document, navigator))
 const transport = new Transport({
   busy: (on) => wakeLock.hold(on),
@@ -325,20 +327,18 @@ const transport = new Transport({
   editor,
   recordFormat: (mode) => {
     takeToMultitrack = multitrackShown
-    return session.recordFormat(takeToMultitrack ? 'new' : mode)
+    return session.recordFormat(takeMode(mode))
   },
   live: {
     start: (channels, mode) => {
-      if (!takeToMultitrack) {
-        session.startTake(mode)
-        updateButtons()
-      }
-      takeSaver.begin({ ...session.recordFormat(takeToMultitrack ? 'new' : mode), channels })
+      session.startTake(takeMode(mode))
+      updateButtons()
+      takeSaver.begin({ ...session.recordFormat(takeMode(mode)), channels })
       if (!displayPrefs.liveUpdate) return
       const take = new LiveTake(channels)
       liveTake = take
       if (takeToMultitrack) {
-        mtView.setLive({ take, takeRate: session.recordFormat('new').sampleRate })
+        mtView.setLive({ take, takeRate: session.recordFormat(takeMode(mode)).sampleRate })
         return
       }
       wave.setLive({
@@ -371,19 +371,7 @@ const transport = new Transport({
       return
     }
     const result = await takeSaver.settle(() => session.storeTake(() => session.finishRecording(chunks, mode)))
-    if (result.kind === 'inserted')
-      setStatus(`Inserted ${formatTime(result.lengthSamples / editor.format.sampleRate)} at the cursor.`)
-    if (result.kind === 'filled') {
-      wave.fit()
-      setStatus(`Recorded ${formatTime(result.lengthSamples / editor.format.sampleRate)} into “${result.name}”.`)
-    }
-    if (result.kind === 'created') {
-      fileOpened()
-      setStatus(`Saved “${result.name}”.`)
-    } else if (result.kind === 'stored') {
-      setStatus(`Saved “${result.name}”. ${notOpenedMessage(result.reason)}`)
-    }
-    render()
+    showRecordedTake(result, { session, fileOpened, fit: () => wave.fit(), setStatus, render })
   },
   render: () => {
     if (multitrackShown) return renderMultitrack()

@@ -143,7 +143,7 @@ A `.ses` file keeps the tempo and the metronome settings. See [Advanced Session 
 
 ## Mix down
 
-- **Edit > Mix Down to File** mixes all the blocks, or only the selected ones, into a new file named Mixdown. The file opens in the Edit View. Pick **All Waves** or **Selected Waves**, stereo or mono.
+- **Edit > Mix Down to File** mixes all the blocks, or only the selected ones, into a new file named Mixdown. The file opens in the Edit View. If another file opened meanwhile, the mix is only added to the Files tab. Pick **All Waves** or **Selected Waves**, stereo or mono.
 - **Edit > Mix Down to Empty Track (Bounce)** does the same, but puts the mix in one new block on the first empty track. The label names that track. The source tracks keep playing. With a time range, the bounce covers just the range. One **Undo** takes it back. The status bar tells you when no empty track is left.
 - **File > Save Mixdown As...** downloads the whole session as `Mixdown.wav`, stereo, 32-bit float.
 - Mono mixes take the mean of left and right.

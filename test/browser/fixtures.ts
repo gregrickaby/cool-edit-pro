@@ -39,6 +39,19 @@ export const test = base.extend<{ guard: void }>({
   ],
 })
 
+/** `test` that also fails on any console error. */
+export const consoleTest = test.extend<{ consoleErrors: void }>({
+  consoleErrors: [
+    async ({ page }, use) => {
+      const errors: string[] = []
+      page.on('console', (m) => void (m.type() === 'error' && errors.push(m.text())))
+      await use()
+      expect(errors).toEqual([])
+    },
+    { auto: true },
+  ],
+})
+
 /**
  * Playwright can't drive the native file pickers. These return real handles in the origin's private file system, so
  * the app's own read, encode and write run as usual. Open picks the file `openWav` put there.

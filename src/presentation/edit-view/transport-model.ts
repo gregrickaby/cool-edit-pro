@@ -1,4 +1,6 @@
-// Transport position math: what a play button plays, where the playhead is, and how far a shuttle button moves.
+// Transport position math (what a play button plays, where the playhead is, how far a shuttle button moves) and mic error text.
+
+import { errorText } from '../../domain/error-text.ts'
 
 export type PlayMode = 'view' | 'cursor-view' | 'cursor-file' | 'entire'
 
@@ -109,4 +111,13 @@ export function streamChunk(
   }
   const frames = Math.min(maxFrames, to - start)
   return { start, frames, next: start + frames === to && loop ? from : start + frames }
+}
+
+/** The status text for a mic that failed to open, which is never blank. */
+export function micErrorText(e: unknown): string {
+  const { name } = (e ?? {}) as { name?: string }
+  // The device id is the only constraint the mic is asked for that can't be met.
+  if (name === 'OverconstrainedError')
+    return 'The selected microphone is not connected. Pick another in Options > Device Order.'
+  return errorText(e) || name || 'The microphone didn’t open.'
 }

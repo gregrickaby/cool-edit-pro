@@ -187,6 +187,194 @@ test('warns before closing the tab while a session change is being saved', async
   expect(errors).toEqual([])
 })
 
+/** The names in the Files tab, which lists a new file once storage has it. */
+const fileRows = (page: Page) => page.locator('#files .file .name')
+
+test('warns before closing the tab while a new file is being created', async ({ page }) => {
+  const errors = watchErrors(page)
+  await page.addInitScript(patchPut)
+  await firstVisit(page)
+
+  await hold(page, true)
+  await menu(page, 'File', /^New/)
+  await page.getByRole('dialog', { name: 'New Waveform' }).getByRole('button', { name: 'OK', exact: true }).click()
+  await saveStarted(page)
+  await expectCloseWarning(page)
+
+  await hold(page, false)
+  await expect(fileRows(page)).toHaveText(['Untitled 1'])
+  await expectClose(page)
+  expect(errors).toEqual([])
+})
+
+test('warns before closing the tab while an opened file is being imported', async ({ page }) => {
+  const errors = watchErrors(page)
+  await page.addInitScript(patchPut)
+  await firstVisit(page)
+
+  await hold(page, true)
+  await openWav(page, 'import.wav', buildWav(44100, 1, noise(7, 44100)))
+  await saveStarted(page)
+  await expectCloseWarning(page)
+
+  await hold(page, false)
+  await expect(page.locator('#status')).toHaveText('Opened “import”.')
+  await expectClose(page)
+  expect(errors).toEqual([])
+})
+
+/** Opens a file, puts it on a track and leaves the Multitrack View showing, with that session stored. */
+async function sessionWithBlock(page: Page) {
+  await openWav(page, 'block.wav', buildWav(44100, 1, noise(8, 44100)))
+  await expect(page.locator('#status')).toHaveText('Opened “block”.')
+  await menu(page, 'Edit', /^Insert in Multitrack/)
+  const view = page.getByRole('textbox', { name: 'Track 1 name', exact: true })
+  await expect(view).toBeVisible()
+  // The session with its block is stored first, so only the mixdown is left to write.
+  await expect
+    .poll(() => stored(page, 'cool-edit-pro-sessions', 'sessions'))
+    .toMatchObject({
+      session: { tracks: expect.arrayContaining([expect.objectContaining({ blocks: [expect.anything()] })]) },
+    })
+}
+
+test('warns before closing the tab while a mixdown file is being created', async ({ page }) => {
+  const errors = watchErrors(page)
+  await page.addInitScript(patchPut)
+  await firstVisit(page)
+  await sessionWithBlock(page)
+
+  await hold(page, true)
+  // The Multitrack View has its own menu bar.
+  const bar = page.locator('#menubar-mt')
+  await bar.getByRole('button', { name: 'Edit', exact: true }).click()
+  await bar.getByRole('menuitem', { name: /^Mix Down to File/ }).click()
+  await bar.getByRole('menuitem', { name: 'All Waves', exact: true }).first().click()
+  await saveStarted(page)
+  await expectCloseWarning(page)
+
+  await hold(page, false)
+  await expect(fileRows(page)).toHaveCount(2)
+  await expectClose(page)
+  expect(errors).toEqual([])
+})
+
+/** From now on a file written to disk stays unclosed until `window.releaseClose` is called. */
+function holdClose() {
+  const flags = window as unknown as { heldCloses: number; releaseClose: () => void }
+  flags.heldCloses = 0
+  const released = new Promise<void>((resolve) => (flags.releaseClose = resolve))
+  const close = FileSystemWritableFileStream.prototype.close
+  FileSystemWritableFileStream.prototype.close = async function (this: FileSystemWritableFileStream) {
+    flags.heldCloses++
+    await released
+    return close.call(this)
+  }
+}
+
+test('warns before closing the tab while Save As is writing to disk', async ({ page }) => {
+  const errors = watchErrors(page)
+  await firstVisit(page)
+  await openWav(page, 'disk.wav', buildWav(44100, 1, noise(9, 44100)))
+  await expect(page.locator('#status')).toHaveText('Opened “disk”.')
+
+  // Only now, since `openWav` writes its file through the same API.
+  await page.evaluate(holdClose)
+  await menu(page, 'File', /^Save As/)
+  await closeStarted(page)
+  await expectCloseWarning(page)
+
+  await releaseClose(page)
+  await expect(page.locator('#status')).toHaveText('Saved “disk.wav” to disk.')
+  await expectClose(page)
+  expect(errors).toEqual([])
+})
+
+/** Every folder pick gets one real folder in the private file system, which `guardPage`'s pickers don't include. */
+function stubFolderPicker() {
+  Object.assign(window, {
+    showDirectoryPicker: async () => {
+      const root = await navigator.storage.getDirectory()
+      return root.getDirectoryHandle('out', { create: true })
+    },
+  })
+}
+
+const closeStarted = (page: Page) =>
+  page.waitForFunction(() => (window as unknown as { heldCloses: number }).heldCloses > 0)
+
+const releaseClose = (page: Page) =>
+  page.evaluate(() => (window as unknown as { releaseClose: () => void }).releaseClose())
+
+test('warns before closing the tab while Save Session As is writing to disk', async ({ page }) => {
+  const errors = watchErrors(page)
+  await page.addInitScript(stubFolderPicker)
+  await firstVisit(page)
+  await sessionWithBlock(page)
+
+  await page.evaluate(holdClose)
+  page.once('dialog', (prompt) => void prompt.accept('Mix'))
+  const bar = page.locator('#menubar-mt')
+  await bar.getByRole('button', { name: 'File', exact: true }).click()
+  await bar.getByRole('menuitem', { name: /^Save Session As/ }).click()
+  await closeStarted(page)
+  await expectCloseWarning(page)
+
+  await releaseClose(page)
+  await expect(page.locator('#status')).toHaveText(/Mix\.ses/)
+  // The session's new name is autosaved too.
+  await expect
+    .poll(() => stored(page, 'cool-edit-pro-sessions', 'sessions'))
+    .toMatchObject({ session: { name: 'Mix.ses' } })
+  await expectClose(page)
+  expect(errors).toEqual([])
+})
+
+test('warns before closing the tab while a batch output is being written to a folder', async ({ page }) => {
+  const errors = watchErrors(page)
+  await page.addInitScript(stubFolderPicker)
+  await firstVisit(page)
+
+  await menu(page, 'Options', /^Scripts & Batch Processing/)
+  const scripts = page.getByRole('dialog', { name: /Scripts/ })
+  // An empty name in the prompt opens a script file: here, one script with no steps.
+  page.once('dialog', (prompt) => void prompt.accept(''))
+  const scriptFile = page.waitForEvent('filechooser')
+  await scripts.locator('button[data-id="3072"]').click()
+  await (
+    await scriptFile
+  ).setFiles({
+    name: 'Nothing.scp',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Title: Nothing\r\nMode: 2\r\n\r\nEnd:\r\n'),
+  })
+  await scripts.locator('select[data-id="3065"]').selectOption({ label: 'Nothing' })
+  await scripts.locator('button[data-id="3074"]').click()
+
+  const dialog = page.getByRole('dialog', { name: /Batch/ })
+  const sources = page.waitForEvent('filechooser')
+  await dialog.locator('button[data-id="3088"]').click()
+  await (
+    await sources
+  ).setFiles({
+    name: 'in.wav',
+    mimeType: 'audio/wav',
+    buffer: Buffer.from(buildWav(44100, 1, noise(10, 44100))),
+  })
+  await dialog.locator('button[data-id="2040"]').click()
+  await expect(dialog.locator('input[data-id="1020"]')).toHaveValue(/out/)
+
+  await page.evaluate(holdClose)
+  await dialog.locator('button[data-id="1"]').click()
+  await closeStarted(page)
+  await expectCloseWarning(page)
+
+  await releaseClose(page)
+  await expect(page.locator('#status')).toHaveText('Batch done: 1 saved, 0 skipped, 0 failed.')
+  await expectClose(page)
+  expect(errors).toEqual([])
+})
+
 test('edits, saves and reopens a few minutes of audio', async ({ page }) => {
   const errors = watchErrors(page)
   await firstVisit(page)

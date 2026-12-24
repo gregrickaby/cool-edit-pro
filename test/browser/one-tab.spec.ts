@@ -263,10 +263,11 @@ function prerender() {
 
 // Playwright turns prerendering off in the browsers it drives, so the page is made to look prerendered.
 test('a prerendered tab activated late loads the app without showing the screen', async ({ page }) => {
+  await page.clock.install()
   await page.addInitScript(prerender)
   await page.goto('/')
   // Longer than the second a tab waits for the lock, which is what this test is about.
-  await page.waitForTimeout(1500)
+  await page.clock.runFor(1500)
   await expect(screen(page)).toBeHidden()
   await page.evaluate(() => (window as unknown as { activate: () => void }).activate())
   await ready(page)

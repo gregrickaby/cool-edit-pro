@@ -113,8 +113,11 @@ export function createFileCommands(deps: FileCommandsDeps): FileCommands {
     await session.removeFile(f.id)
     diskSaver.forget(f.id)
     const next = session.openId === null ? session.files[0] : undefined
-    if (next && (await session.open(next.id))) deps.fileOpened()
-    deps.render()
+    try {
+      if (next && (await session.open(next.id))) deps.fileOpened()
+    } finally {
+      deps.render()
+    }
   }
 
   /** Whether an insert take keeps files from closing, which it reports. */

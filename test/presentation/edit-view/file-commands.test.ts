@@ -208,6 +208,73 @@ test('an insert recording started during the save closes nothing', async () => {
   assert.equal(status.at(-1), 'Stop recording before closing files.')
 })
 
+/** File commands closing the open file B of files B and C, over a session that can fail to open the next one. */
+function closingB(o: { openRejects?: Error; save?: Promise<void> } = {}) {
+  const log: string[] = []
+  const session = {
+    files: [
+      { id: 'b', name: 'B' },
+      { id: 'c', name: 'C' },
+    ],
+    openId: 'b' as string | null,
+    recordingTake: false,
+    get openFile() {
+      return session.files.find((f) => f.id === session.openId)
+    },
+    open: async (id: string) => {
+      if (o.openRejects) throw o.openRejects
+      session.openId = id
+      return true
+    },
+    removeFile: async (id: string) => {
+      log.push(`remove ${id}`)
+      session.files = session.files.filter((f) => f.id !== id)
+      if (session.openId === id) session.openId = null
+    },
+  }
+  const files = createFileCommands({
+    session,
+    diskSaver: {
+      save: async (id: string) => {
+        log.push(`save ${id}`)
+        await o.save
+        return { kind: 'written', name: 'B.wav' }
+      },
+      forget: (id: string) => void log.push(`forget ${id}`),
+    },
+    stopPlayback: () => {},
+    fileOpened: () => void log.push('fileOpened'),
+    render: () => void log.push('render'),
+    setStatus: () => {},
+    askBeforeClose: async () => (o.save ? 'save' : 'discard'),
+  } as unknown as FileCommandsDeps)
+  return { files, session, log }
+}
+
+test('close still redraws when the next file cannot be opened', async () => {
+  const error = new Error('The file could not be read.')
+  const s = closingB({ openRejects: error })
+  await assert.rejects(s.files.closeOpen(), (e) => e === error)
+  assert.deepEqual(s.log, ['remove b', 'forget b', 'render'])
+})
+
+test('a file opened while the save is pending stays open when the named one closes', async () => {
+  let saved!: () => void
+  const s = closingB({ save: new Promise<void>((resolve) => (saved = resolve)) })
+  const closing = s.files.closeOpen()
+  await new Promise((r) => setTimeout(r))
+  assert.deepEqual(s.log, ['save b'])
+  s.session.openId = 'c'
+  saved()
+  await closing
+  assert.deepEqual(s.log, ['save b', 'remove b', 'forget b', 'render'])
+  assert.deepEqual(
+    s.session.files.map((f) => f.id),
+    ['c'],
+  )
+  assert.equal(s.session.openId, 'c')
+})
+
 test('import opens a file from disk and reports it, or does nothing when cancelled', async () => {
   const s = setup()
   await s.files.openFromDisk()

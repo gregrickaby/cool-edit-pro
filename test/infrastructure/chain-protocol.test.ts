@@ -1,4 +1,4 @@
-import { test } from 'node:test'
+import { test as nodeTest, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { abortable } from '../../src/application/ports.ts'
 import { processChain, type Convolver } from '../../src/domain/dsp.ts'
@@ -18,6 +18,17 @@ import {
   type ChainPort,
 } from '../../src/infrastructure/chain-protocol.ts'
 
+// A job that never settles fails its test, where the open ports would otherwise hang the run. The whole file runs in about 2 s.
+const TIMEOUT_MS = 10_000
+const test = (name: string, fn: () => Promise<void> | void) => {
+  void nodeTest(name, { timeout: TIMEOUT_MS }, fn)
+}
+const open = new Set<() => void>()
+afterEach(() => {
+  for (const close of open) close()
+  open.clear()
+})
+
 const fft: EffectStep = { effect: 'fft-filter', params: fftCurve }
 
 function channel() {
@@ -26,6 +37,7 @@ function channel() {
     port1.close()
     port2.close()
   }
+  open.add(close)
   return { page: port1 as unknown as ChainPort, worker: port2 as unknown as ChainPort, close }
 }
 
@@ -45,17 +57,15 @@ const direct: Convolver = async (samples, coeffs, latency) => {
 // A client whose every connection is a fresh MessageChannel served by `serve`, counting connects and stops.
 function client(convolve: Convolver, serve: (port: ChainPort) => void = (p) => serveChain(p)) {
   const counts = { connects: 0, stops: 0 }
-  const closers: (() => void)[] = []
   const crashes: ((message: string) => void)[] = []
   const run = chainClient((crash): ChainConnection => {
     counts.connects++
     crashes.push(crash)
     const { page, worker, close } = channel()
-    closers.push(close)
     serve(worker)
     return { port: page, stop: () => (counts.stops++, close()) }
   }, convolve)
-  return { run, counts, crashes, close: () => closers.forEach((c) => c()) }
+  return { run, counts, crashes }
 }
 
 const job = (steps: EffectStep[], data = [new Float32Array(64)]) => ({ data, sampleRate: 48000, steps })
@@ -69,7 +79,6 @@ test('a job runs in the worker with convolution proxied to the page, and keeps t
   assert.equal(convolves, 1)
   assert.equal(input[0].length, 64)
   assert.deepEqual(Array.from(out[0]), Array.from(expected[0]))
-  c.close()
 })
 
 test('a Stretch step start frame reaches the worker', async () => {
@@ -80,7 +89,6 @@ test('a Stretch step start frame reaches the worker', async () => {
   const step: EffectStep = { effect: 'stretch', params: structuredClone(stretchDefaults), startFrame: 4000 }
   await c.run(job([step]))
   assert.deepEqual(seen, [step])
-  c.close()
 })
 
 test('the worker is kept between runs', async () => {
@@ -88,7 +96,6 @@ test('the worker is kept between runs', async () => {
   await c.run(job([fft]))
   await c.run(job([fft]))
   assert.deepEqual(c.counts, { connects: 1, stops: 0 })
-  c.close()
 })
 
 test('an error in the worker rejects with its message, and the worker is kept', async () => {
@@ -100,21 +107,83 @@ test('an error in the worker rejects with its message, and the worker is kept', 
   await assert.rejects(c.run(job([])), /boom/)
   await assert.rejects(c.run(job([])), /boom/)
   assert.deepEqual(c.counts, { connects: 1, stops: 0 })
-  c.close()
 })
 
+// A client whose first connection's jobs never resolve. `reading` settles when that worker starts its job.
+function crashClient() {
+  let connections = 0
+  let started: (() => void) | undefined
+  const reading = new Promise<void>((resolve) => (started = resolve))
+  const state = { read: false }
+  const c = client(direct, (p) => {
+    const hangs = ++connections === 1
+    serveChain(p, (data) => {
+      if (!hangs) return Promise.resolve(data.map((d) => d))
+      state.read = true
+      started?.()
+      return new Promise<never>(() => {})
+    })
+  })
+  return { ...c, reading, state }
+}
+
+// Waits in microtasks only, so no message is delivered meanwhile. The limit of 10 turns fails a condition that never holds.
+async function microtasksUntil(done: () => boolean) {
+  for (let turn = 0; turn < 10 && !done(); turn++) await Promise.resolve()
+  assert.ok(done())
+}
+
 test('a crashed worker rejects the running job and the next job gets a new worker', async () => {
-  let calls = 0
-  const c = client(direct, (p) =>
-    serveChain(p, (data) => (++calls === 1 ? new Promise(() => {}) : Promise.resolve(data.map((d) => d)))),
-  )
+  const c = crashClient()
   const first = c.run(job([]))
-  await new Promise((r) => setTimeout(r, 10))
+  await c.reading
   c.crashes[0]('worker died')
   await assert.rejects(first, /worker died/)
   await c.run(job([]))
   assert.equal(c.counts.connects, 2)
-  c.close()
+})
+
+test('a worker that crashes before it reads the job rejects it, and the next job gets a new worker', async () => {
+  const c = crashClient()
+  const first = c.run(job([]))
+  await microtasksUntil(() => c.crashes.length > 0)
+  c.crashes[0]('worker died')
+  assert.equal(c.state.read, false)
+  await assert.rejects(first, /worker died/)
+  await c.run(job([]))
+  assert.equal(c.counts.connects, 2)
+})
+
+test('a crash with no job running gets the next job a new worker', async () => {
+  const c = client(direct)
+  await c.run(job([]))
+  c.crashes[0]('worker died')
+  await c.run(job([]))
+  assert.equal(c.counts.connects, 2)
+})
+
+test('a crash rejects only the running job, and the waiting one runs on a new worker', async () => {
+  const c = crashClient()
+  const first = c.run(job([]))
+  const second = c.run(job([]))
+  const settled = Promise.all([assert.rejects(first, /worker died/), second])
+  await c.reading
+  c.crashes[0]('worker died')
+  await settled
+  assert.equal(c.counts.connects, 2)
+})
+
+test('a crash from a dropped worker leaves the running job alone', async () => {
+  const c = crashClient()
+  const abort = abortable()
+  const first = c.run(job([]), abort.signal)
+  const second = c.run(job([]))
+  const settled = Promise.all([assert.rejects(first, { name: 'AbortError' }), second])
+  await c.reading
+  abort.abort()
+  await microtasksUntil(() => c.counts.connects === 2)
+  c.crashes[0]('late crash')
+  await settled
 })
 
 test('progress is posted only when asked for, at most every 50 ms', async () => {
@@ -135,7 +204,6 @@ test('progress is posted only when asked for, at most every 50 ms', async () => 
   const seen: number[] = []
   await c.run(job([]), undefined, (f) => seen.push(f))
   assert.deepEqual(seen, [0.1, 0.3])
-  c.close()
 })
 
 test('aborting the running job stops its worker, and the next job runs on a new one', async () => {
@@ -153,7 +221,6 @@ test('aborting the running job stops its worker, and the next job runs on a new 
   const out = await second
   assert.equal(out[0].length, 64)
   assert.deepEqual(c.counts, { connects: 2, stops: 1 })
-  c.close()
 })
 
 test('overlapping jobs each get their own result', async () => {
@@ -164,7 +231,6 @@ test('overlapping jobs each get their own result', async () => {
   assert.deepEqual(Array.from(outA[0]), Array.from((await processChain(a, 48000, [fft], direct))[0]))
   assert.deepEqual(Array.from(outB[0]), Array.from((await processChain(b, 48000, [fft], direct))[0]))
   assert.equal(c.counts.connects, 1)
-  c.close()
 })
 
 test('aborting a waiting job drops it without stopping the running one', async () => {
@@ -176,7 +242,6 @@ test('aborting a waiting job drops it without stopping the running one', async (
   await assert.rejects(second, (e: Error) => e.name === 'AbortError')
   assert.equal((await first)[0].length, 64)
   assert.deepEqual(c.counts, { connects: 1, stops: 0 })
-  c.close()
 })
 
 test('an already aborted signal rejects without connecting', async () => {
@@ -199,7 +264,6 @@ test('a multitrack job runs in the worker and returns every output wave', async 
     out.map((w) => w.map((ch) => Array.from(ch))),
     expected.map((w) => w.map((ch) => Array.from(ch))),
   )
-  c.close()
 })
 
 test('multitrack and chain jobs share one worker', async () => {
@@ -208,14 +272,12 @@ test('multitrack and chain jobs share one worker', async () => {
   await c.run.multi({ inputs: [wave()], sampleRate: 48000, step: bander })
   await c.run(job([fft]))
   assert.deepEqual(c.counts, { connects: 1, stops: 0 })
-  c.close()
 })
 
 test('a multitrack error rejects with its message', async () => {
   const c = client(direct)
   const step: MultiStep = { effect: 'vocoder', params: {} as never }
   await assert.rejects(c.run.multi({ inputs: [wave()], sampleRate: 48000, step }), /2 input/)
-  c.close()
 })
 
 test('an aborted multitrack job rejects with an AbortError', async () => {
@@ -224,7 +286,6 @@ test('an aborted multitrack job rejects with an AbortError', async () => {
   const run = c.run.multi({ inputs: [wave()], sampleRate: 48000, step: bander }, signal)
   abort()
   await assert.rejects(run, { name: 'AbortError' })
-  c.close()
 })
 
 test('a job can name the same input arrays twice', async () => {
@@ -233,7 +294,6 @@ test('a job can name the same input arrays twice', async () => {
   const w = wave()
   const out = await c.run.multi({ inputs: [w, w], sampleRate: 48000, step })
   assert.equal(out[0][0].length, 256)
-  c.close()
 })
 
 test('a FLAC job encodes in the worker and keeps the input attached', async () => {
@@ -242,7 +302,6 @@ test('a FLAC job encodes in the worker and keeps the input attached', async () =
   const bytes = await c.run.encode(audio, 'flac')
   assert.deepEqual(Array.from(bytes), Array.from(encodeFlac(audio)))
   assert.equal(audio.data[0].length, 256)
-  c.close()
 })
 
 test('an MP3 job encodes in the worker and keeps the input attached', async () => {
@@ -251,7 +310,6 @@ test('an MP3 job encodes in the worker and keeps the input attached', async () =
   const bytes = await c.run.encode(audio, 'mp3')
   assert.deepEqual(Array.from(bytes), Array.from(encodeMp3File(audio)))
   assert.equal(audio.data[0].length, 256)
-  c.close()
 })
 
 test('FLAC and chain jobs share one worker', async () => {
@@ -259,7 +317,6 @@ test('FLAC and chain jobs share one worker', async () => {
   await c.run(job([fft]))
   await c.run.encode({ format: { sampleRate: 48000, bits: 32, channels: 1 }, data: wave() }, 'flac')
   assert.deepEqual(c.counts, { connects: 1, stops: 0 })
-  c.close()
 })
 
 test('aborting a running encode stops its worker, and the next job runs on a new one', async () => {
@@ -276,7 +333,6 @@ test('aborting a running encode stops its worker, and the next job runs on a new
   await assert.rejects(run, { name: 'AbortError' })
   assert.deepEqual(Array.from(await c.run.encode(audio, 'flac')), Array.from(encodeFlac(audio)))
   assert.deepEqual(c.counts, { connects: 2, stops: 1 })
-  c.close()
 })
 
 test('a FLAC error rejects with its message', async () => {
@@ -285,7 +341,6 @@ test('a FLAC error rejects with its message', async () => {
     c.run.encode({ format: { sampleRate: 0, bits: 16, channels: 1 }, data: wave() }, 'flac'),
     /sample rate/,
   )
-  c.close()
 })
 
 test('a mix posts its last progress inside the throttle interval', async () => {
@@ -296,7 +351,6 @@ test('a mix posts its last progress inside the throttle interval', async () => {
   const seen: number[] = []
   await c.run.mix({ session, sources, start: 0, frames: 200000 }, undefined, (f) => seen.push(f))
   assert.deepEqual(seen, [65536 / 200000, 1])
-  c.close()
 })
 
 test('a mix sends an array that two sources share only once', async () => {
@@ -320,5 +374,4 @@ test('a mix sends an array that two sources share only once', async () => {
   assert.equal(sent.get('a')![0], sent.get('b')![0])
   assert.equal(sent.get('b')![0], sent.get('b')![1])
   assert.equal(shared.length, 4)
-  c.close()
 })

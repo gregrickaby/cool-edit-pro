@@ -141,6 +141,7 @@ export function createFileCommands(deps: FileCommandsDeps): FileCommands {
     const wasOpen = session.openId !== null && closingIds.has(session.openId)
     try {
       for (const f of closing) {
+        if (refusedByTake()) return
         await session.removeFile(f.id)
         diskSaver.forget(f.id)
       }

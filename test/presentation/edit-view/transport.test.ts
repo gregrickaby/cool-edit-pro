@@ -290,6 +290,46 @@ test('a device picked while Rec reopens the mic for a new format leaves the take
   t.stop()
 })
 
+/** Turns monitoring on for a mono mic, then presses Rec for stereo while that prompt is still open. */
+async function recordStereoWhileMonoOpens(t: Transport) {
+  await ready(t)
+  t.toggleMonitor()
+  await settle()
+  format.channels = 2
+  t.toggleRecord()
+  await settle()
+  audio.grant()
+  await settle()
+}
+
+test('Rec during a mic open for another format opens the mic again, and records in the new format', async () => {
+  const { log, options } = liveLog()
+  const t = transport(options)
+  await recordStereoWhileMonoOpens(t)
+  assert.equal(t.recording, false)
+  assert.equal(t.arming, true)
+  audio.grant()
+  await settle()
+  assert.equal(audio.prompts, 2)
+  assert.equal(t.recording, true)
+  assert.deepEqual(
+    log.filter((l) => l.startsWith('start')),
+    ['start 2 new'],
+  )
+  t.stop()
+})
+
+test('Stop while the mic opens a second time cancels the recording', async () => {
+  const t = transport()
+  await recordStereoWhileMonoOpens(t)
+  t.stop()
+  audio.grant()
+  await settle()
+  assert.equal(audio.prompts, 2)
+  assert.equal(t.recording, false)
+  assert.equal(t.arming, false)
+})
+
 test('Rec at another sample rate closes the old audio context, and a close that fails is ignored', async () => {
   const t = transport()
   await ready(t)

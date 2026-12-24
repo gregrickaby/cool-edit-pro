@@ -356,7 +356,10 @@ export class Session {
     return next ? this.open(next.id) : false
   }
 
-  /** Deletes a file without opening another. When it is the open one, nothing is open after. */
+  /**
+   * Deletes a file without opening another. When it is the open one, nothing is open after, also when the store can't
+   * remove it, which rejects.
+   */
   async removeFile(id: string): Promise<void> {
     if (this.recordingTake) return
     await this.#work
@@ -365,7 +368,13 @@ export class Session {
       this.openId = null
       this.#load(silentAudio(this.#d.defaultFormat, 0))
     }
-    await this.#d.store.remove(id)
+    try {
+      await this.#d.store.remove(id)
+    } catch (e) {
+      // The list redraws with the file no longer open. A failed list read must not take the place of this error.
+      await this.refresh().catch(() => undefined)
+      throw e
+    }
     await this.refresh()
   }
 

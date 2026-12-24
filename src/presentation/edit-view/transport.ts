@@ -480,17 +480,24 @@ export class Transport {
     return c
   }
 
+  /** Whether there is no mic open in `want`'s rate and channels. */
+  #micDiffers(want: SampleFormat): boolean {
+    const have = this.#micFormat
+    return !this.#micNode || !have || have.sampleRate !== want.sampleRate || have.channels !== want.channels
+  }
+
   async #startRecording() {
     if (this.#tail) return
     this.stopPlayback()
     this.stopPreview()
     const want = this.#o.recordFormat(this.#mode)
-    const have = this.#micFormat
-    if (!this.#micNode || !have || have.sampleRate !== want.sampleRate || have.channels !== want.channels) {
+    if (this.#micDiffers(want)) {
       const run = ++this.#recRun
       this.#arming = true
       try {
         await this.openMic()
+        // The open waited for may have been in flight already, for another format.
+        if (run === this.#recRun && this.#micDiffers(want)) await this.openMic()
       } finally {
         if (run === this.#recRun) this.#arming = false
       }

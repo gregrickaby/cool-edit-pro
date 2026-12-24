@@ -20,6 +20,8 @@ interface Fakes {
   saveThrows?: string
   many?: SaveManyOutcome
   removeThrows?: string
+  /** An insert take starts while this file is being removed. */
+  takeStartsRemoving?: string
   /** An insert take starts while the close prompt is up. */
   takeStarts?: boolean
   /** The open file is removed elsewhere while the close prompt is up, and another one opens. */
@@ -52,6 +54,7 @@ function setup(f: Fakes = {}) {
       removeFile: async (id: string) => {
         log.push(`remove ${id}`)
         if (f.removeThrows === id) throw new Error('quota')
+        if (f.takeStartsRemoving === id) state.recording = true
         files = files.filter((x) => x.id !== id)
         if (state.openId === id) state.openId = null
       },
@@ -419,6 +422,13 @@ test('the list redraws even when a remove fails partway', async () => {
   const s = setup({ files: three, removeThrows: 'c' })
   await assert.rejects(s.files.closeFiles(['b', 'c']), /quota/)
   assert.deepEqual(s.log, ['ask Take 2,Take 3', 'stop', 'remove b', 'forget b', 'remove c', 'render'])
+})
+
+test('an insert recording started while one file is removed stops the close there', async () => {
+  const s = setup({ files: three, takeStartsRemoving: 'b' })
+  await s.files.closeFiles(['b', 'c'])
+  assert.deepEqual(s.log, ['ask Take 2,Take 3', 'stop', 'remove b', 'forget b', 'render'])
+  assert.deepEqual(s.status, ['Stop recording before closing files.'])
 })
 
 /** File commands over a session with files `a` and `b` whose `open` rejects with `error`. */

@@ -209,6 +209,27 @@ test('removeFile removes the open file and opens no other', async () => {
   assert.equal(await store.get(b.id), undefined)
 })
 
+test('removeFile redraws the list and passes the store’s error on when the open file cannot be removed', async () => {
+  for (const listFails of [false, true]) {
+    const { session, store } = setup()
+    await session.create('A', mono(1))
+    const id = session.openId!
+    const error = new Error('remove failed')
+    store.remove = async () => {
+      throw error
+    }
+    if (listFails) {
+      store.list = async () => {
+        throw new Error('list failed')
+      }
+    }
+    const drawn: (string | undefined)[] = []
+    session.onFilesChanged = () => drawn.push(session.openFile?.id)
+    await assert.rejects(session.removeFile(id), (e) => e === error)
+    assert.deepEqual(drawn, listFails ? [] : [undefined])
+  }
+})
+
 test('removeFile removes a file that is not open and leaves the open one', async () => {
   const { session, store } = setup()
   const a = await session.create('A', mono(1, 2))

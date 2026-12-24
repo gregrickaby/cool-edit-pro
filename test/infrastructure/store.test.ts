@@ -468,3 +468,47 @@ for (const [page, visibility, commits] of [
     assert.equal(fake.commits(), commits)
   })
 }
+
+test('IndexedDB: opening deletes the chunks of an overwrite cut off by a crash, and the previous save opens', async (t) => {
+  const fake = installFake(t)
+  const store = chunkStore(SEPARATE)
+  await store.create('A', mono(1, 2, 3, 4, 5, 6))
+  await store.save({ id: 'a', audio: mono(7, 8, 9, 10, 11, 12) })
+  // Two deletes clear leftovers, then one chunk is written and the next one kills the tab.
+  fake.crashAt(4)
+  await assert.rejects(store.save({ id: 'a', audio: mono(0, 0, 0, 0, 0, 0) }))
+  fake.restart()
+  assert.deepEqual(fake.keys(DB, 'samples').at(-1), ['a', 2, 0])
+  const backend = idbBackend()
+  const after = new Store(backend, () => 'b', Date.now, undefined, SEPARATE)
+  const got = await after.get('a')
+  assert.deepEqual(samplesOf(got!.audio), [[7, 8, 9, 10, 11, 12]])
+  assert.deepEqual(samplesOf(got!.raw), [[1, 2, 3, 4, 5, 6]])
+  assert.deepEqual(fake.keys(DB, 'samples'), [
+    ['a', 1, 0],
+    ['a', 1, 1],
+    ['a', 1, 2],
+  ])
+
+  // Raw chunks of a generation the metadata doesn't name go too.
+  await backend.raw.putChunk('a', 2, 0, chunk(1))
+  await idbBackend().meta.get('a')
+  assert.deepEqual(fake.keys(DB, 'raw'), [
+    ['a', 1, 0],
+    ['a', 1, 1],
+    ['a', 1, 2],
+  ])
+})
+
+test('IndexedDB: opening deletes the source chunks its record does not name', async (t) => {
+  const fake = installFake(t)
+  const first = idbMultitrackBackend().sources
+  await first.put('a', sourceOfTwo(1), [chunk(1), chunk(2)])
+  await first.putChunk('a', 2, 0, chunk(3))
+  await first.put('b', { name: 'B', data: chunk(4) })
+  await first.putChunk('b', 1, 0, chunk(5))
+  const { sources } = idbMultitrackBackend()
+  assert.deepEqual(await sources.chunk('a', 1, 1), chunk(2))
+  assert.deepEqual(await sources.get('b'), { name: 'B', data: chunk(4) })
+  assert.deepEqual(fake.keys('cool-edit-pro-sessions', 'sources'), ['a', 'b', ['a', 1, 0], ['a', 1, 1]])
+})

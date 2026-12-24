@@ -212,21 +212,37 @@ function idbChunks(db: Promise<IDBDatabase>, name: string): ChunkStore {
 /** The id a key belongs to: a record's key, or the first part of a chunk's. */
 const idOf = (key: IDBValidKey) => String(Array.isArray(key) ? key[0] : key)
 
+/** A store that holds chunks, and the generation its owner record names for them. */
+interface Chunked {
+  store: string
+  generation: (owner: unknown) => number | undefined
+}
+
 /**
- * Deletes the chunks in `chunked` whose id has no record in `owners`: those of a save cut off before it wrote one.
- * Reads keys only.
+ * Deletes the chunks an owner record in `owners` doesn't name, all of an id's when it has none: those of a save cut off
+ * before it wrote its record. Reads keys, and the records of the ids that have chunks.
  */
-function sweepChunks(db: IDBDatabase, owners: string, chunked: readonly string[]): Promise<void> {
-  const tx = db.transaction([...new Set([owners, ...chunked])], 'readwrite')
+function sweepChunks(db: IDBDatabase, owners: string, chunked: readonly Chunked[]): Promise<void> {
+  const tx = db.transaction([...new Set([owners, ...chunked.map((c) => c.store)])], 'readwrite')
   const done = committed(tx)
-  const found = tx.objectStore(owners).getAllKeys()
-  found.onsuccess = () => {
-    const ids = new Set(found.result.filter((k) => !Array.isArray(k)).map(String))
-    for (const name of chunked) {
-      const store = tx.objectStore(name)
-      const keys = store.getAllKeys()
-      keys.onsuccess = () => {
-        for (const key of keys.result) if (Array.isArray(key) && !ids.has(idOf(key))) store.delete(key)
+  for (const { store: name, generation } of chunked) {
+    const store = tx.objectStore(name)
+    const found = store.getAllKeys()
+    found.onsuccess = () => {
+      const byId = new Map<string, IDBValidKey[][]>()
+      for (const key of found.result) {
+        if (!Array.isArray(key)) continue
+        const id = idOf(key)
+        const keys = byId.get(id)
+        if (keys) keys.push(key)
+        else byId.set(id, [key])
+      }
+      for (const [id, keys] of byId) {
+        const owner = tx.objectStore(owners).get(id)
+        owner.onsuccess = () => {
+          const named = generation(owner.result)
+          for (const key of keys) if (key[1] !== named) store.delete(key)
+        }
       }
     }
   }
@@ -234,7 +250,7 @@ function sweepChunks(db: IDBDatabase, owners: string, chunked: readonly string[]
 }
 
 /** Runs the sweep before `db` is handed on. A failed one only leaves chunks behind, so it doesn't stop the app. */
-async function swept(db: IDBDatabase, owners: string, chunked: readonly string[]): Promise<IDBDatabase> {
+async function swept(db: IDBDatabase, owners: string, chunked: readonly Chunked[]): Promise<IDBDatabase> {
   await sweepChunks(db, owners, chunked).catch((e: unknown) =>
     console.error('Could not delete the audio of saves that were cut off.', e),
   )
@@ -250,7 +266,10 @@ export function idbBackend(dbName = 'cool-edit-pro-files', oldName = 'vo-recorde
     await moveDatabase(oldName, to, FILE_STORES).catch((e: unknown) =>
       console.error(`Could not move the files out of ${oldName}; they stay there until the next load.`, e),
     )
-    return swept(to, 'meta', ['samples', 'raw'])
+    return swept(to, 'meta', [
+      { store: 'samples', generation: (meta) => (meta as StoredMeta | undefined)?.samplesChunks?.generation },
+      { store: 'raw', generation: (meta) => (meta as StoredMeta | undefined)?.rawChunks?.generation },
+    ])
   })
   return {
     meta: idbKV(db, 'meta'),
@@ -380,7 +399,17 @@ export function idbPresetBackend(dbName = 'cool-edit-pro-presets'): PresetBacken
 
 // The multitrack session gets its own database too, for the same reason.
 export function idbMultitrackBackend(dbName = 'cool-edit-pro-sessions'): MultitrackBackend {
-  const db = openDb(dbName, ['sessions', 'sources']).then((opened) => swept(opened, 'sources', ['sources']))
+  const db = openDb(dbName, ['sessions', 'sources']).then((opened) =>
+    swept(opened, 'sources', [
+      {
+        store: 'sources',
+        generation: (source) => {
+          const held = source as StoredSource | undefined
+          return held && 'chunks' in held ? held.chunks.generation : undefined
+        },
+      },
+    ]),
+  )
   return {
     sessions: idbKV(db, 'sessions'),
     sources: {

@@ -126,6 +126,19 @@ test('the drag distance is in pixels when zoomed', () => {
   assert.deepEqual(long.multitrack.range, { start: 500, end: 530 })
 })
 
+test('the drag distance ignores float error and frame rounding', () => {
+  // The press comes back from its frame as 30.000000000000004 px, so this 3 px drag measures just under 3.
+  const long = setup()
+  long.view.zoom(2.3)
+  drag(long, 30, 33)
+  assert.deepEqual(long.multitrack.range, { start: 69, end: 76 })
+  // These land on frames 1.52 and 1.48, either side of a rounding boundary.
+  const short = setup()
+  short.view.zoom(1 / 32)
+  drag(short, 33, 32)
+  assert.equal(short.multitrack.range, null)
+})
+
 test('a press that moves 2.5 pixels either way leaves no range', () => {
   for (const to of [52.5, 47.5]) {
     const s = setup()

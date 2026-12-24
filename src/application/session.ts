@@ -208,12 +208,17 @@ export class Session {
 
   /**
    * Opens a saved file, after any effect still running. Returns false if it no longer exists, or while an insert take
-   * records.
+   * records. An edit made to the open file while `id` is read is saved, and `id` read again, before it loads. Throws
+   * `UnsavedFileError` when a save fails.
    */
   async open(id: string): Promise<boolean> {
     if (this.recordingTake) return false
-    await this.#saveOpen()
-    const rec = await this.#d.store.get(id)
+    let rec
+    // The saver holds one edit, so a late one is saved before `id` loads, where the next edit would replace it.
+    do {
+      await this.#saveOpen()
+      rec = await this.#d.store.get(id)
+    } while (this.#saver.pending)
     // A take can start during the awaits above.
     if (!rec || this.recordingTake) return false
     this.openId = id
@@ -456,10 +461,9 @@ export class Session {
   }
 
   /**
-   * Runs `finish`, which puts a recorded take into a file, and resolves once that file is stored. A `created` take is
-   * stored already, but the open file is still flushed, to save an edit made while the take opened; a failure there
-   * doesn't reject, since the autosaver reports it. A `stored` take skips the flush. Other results flush the open file,
-   * and reject when that save fails. Rejects when the file holding the take was deleted elsewhere.
+   * Runs `finish`, which puts a recorded take into a file, and resolves once that file is stored. A new take, `created`
+   * or `stored`, is stored already. Other results flush the open file, and reject when that save fails. Rejects when the
+   * file holding the take was deleted elsewhere.
    */
   async storeTake(finish: () => Promise<RecordResult>): Promise<RecordResult> {
     const result = await finish()
@@ -467,10 +471,9 @@ export class Session {
     const id = newTake ? result.id : this.openId
     // A take put into an open file is only autosaved later.
     if (!newTake) await this.flush()
-    if (result.kind === 'created') await this.flush().catch(() => undefined)
     if (id && !(await this.#d.store.has(id))) {
       throw new Error(
-        result.kind === 'stored'
+        newTake && this.openId !== result.id
           ? `The take “${result.name}” was deleted before it finished saving.`
           : 'The file this take went into was deleted. To keep the take, before you reload: Edit > Select Entire Wave, Edit > Copy, File > New at the same sample rate, Edit > Paste.',
       )

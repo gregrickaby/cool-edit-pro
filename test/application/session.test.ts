@@ -1469,34 +1469,107 @@ test('storeTake reports a stored take deleted before it finished saving', async 
   )
 })
 
-test('storeTake saves an edit made to the open file while the take opens', async () => {
-  const s = await unsavedSession()
-  const get = s.store.get.bind(s.store)
-  s.store.get = async (id) => {
-    // The old file is still open while the take's audio is read.
-    if (id !== s.id) s.edit()
+/** Runs `late` during each of the first `times` reads of a file for which `when` is true. Returns the unpatched `get`. */
+function duringRead(store: Store, when: (id: string) => boolean, late: (id: string) => unknown, times = 1) {
+  const get = store.get.bind(store)
+  let left = times
+  store.get = async (id) => {
+    if (left > 0 && when(id)) {
+      left--
+      await late(id)
+    }
     return get(id)
   }
-  await s.session.storeTake(() => s.session.finishRecording([[new Float32Array([1])]], 'new'))
+  return get
+}
+
+test('a late edit that cannot be saved keeps the old file open and leaves the take stored', async () => {
+  const failures: string[] = []
+  const s = await unsavedSession({ failed: (e) => void failures.push((e as Error).name) })
+  const get = duringRead(
+    s.store,
+    (id) => id !== s.id,
+    () => {
+      s.edit()
+      s.state.full = true
+    },
+  )
+  const result = await s.session.storeTake(() => s.session.finishRecording([[new Float32Array([1])]], 'new'))
+  assert.equal(result.kind, 'stored')
+  assert.equal(s.session.openId, s.id)
+  assert.deepEqual(Array.from(s.session.editor.data[0]), [2, 3])
+  assert.deepEqual(failures, ['QuotaExceededError'])
+  s.state.full = false
+  await s.session.flush()
   assert.deepEqual(Array.from((await get(s.id))!.audio.data[0]), [2, 3])
 })
 
-test('storeTake resolves created when an edit made while the take opens cannot be saved', async () => {
-  const failures: string[] = []
-  const s = await unsavedSession({ failed: (e) => void failures.push((e as Error).name) })
-  const get = s.store.get.bind(s.store)
-  s.store.get = async (id) => {
-    // The old file is still open while the take's audio is read.
-    s.edit()
-    s.state.full = true
-    return get(id)
-  }
-  const result = await s.session.storeTake(() => s.session.finishRecording([[new Float32Array([1])]], 'new'))
+test('a late edit is saved before a new take opens', async () => {
+  const s = await unsavedSession()
+  const get = duringRead(
+    s.store,
+    (id) => id !== s.id,
+    () => s.edit(),
+  )
+  const result = await s.session.finishRecording([[new Float32Array([1])]], 'new')
   assert.equal(result.kind, 'created')
   assert.equal(s.session.openFile?.name, 'Take 2')
-  // The failure is reported, and the old file's edit still waits.
-  assert.deepEqual(failures, ['QuotaExceededError'])
-  assert.equal(s.session.savePending, true)
+  assert.deepEqual(Array.from((await get(s.id))!.audio.data[0]), [2, 3])
+})
+
+test('a late edit is saved before another file opens, and an edit there leaves it saved', async () => {
+  const s = await unsavedSession()
+  const other = await s.store.create('B', mono(4, 5))
+  const get = duringRead(
+    s.store,
+    (id) => id === other.id,
+    () => s.edit(),
+  )
+  assert.equal(await s.session.open(other.id), true)
+  assert.equal(s.session.openId, other.id)
+  s.edit()
+  await s.session.flush()
+  assert.deepEqual(Array.from((await get(s.id))!.audio.data[0]), [2, 3])
+  assert.deepEqual(Array.from((await get(other.id))!.audio.data[0]), [5])
+})
+
+test('edits made during two successive reads are both saved before the other file opens', async () => {
+  const s = await unsavedSession()
+  const other = await s.store.create('B', mono(4, 5))
+  const get = duringRead(
+    s.store,
+    (id) => id === other.id,
+    () => s.edit(),
+    2,
+  )
+  assert.equal(await s.session.open(other.id), true)
+  assert.equal(s.session.openId, other.id)
+  assert.deepEqual(Array.from((await get(s.id))!.audio.data[0]), [3])
+  assert.equal(s.session.savePending, false)
+})
+
+test('opening the open file again keeps an edit made while it is read', async () => {
+  const s = await unsavedSession()
+  duringRead(
+    s.store,
+    (id) => id === s.id,
+    () => s.edit(),
+  )
+  await s.session.open(s.id)
+  assert.deepEqual(Array.from(s.session.editor.data[0]), [2, 3])
+})
+
+test('storeTake reports a new take deleted before it opens', async () => {
+  const s = await unsavedSession()
+  duringRead(
+    s.store,
+    (id) => id !== s.id,
+    (id) => s.store.remove(id),
+  )
+  await assert.rejects(
+    s.session.storeTake(() => s.session.finishRecording([[new Float32Array([1])]], 'new')),
+    (e: Error) => e.message === 'The take “Take 2” was deleted before it finished saving.',
+  )
 })
 
 test('storeTake reports the open take deleted before it finished saving', async () => {

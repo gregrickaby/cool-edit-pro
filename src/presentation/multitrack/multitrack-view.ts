@@ -100,7 +100,10 @@ export interface MultitrackViewOptions {
   dropFile?: (id: string, track: number, frame: number) => void
   /** True while a take records. The tracks ignore presses then, even with live drawing off. */
   recording?: () => boolean
-  /** True while an effect or a mixdown holds the session. The tracks ignore presses and dropped files then. */
+  /**
+   * True while an effect, a mixdown or a converting insert holds the session. The tracks ignore presses and dropped
+   * files then.
+   */
   busy?: () => boolean
 }
 

@@ -682,7 +682,8 @@ const mtView = new MultitrackView({
   playhead: () => transport.playhead(),
   rulerMenu: (e) => multitrackMenus.rulerMenu(e),
   blockMenu: (e) => multitrackMenus.blockMenu(e),
-  dropFile: (id, track, frame) => void multitrackActions.insertFileAt(id, track, frame),
+  dropFile: (id, track, frame) =>
+    void multitrackActions.insertFileAt(id, track, frame).catch((e: unknown) => setStatus(errorText(e))),
   drawn: () => {
     trackControls.setPitch(mtView.pitch)
     trackControls.setScroll(mtView.scrollPx)
@@ -737,6 +738,7 @@ const multitrackActions = commands.trackAll(
     stopPlayback: () => transport.stopPlayback(),
     renderTrackFx,
     runMix: fxRunners.runMix,
+    runConform: fxRunners.runConform,
     busy: (work) => busy(work),
     openProcessing,
     render: renderMultitrack,
@@ -940,7 +942,7 @@ const actions = {
   'phase-analysis': () => analysisWindows.show('phase'),
   'help-contents': () => openHelp(HELP_INDEX),
   'help-search': () => openHelp(HELP_SEARCH),
-  'insert-multitrack': () => multitrackActions.insertOpenFile(),
+  'insert-multitrack': () => void multitrackActions.insertOpenFile().catch((e: unknown) => setStatus(errorText(e))),
   'toggle-view': () => multitrackShell.show(!multitrackShown),
   'close-session': () => multitrackActions.close(),
   'close-session-waves': () => void multitrackActions.closeWithWaves().catch((e: unknown) => setStatus(errorText(e))),

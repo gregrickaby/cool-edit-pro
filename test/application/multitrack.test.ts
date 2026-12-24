@@ -1249,3 +1249,27 @@ for (const [name, change] of Object.entries(changes)) {
     assert.equal(m.sourceChannels('mixdown'), undefined)
   })
 }
+
+test('insert takes over channels already converted to the session rate', () => {
+  const m = new Multitrack()
+  const converted = [new Float32Array(480)]
+  assert.ok(m.insert('a', 'A', mono(441, 44100), converted))
+  assert.equal(m.sourceChannels('a'), converted)
+  assert.equal(m.session.tracks[0].blocks[0].length, 480)
+})
+
+test('hasRoomFor goes by the converted length, and refuses an empty file and a full session', () => {
+  const m = new Multitrack()
+  assert.equal(m.hasRoomFor(mono(441, 44100)), true)
+  assert.equal(m.hasRoomFor(mono(0, 44100)), false)
+  // A block at frame 450 on every track: 441 frames fit before it, the 480 they convert to don't.
+  m.cursor = 450
+  for (let i = 0; i < MAX_TRACKS; i++) {
+    m.currentTrack = i
+    m.insert('b', 'B', mono(100))
+  }
+  m.currentTrack = 0
+  m.cursor = 0
+  assert.equal(m.hasRoomFor(mono(441)), true)
+  assert.equal(m.hasRoomFor(mono(441, 44100)), false)
+})

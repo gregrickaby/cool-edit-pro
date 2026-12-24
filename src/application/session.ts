@@ -184,8 +184,8 @@ export class Session {
   }
 
   /**
-   * Marks the session busy for work it doesn't run itself, such as a mixdown, and returns the function that ends it.
-   * Files still open and save meanwhile. Null while it is already busy.
+   * Marks the session busy for work it doesn't run itself, such as a mixdown or a converting insert, and returns
+   * the function that ends it. Files still open and save meanwhile. Null while it is already busy.
    */
   hold(): (() => void) | null {
     if (this.busy) return null

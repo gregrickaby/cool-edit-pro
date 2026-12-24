@@ -9,7 +9,7 @@ export interface TrackControlsOptions {
   multitrack: Multitrack
   /** The column's scrolling list. */
   list: HTMLElement
-  /** True while an effect or a mixdown holds the session; the controls then change nothing. */
+  /** True while an effect, a mixdown or a converting insert holds the session; the controls then change nothing. */
   busy: () => boolean
   /** Called after a control changes a track, or a click makes one current. */
   changed: () => void

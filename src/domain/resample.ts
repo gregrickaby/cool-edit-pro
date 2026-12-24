@@ -119,8 +119,19 @@ function fft(re: Float64Array, im: Float64Array, inverse: boolean): void {
   }
 }
 
-/** Filters with `h` (odd length) and removes its delay, by overlap-add FFT convolution. Zero-pads both ends. */
-export function firFilter(x: ArrayLike<number>, h: Float64Array): Float64Array {
+// Progress is reported every this many output samples, or FFT blocks. The sample count is a power of two.
+const PROGRESS_SAMPLES = 65536
+const PROGRESS_BLOCKS = 8
+
+/**
+ * Filters with `h` (odd length) and removes its delay, by overlap-add FFT convolution. Zero-pads both ends.
+ * `onProgress` gets the fraction of the input filtered, now and then, and nothing for a direct convolution.
+ */
+export function firFilter(
+  x: ArrayLike<number>,
+  h: Float64Array,
+  onProgress?: (fraction: number) => void,
+): Float64Array {
   if (h.length <= 64 || x.length <= h.length) return directFir(x, h)
   let size = 1
   while (size < h.length * 4) size <<= 1
@@ -132,7 +143,7 @@ export function firFilter(x: ArrayLike<number>, h: Float64Array): Float64Array {
   const full = new Float64Array(x.length + h.length - 1)
   const re = new Float64Array(size)
   const im = new Float64Array(size)
-  for (let start = 0; start < x.length; start += block) {
+  for (let start = 0, done = 1; start < x.length; start += block, done++) {
     const count = Math.min(block, x.length - start)
     re.fill(0)
     im.fill(0)
@@ -145,6 +156,7 @@ export function firFilter(x: ArrayLike<number>, h: Float64Array): Float64Array {
     }
     fft(re, im, true)
     for (let i = 0; i < count + h.length - 1; i++) full[start + i] += re[i] / size
+    if (onProgress && done % PROGRESS_BLOCKS === 0) onProgress((start + count) / x.length)
   }
   const c = (h.length - 1) / 2
   return full.slice(c, c + x.length)
@@ -176,18 +188,43 @@ function designRow(row: Float64Array, frac: number, cutoff: number): Float64Arra
   return row
 }
 
+// What one polyphase output sample costs, in brick-wall filtered samples, at the default quality.
+const POLYPHASE_WEIGHT = 3
+
 /**
  * Resamples one channel. Output sample m sits at input time m * Rin / Rout, so the signal stays time-aligned: the
- * filter's own delay is never added. Samples outside the input count as zero.
+ * filter's own delay is never added. Samples outside the input count as zero. `onProgress` gets the fraction done,
+ * above 0 and never falling, and exactly 1 once, last.
  */
-export function resample(x: Float32Array, o: ResampleOptions): Float32Array {
+export function resample(x: Float32Array, o: ResampleOptions, onProgress?: (fraction: number) => void): Float32Array {
   const { fromHz, toHz } = o
-  if (fromHz === toHz) return x.slice()
+  if (fromHz === toHz) {
+    const copy = x.slice()
+    onProgress?.(1)
+    return copy
+  }
   const { up, down } = resampleRatio(fromHz, toHz)
   const outLength = Math.floor((x.length * toHz) / fromHz + 0.2)
   const decimating = toHz < fromHz
   const bwTaps = brickWallTaps(o.quality)
-  const source: ArrayLike<number> = o.prePost && decimating ? firFilter(x, designBrickWall(toHz / fromHz, bwTaps)) : x
+  // Each stage's share of the work, for progress.
+  const preWeight = o.prePost && decimating ? x.length : 0
+  const interpolationWeight = o.prePost && up === 1 ? 0 : outLength * POLYPHASE_WEIGHT
+  const postWeight = o.prePost && !decimating ? outLength : 0
+  const totalWeight = preWeight + interpolationWeight + postWeight
+  const stage = (before: number, weight: number) =>
+    onProgress &&
+    ((fraction: number) => {
+      const overall = (before + weight * fraction) / totalWeight
+      if (overall > 0 && overall < 1) onProgress(overall)
+    })
+  const onPre = stage(0, preWeight)
+  const onInterpolation = stage(preWeight, interpolationWeight)
+  const onPost = stage(preWeight + interpolationWeight, postWeight)
+
+  const source: ArrayLike<number> =
+    o.prePost && decimating ? firFilter(x, designBrickWall(toHz / fromHz, bwTaps), onPre) : x
+  if (preWeight > 0) onPre?.(1)
 
   let signal: ArrayLike<number>
   if (o.prePost && up === 1) {
@@ -216,9 +253,13 @@ export function resample(x: Float32Array, o: ResampleOptions): Float32Array {
       let acc = 0
       for (let i = lo; i <= hi; i++) acc += source[k - c + i] * row[i]
       out[m] = acc
+      if (onInterpolation && (m & (PROGRESS_SAMPLES - 1)) === PROGRESS_SAMPLES - 1) onInterpolation((m + 1) / outLength)
     }
     signal = out
   }
-  const result = o.prePost && !decimating ? firFilter(signal, designBrickWall(fromHz / toHz, bwTaps)) : signal
-  return Float32Array.from(result)
+  if (interpolationWeight > 0) onInterpolation?.(1)
+  const result = o.prePost && !decimating ? firFilter(signal, designBrickWall(fromHz / toHz, bwTaps), onPost) : signal
+  const out = Float32Array.from(result)
+  onProgress?.(1)
+  return out
 }

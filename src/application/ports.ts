@@ -260,6 +260,17 @@ export type MultiRunner = (
 ) => Promise<Float32Array[][]>
 
 /**
+ * Resamples audio to `sampleRate`, off the main thread when the implementation can, into new arrays, keeping the
+ * audio's own attached. `onProgress` and aborting work as for `ChainRunner`.
+ */
+export type ConformRunner = (
+  audio: Audio,
+  sampleRate: number,
+  signal?: AbortSignalLike,
+  onProgress?: (fraction: number) => void,
+) => Promise<Channels>
+
+/**
  * Mixes a session down, off the main thread when the implementation can, keeping the request's arrays attached.
  * `onProgress` and aborting work as for `ChainRunner`.
  */

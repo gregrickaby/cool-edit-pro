@@ -13,6 +13,7 @@ import {
   MAX_TRACKS,
   blockEdges,
   conformSource,
+  conformedLength,
   createBlock,
   createSession,
   emptyTrack,
@@ -249,6 +250,24 @@ test('conformSource keeps a source at the session rate and resamples one at anot
   assert.equal(conformSource({ format: { sampleRate: 48000, bits: 32, channels: 1 }, data }, 48000), data)
   const out = conformSource({ format: { sampleRate: 44100, bits: 32, channels: 1 }, data }, 48000)
   assert.equal(out[0].length, 480)
+})
+
+test('conformSource reports one rising progress across both channels', () => {
+  const data = [ones(100_000), ones(100_000)]
+  const seen: number[] = []
+  conformSource({ format: { sampleRate: 44100, bits: 32, channels: 2 }, data }, 48000, (f) => seen.push(f))
+  assert.ok(seen.includes(0.5))
+  assert.ok(seen.every((f, i) => f > 0 && f <= 1 && (i === 0 || f >= seen[i - 1])))
+  assert.equal(seen.indexOf(1), seen.length - 1)
+})
+
+test('conformedLength is the length conformSource makes', () => {
+  for (const frames of [0, 1, 441, 1000, 4411]) {
+    const data = [ones(frames)]
+    const out = conformSource({ format: { sampleRate: 44100, bits: 32, channels: 1 }, data }, 48000)
+    assert.equal(conformedLength(frames, 44100, 48000), out[0].length, String(frames))
+  }
+  assert.equal(conformedLength(123, 48000, 48000), 123)
 })
 
 test('createBlock places a whole source at a frame in the default hue, 140', () => {

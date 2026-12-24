@@ -37,7 +37,7 @@ export interface KeyRoutingDeps {
   window: { addEventListener: (type: 'keydown', listener: (e: KeyLike) => void) => void }
   multitrackShown: () => boolean
   menusOpen: () => boolean
-  /** True while an effect or a mixdown holds the session: Space and R then only stop a take. */
+  /** True while an effect, a mixdown or a converting insert holds the session: Space and R then only stop a take. */
   busy: () => boolean
   closeMenus: () => void
   clearSelection: () => void

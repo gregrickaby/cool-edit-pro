@@ -2,7 +2,7 @@
 // starts, how long it is, and which take channels it shows. It mirrors `Multitrack.record`, so the real blocks that
 // appear at Stop land where the drawn ones were.
 
-import type { RecordInput } from '../../domain/multitrack.ts'
+import { conformedLength, type RecordInput } from '../../domain/multitrack.ts'
 import type { LiveTake } from '../edit-view/live-take.ts'
 import type { View } from '../waveform.ts'
 
@@ -20,11 +20,6 @@ export interface LiveBlock {
   start: number
   length: number
   channels: number[]
-}
-
-/** Session frames a take of `frames` frames at `takeRate` fills: the resampler's output length. */
-export function conformedLength(frames: number, takeRate: number, sessionRate: number): number {
-  return takeRate === sessionRate ? frames : Math.floor((frames * sessionRate) / takeRate + 0.2)
 }
 
 function channelsFor(input: RecordInput, takeChannels: 1 | 2): number[] {

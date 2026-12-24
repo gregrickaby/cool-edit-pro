@@ -515,6 +515,10 @@ test('transport and mix commands do not have playback stopped for them', () => {
   for (const name of [...transport, ...mixes]) assert.equal(stopsPlayback(name), false, name)
 })
 
+test('Insert in Multitrack stops playback itself, so a refused insert leaves a take running', () => {
+  assert.equal(stopsPlayback('insert-multitrack'), false)
+})
+
 test('other commands have playback stopped before they run', () => {
   for (const name of ['cut', 'undo', 'open-session', 'remove-blocks'] as const) {
     assert.equal(stopsPlayback(name), true, name)

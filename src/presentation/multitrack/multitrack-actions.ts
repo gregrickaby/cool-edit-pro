@@ -1,7 +1,7 @@
 // The Multitrack View's block edits, session files, mixdowns and recordings. Each one changes the session, then
 // redraws and schedules the autosave. main.ts builds it with the session, the views and the file adapters.
 
-import type { MixRunner } from '../../application/ports.ts'
+import type { ConformRunner, MixRunner } from '../../application/ports.ts'
 import type { SessionDisk } from '../../application/session-files.ts'
 import type { Multitrack } from '../../application/multitrack.ts'
 import type { RecordResult, Session } from '../../application/session.ts'
@@ -11,6 +11,7 @@ import { tracksInMix } from '../../domain/multitrack.ts'
 import type { CrossfadeKind } from '../../domain/multitrack-crossfade.ts'
 import { errorText } from '../../domain/error-text.ts'
 import type { openProcessing } from '../processing/processing-dialog.ts'
+import { pyramidFor } from '../edit-view/peak-pyramid.ts'
 import type { Transport } from '../edit-view/transport.ts'
 import type { LoopDuplicateOptions } from './loop-duplicate-dialog.ts'
 import { trackList } from './track-fx.ts'
@@ -30,9 +31,11 @@ export interface MultitrackActionsDeps {
     | 'staleFx'
     | 'emptyTrack'
     | 'insert'
+    | 'hasRoomFor'
     | 'record'
     | 'currentTrack'
     | 'cursor'
+    | 'position'
   >
   session: Pick<Session, 'create' | 'finishRecording' | 'openFile' | 'openId' | 'files' | 'busy' | 'hold'>
   sessionDisk: Pick<SessionDisk, 'open' | 'save'>
@@ -48,6 +51,8 @@ export interface MultitrackActionsDeps {
   renderTrackFx: () => Promise<void>
   /** Mixes the session down, for the three mix commands. */
   runMix: MixRunner
+  /** Resamples a file to the session's rate, for Insert in Multitrack. */
+  runConform: ConformRunner
   /** The busy cursor wrapper from `createBusy`. */
   busy: <T>(work: () => Promise<T>) => Promise<T>
   openProcessing: typeof openProcessing
@@ -89,10 +94,13 @@ export interface MultitrackActions {
   saveMixdown: () => Promise<void>
   /** Saves a take recorded in the Multitrack View as a new file and places it at the cursor on every armed track. */
   recordedIntoTracks: (chunks: readonly Channels[]) => Promise<RecordResult>
-  insertOpenFile: () => void
+  /** Inserts the file open in the Edit View, converted to the session's rate. True when a block was added. */
+  insertOpenFile: () => Promise<boolean>
   /** A file dropped from the Files tab: opens it, then inserts it on `track` at `frame`. */
   insertFileAt: (id: string, track: number, frame: number) => Promise<void>
 }
+
+const NO_ROOM = 'No track has room for this file.'
 
 /** What to add to a mix's status when tracks with an effects rack were mixed without it. */
 function dryNote(tracks: readonly number[]): string {
@@ -199,6 +207,17 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
 
   let mixes = 0
 
+  /** Holds the session for a long command. Null, with the reason shown where there is one, when it can't start. */
+  function holdSession(): (() => void) | null {
+    if (deps.transport.recording || deps.transport.arming) {
+      setStatus('Stop recording first.')
+      return null
+    }
+    const release = session.hold()
+    if (release) deps.updateButtons()
+    return release
+  }
+
   /**
    * Runs one mix command at a time, with the session busy and the processing dialog up: it waits for the background
    * mix, runs `mix`, and hands the result to `use` once the dialog is down, with a note on any track mixed dry. Cancel
@@ -208,10 +227,8 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
     mix: (signal: AbortSignal, onProgress: (fraction: number) => void, run: MixRunner) => Promise<T>,
     use: (result: T, note: string) => void | Promise<void>,
   ) {
-    if (deps.transport.recording || deps.transport.arming) return setStatus('Stop recording first.')
-    const release = session.hold()
+    const release = holdSession()
     if (!release) return
-    deps.updateButtons()
     const run = ++mixes
     deps.stopPlayback()
     setStatus('Mix down…')
@@ -326,16 +343,83 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
     return result
   }
 
-  function insertOpenFile(): boolean {
-    const f = session.openFile
-    if (!f) return false
-    if (!multitrack.insert(f.id, f.name, deps.editAudio())) {
-      setStatus('No track has room for this file.')
+  /**
+   * Adds the block, from `converted` when the audio was resampled for it, and shows the Multitrack View, which stops
+   * playback. The block goes at `at`, or at the current track and cursor. A `drop` also moves the cursor to it.
+   */
+  function placeInserted(
+    id: string,
+    name: string,
+    audio: Audio,
+    converted?: Channels,
+    at?: Multitrack['position'],
+    drop?: Multitrack['position'],
+  ): boolean {
+    if (!multitrack.insert(id, name, audio, converted, at)) {
+      setStatus(NO_ROOM)
       return false
     }
+    if (drop) multitrack.cursor = drop.cursor
     deps.scheduleSave()
     deps.showMultitrack(true)
     return true
+  }
+
+  /** Converts `audio` to the session's rate with the processing dialog up, then inserts it unless cancelled. */
+  async function convertAndInsert(
+    id: string,
+    name: string,
+    audio: Audio,
+    drop?: Multitrack['position'],
+  ): Promise<boolean> {
+    const release = holdSession()
+    if (!release) return false
+    deps.stopPlayback()
+    // The keyboard reaches the Sel boxes during the conversion, so the block's place is fixed here.
+    const at = drop ?? multitrack.position
+    // Closing or opening a session keeps the session object and gives it new tracks.
+    const { tracks, sampleRate } = multitrack.session
+    const abort = new AbortController()
+    const dialog = deps.openProcessing('Insert in Multitrack', () => {
+      abort.abort()
+      dialog.close()
+      setStatus('Insert cancelled.')
+    })
+    let converted: Channels
+    try {
+      converted = await deps.busy(async () => {
+        const channels = await deps.runConform(audio, sampleRate, abort.signal, dialog.progress)
+        // The block's first draw needs each channel's peaks. A task apiece keeps the page answering on a long file.
+        for (const channel of channels) {
+          await new Promise((resolve) => setTimeout(resolve))
+          pyramidFor(channel)
+        }
+        return channels
+      })
+    } catch (e) {
+      if (!abort.signal.aborted) setStatus(`Insert failed: ${errorText(e)}`)
+      return false
+    } finally {
+      dialog.close()
+      release()
+      deps.updateButtons()
+    }
+    if (abort.signal.aborted || multitrack.session.tracks !== tracks) return false
+    return placeInserted(id, name, audio, converted, at, drop)
+  }
+
+  /** Inserts the open file, at the current track and cursor, or where it was dropped. */
+  async function insertEditFile(drop?: Multitrack['position']): Promise<boolean> {
+    const f = session.openFile
+    if (!f) return false
+    const audio = deps.editAudio()
+    if (audio.format.sampleRate === multitrack.session.sampleRate)
+      return placeInserted(f.id, f.name, audio, undefined, drop, drop)
+    if (!multitrack.hasRoomFor(audio, drop)) {
+      setStatus(NO_ROOM)
+      return false
+    }
+    return convertAndInsert(f.id, f.name, audio, drop)
   }
 
   async function insertFileAt(id: string, track: number, frame: number) {
@@ -344,12 +428,7 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
     if (session.openFile?.id !== id) await deps.openFileById(id)
     // A mix may have started while the file opened.
     if (session.busy || session.openFile?.id !== id) return
-    const was = { track: multitrack.currentTrack, cursor: multitrack.cursor }
-    multitrack.currentTrack = track
-    multitrack.cursor = frame
-    if (insertOpenFile()) return
-    multitrack.currentTrack = was.track
-    multitrack.cursor = was.cursor
+    await insertEditFile({ track, cursor: frame })
   }
 
   return {
@@ -365,7 +444,7 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
     bounceToEmptyTrack,
     saveMixdown,
     recordedIntoTracks,
-    insertOpenFile,
+    insertOpenFile: () => insertEditFile(),
     insertFileAt,
   }
 }

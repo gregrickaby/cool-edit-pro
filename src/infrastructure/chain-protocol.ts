@@ -4,12 +4,12 @@
 
 import { errorText } from '../domain/error-text.ts'
 import type { DomainCodec } from '../application/audio-codec.ts'
-import type { AbortSignalLike, MixRunner } from '../application/ports.ts'
+import type { AbortSignalLike, ConformRunner, MixRunner } from '../application/ports.ts'
 import type { Audio, Channels, SampleFormat } from '../domain/audio.ts'
 import { processChain, type Convolver } from '../domain/dsp.ts'
 import { encodeDomain } from './domain-encode.ts'
 import { processMulti, type MultiStep } from '../domain/multi.ts'
-import { runMix, trimMixRequest, type MixRequest } from '../domain/multitrack.ts'
+import { conformSource, runMix, trimMixRequest, type MixRequest } from '../domain/multitrack.ts'
 import type { EffectStep } from '../domain/settings.ts'
 
 /** A worker, the worker's global scope, or a MessagePort. */
@@ -33,6 +33,8 @@ export type ChainMessage =
   | { type: 'encoded'; job: number; bytes: Uint8Array }
   | { type: 'mix'; job: number; request: MixRequest; progress: boolean }
   | { type: 'mixed'; job: number; audio: Audio }
+  | { type: 'conform'; job: number; audio: Audio; sampleRate: number; progress: boolean }
+  | { type: 'conformed'; job: number; channels: Channels }
   | { type: 'convolve'; job: number; id: number; samples: Float32Array; coeffs: Float32Array; latency: number }
   | { type: 'convolved'; id: number; samples: Float32Array }
   | { type: 'progress'; job: number; fraction: number }
@@ -97,6 +99,15 @@ export function serveChain(
       } catch (e) {
         port.postMessage({ type: 'error', job, message: errorText(e) } satisfies ChainMessage)
       }
+    } else if (msg.type === 'conform') {
+      const { job } = msg
+      try {
+        const onProgress = msg.progress ? progressPoster(job, true) : undefined
+        const channels = conformSource(msg.audio, msg.sampleRate, onProgress)
+        port.postMessage({ type: 'conformed', job, channels } satisfies ChainMessage, buffers(channels))
+      } catch (e) {
+        port.postMessage({ type: 'error', job, message: errorText(e) } satisfies ChainMessage)
+      }
     } else if (msg.type === 'job') {
       const { job } = msg
       const convolve: Convolver = (samples, coeffs, latency) =>
@@ -146,8 +157,8 @@ interface Outgoing<T> {
  * job only drops it. Both reject with an AbortError. `connect` gets a `crash` callback to call when the worker itself
  * fails: that rejects the running job and the next job connects a new worker; a crash from a worker already dropped
  * does nothing. Its `multi` runs a multitrack job on the same queue and worker, its `encode` encodes a FLAC or MP3
- * file there from a copy of the audio, and its `mix` mixes a session down there from copies of the whole sources and
- * wet entries the range uses.
+ * file there from a copy of the audio, its `mix` mixes a session down there from copies of the whole sources and
+ * wet entries the range uses, and its `conform` resamples a copy of the audio there.
  */
 export function chainClient(connect: (crash: (message: string) => void) => ChainConnection, convolve: Convolver) {
   let conn: ChainConnection | null = null
@@ -273,5 +284,26 @@ export function chainClient(connect: (crash: (message: string) => void) => Chain
       signal,
       onProgress,
     )
-  return Object.assign(chain, { multi, encode, mix })
+  const conform: ConformRunner = (audio, sampleRate, signal, onProgress) =>
+    enqueue<Channels>(
+      {
+        message: (id) => {
+          const data = audio.data.map((ch) => ch.slice())
+          return {
+            message: {
+              type: 'conform',
+              job: id,
+              audio: { format: audio.format, data },
+              sampleRate,
+              progress: !!onProgress,
+            },
+            transfer: buffers(data),
+          }
+        },
+        result: (msg) => (msg.type === 'conformed' ? { value: msg.channels } : undefined),
+      },
+      signal,
+      onProgress,
+    )
+  return Object.assign(chain, { multi, encode, mix, conform })
 }

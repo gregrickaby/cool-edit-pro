@@ -160,3 +160,29 @@ test('rates prime to each other, too many rows to cache, still keep a sine level
   assert.ok(Math.abs(db(amp)) < 0.1, `level off by ${db(amp)} dB`)
   assert.ok(Math.abs(phase - 0.3) < 0.01, `phase ${phase}`)
 })
+
+test('progress leaves the output as it was, never falls and reaches 1 once, at the end', () => {
+  const x = sine(1000, 44100, 200_000)
+  for (const [fromHz, toHz] of [
+    [44100, 48000],
+    [96000, 48000],
+    [48000, 44100],
+  ]) {
+    for (const prePost of [true, false]) {
+      const o = opts(fromHz, toHz, { prePost })
+      const seen: number[] = []
+      const name = `${fromHz} to ${toHz}, Pre/Post ${prePost}`
+      assert.deepEqual(
+        resample(x, o, (f) => seen.push(f)),
+        resample(x, o),
+        name,
+      )
+      assert.ok(seen.length >= 2, name)
+      assert.ok(
+        seen.every((f, i) => f > 0 && f <= 1 && (i === 0 || f >= seen[i - 1])),
+        name,
+      )
+      assert.equal(seen.indexOf(1), seen.length - 1, name)
+    }
+  }
+})

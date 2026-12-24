@@ -69,6 +69,13 @@ test('renderFrame draws in full during a live take', () => {
   assert.equal(s.draws(), 2)
 })
 
+test('renderFrame draws in full after only a canvas height changes', () => {
+  const s = setup()
+  s.size.height = 200
+  s.view.renderFrame()
+  assert.equal(s.draws(), 2)
+})
+
 test('renderFrame draws in full after a canvas changes size', () => {
   const s = setup()
   s.size.width = 200

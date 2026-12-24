@@ -366,7 +366,7 @@ test('an insert refused during a take leaves playback and the take alone', async
   assert.deepEqual(t.log, [])
 })
 
-test('an insert at the session rate leaves stopping playback to showing the view, also during a take', async () => {
+test('an insert at the session rate does not stop playback itself, even during a take', async () => {
   for (const recording of [false, true]) {
     const t = setup({ recording })
     assert.equal(await actInsert(t), true)
@@ -465,7 +465,7 @@ test('insertFileAt leaves the open file loaded when it is the one dropped, so it
   assert.deepEqual(t.log, ['save', 'view:true'])
 })
 
-test('insertFileAt puts the cursor and current track back when no track has room', async () => {
+test('insertFileAt leaves the cursor and current track alone when no track has room', async () => {
   const t = setup({ insertOk: false })
   await t.actions.insertFileAt('a', 3, 4800)
   assert.equal(t.multitrack.currentTrack, 0)

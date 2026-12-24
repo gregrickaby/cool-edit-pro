@@ -464,7 +464,8 @@ export class Session {
    * Returns the time taken in ms, or null if it couldn't start or was cancelled through `signal`. A cancelled run
    * leaves the audio and undo history as they were. `onProgress` gets the fraction done, 0..1. `busy` is set before the first await.
    * `viewEnd` is the frame after the last one on screen: a lone Echo step with Continue Beyond Selection also runs
-   * over the frames from the selection's end up to it, as Cool Edit does, without changing the length.
+   * over the frames from the selection's end up to it, as Cool Edit does, without changing the length. It can be a
+   * fraction, which is rounded up to a whole frame.
    * `crossfadeMs` crossfades the output's edges into the audio around it when every step is one Cool Edit crossfades
    * and the length stays the same. An edge at the file's start or end isn't faded.
    */
@@ -532,7 +533,7 @@ export class Session {
     const sel = this.editor.selection
     if (steps.length !== 1 || step.effect !== 'echo' || !step.params.continueBeyondSelection || !sel)
       return { chain: steps, after: 0 }
-    const after = Math.max(0, Math.min(this.editor.length, viewEnd) - sel.end)
+    const after = Math.max(0, Math.min(this.editor.length, Math.ceil(viewEnd)) - sel.end)
     return { chain: [{ ...step, selectionFrames: sel.end - sel.start }], after }
   }
 

@@ -757,11 +757,23 @@ export function trimMixRequest(request: MixRequest): MixRequest {
   return { ...request, sources, wet }
 }
 
-/** A source's channels at the session's rate, resampled when its rate differs. */
-export function conformSource(audio: Audio, sampleRate: number): Channels {
-  if (audio.format.sampleRate === sampleRate) return audio.data
+/**
+ * A source's channels at the session's rate, resampled when its rate differs. `onProgress` gets the fraction done
+ * across all channels, never falling, and exactly 1 once, last.
+ */
+export function conformSource(audio: Audio, sampleRate: number, onProgress?: (fraction: number) => void): Channels {
+  if (audio.format.sampleRate === sampleRate) {
+    onProgress?.(1)
+    return audio.data
+  }
   const o = { fromHz: audio.format.sampleRate, toHz: sampleRate, quality: DEFAULT_QUALITY, prePost: true }
-  return audio.data.map((c) => resample(c, o))
+  const count = audio.data.length
+  return audio.data.map((c, i) => resample(c, o, onProgress && ((f) => onProgress((i + f) / count))))
+}
+
+/** Frames at `sampleRate` that `frames` frames at `fromHz` fill: the resampler's output length. */
+export function conformedLength(frames: number, fromHz: number, sampleRate: number): number {
+  return fromHz === sampleRate ? frames : Math.floor((frames * sampleRate) / fromHz + 0.2)
 }
 
 /**

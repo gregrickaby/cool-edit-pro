@@ -5,10 +5,10 @@ import {
   type MultitrackActionsDeps,
 } from '../../../src/presentation/multitrack/multitrack-actions.ts'
 import { Multitrack } from '../../../src/application/multitrack.ts'
-import type { MixRunner } from '../../../src/application/ports.ts'
+import type { ConformRunner, MixRunner } from '../../../src/application/ports.ts'
 import type { ActionName, ActionState } from '../../../src/application/actions.ts'
 import { actionEnabled } from '../../../src/presentation/shell/menu-model.ts'
-import { runMix } from '../../../src/domain/multitrack.ts'
+import { conformSource, runMix } from '../../../src/domain/multitrack.ts'
 import { createTrackFxRenderer } from '../../../src/presentation/multitrack/track-fx.ts'
 
 interface Fakes {
@@ -40,6 +40,9 @@ interface Fakes {
   /** Replaces the fake session with a real one. */
   multitrack?: Multitrack
   runMix?: MixRunner
+  runConform?: ConformRunner
+  /** Stands in for the open file's audio. */
+  editAudio?: () => unknown
   recording?: boolean
   arming?: boolean
   /** Runs while a Files tab file opens. */
@@ -128,7 +131,8 @@ function setup(f: Fakes = {}) {
       save: async () => f.saved ?? { kind: 'cancelled' },
     },
     transport: { recording: f.recording ?? false, arming: f.arming ?? false },
-    editAudio: () => ({}),
+    editAudio: f.editAudio ?? (() => ({ format: { sampleRate: 48000 } })),
+    runConform: f.runConform,
     volumeEnvelopesShown: () => f.volumeShown ?? false,
     showVolumeEnvelopes: () => void log.push('envelopes'),
     stopPlayback: () => void log.push('stop'),
@@ -311,12 +315,12 @@ test('a recording that was not created places nothing', async () => {
   assert.deepEqual(t.log, [])
 })
 
-test('insertOpenFile reports a full session, and otherwise shows the Multitrack View', () => {
+test('insertOpenFile reports a full session, and otherwise shows the Multitrack View', async () => {
   const full = setup({ insertOk: false })
-  full.actions.insertOpenFile()
+  await full.actions.insertOpenFile()
   assert.deepEqual(full.status, ['No track has room for this file.'])
   const ok = setup()
-  ok.actions.insertOpenFile()
+  await ok.actions.insertOpenFile()
   assert.deepEqual(ok.log, ['save', 'view:true'])
 })
 
@@ -668,6 +672,52 @@ test('a mix that starts while a dropped file opens keeps it off the tracks', asy
   await t.actions.insertFileAt('b', 3, 4800)
   assert.deepEqual(t.inserted, [])
   assert.deepEqual(t.log, ['open:b'])
+})
+
+/** The actions over a real session with a 44.1 kHz file open, whose conversion ends when `finish` is called. */
+function converting(over: Fakes = {}) {
+  const multitrack = new Multitrack()
+  const audio = { format: { sampleRate: 44100, bits: 32, channels: 1 }, data: [new Float32Array(441)] } as const
+  let finish!: () => void
+  const released = new Promise<void>((resolve) => (finish = resolve))
+  let calls = 0
+  const t = setup({
+    ...over,
+    multitrack,
+    editAudio: () => ({ format: audio.format, data: [...audio.data] }),
+    runConform: async (input, sampleRate) => {
+      calls++
+      await released
+      return conformSource(input, sampleRate)
+    },
+  })
+  return { ...t, store: multitrack, finish, calls: () => calls }
+}
+
+test('a session replaced by another at the same rate while a file converts gets no block', async () => {
+  const t = converting()
+  const running = t.actions.insertFileAt('a', 3, 4800)
+  t.store.openSession(new Multitrack().saveSession().ses, [], () => 'w')
+  t.store.cursor = 7
+  t.finish()
+  await running
+
+  assert.equal(t.calls(), 1)
+  assert.deepEqual(t.store.sources(), [])
+  assert.ok(t.store.session.tracks.every((track) => track.blocks.length === 0))
+  assert.equal(t.store.cursor, 7, "the new session's cursor stays")
+  assert.equal(t.held.busy, false)
+})
+
+test('an insert that needs converting is refused while a take records or waits for the mic', async () => {
+  for (const take of [{ recording: true }, { arming: true }]) {
+    const t = converting(take)
+    assert.equal(await t.actions.insertOpenFile(), false)
+    assert.deepEqual(t.status, ['Stop recording first.'])
+    assert.equal(t.calls(), 0)
+    assert.deepEqual(t.processing.opened, [])
+    assert.equal(t.held.busy, false)
+  }
 })
 
 const short = { format: { sampleRate: 48000, bits: 32, channels: 1 }, data: [new Float32Array(10)] } as const

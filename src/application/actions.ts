@@ -101,7 +101,7 @@ export type ActionName = (typeof ACTION_NAMES)[number]
 
 export interface ActionState {
   busy: boolean
-  /** An insert take is recording into the open file, so nothing may change it until Stop. */
+  /** An insert take holds the open file from the Record press until it ends, so nothing may change it. */
   recording: boolean
   hasAudio: boolean
   hasSelection: boolean
@@ -124,8 +124,8 @@ export function canGenerate(s: ActionState): boolean {
 }
 
 /**
- * Which actions can run now. Nothing runs while an effect is processing. While an insert take records, nothing that
- * changes the open file or opens another runs; selecting, zooming and the transport still do.
+ * Which actions can run now. Nothing runs while an effect is processing. From the Record press of an insert take until it
+ * ends, nothing that changes the open file or opens another runs; selecting, zooming and the transport still do.
  */
 export function enabledActions(s: ActionState): Record<ActionName, boolean> {
   const audio = !s.busy && s.hasAudio

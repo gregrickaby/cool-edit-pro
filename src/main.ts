@@ -335,21 +335,28 @@ const transport = new Transport({
     return session.recordFormat(takeMode(mode))
   },
   live: {
-    start: (channels, mode) => {
+    arm: (mode) => {
       session.startTake(takeMode(mode))
       updateButtons()
-      takeSaver.begin({ ...session.recordFormat(takeMode(mode)), channels })
+    },
+    disarm: () => {
+      session.endTake()
+      updateButtons()
+    },
+    start: (channels, mode) => {
+      const format = session.takeFormat ?? session.recordFormat(takeMode(mode))
+      takeSaver.begin({ ...format, channels })
       if (!displayPrefs.liveUpdate) return
       const take = new LiveTake(channels)
       liveTake = take
       if (takeToMultitrack) {
-        mtView.setLive({ take, takeRate: session.recordFormat(takeMode(mode)).sampleRate })
+        mtView.setLive({ take, takeRate: format.sampleRate })
         return
       }
       wave.setLive({
         take,
         layout: () => session.liveLayout(mode),
-        sampleRate: session.recordFormat(mode).sampleRate,
+        sampleRate: format.sampleRate,
       })
     },
     push: (block) => {

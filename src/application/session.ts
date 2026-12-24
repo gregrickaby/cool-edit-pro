@@ -212,8 +212,8 @@ export class Session {
 
   /**
    * Opens a saved file, after any effect still running. Returns false if it no longer exists, or while an insert take
-   * records. An edit made to the open file while `id` is read is saved, and `id` read again, before it loads. Throws
-   * `UnsavedFileError` when a save fails.
+   * is fixed on the open one. An edit made to the open file while `id` is read is saved, and `id` read again, before it
+   * loads. Throws `UnsavedFileError` when a save fails.
    */
   async open(id: string): Promise<boolean> {
     if (this.recordingTake) return false
@@ -232,8 +232,8 @@ export class Session {
   }
 
   /**
-   * Saves new audio as a file and opens it. Throws before storing anything while an insert take records, or when the
-   * open file can't be saved. After the new file is stored, it stays listed but not open if an insert take has started,
+   * Saves new audio as a file and opens it. Throws before storing anything from the Record press of an insert take
+   * until it ends, or when the open file can't be saved. After the new file is stored, it stays listed but not open if an insert take has started,
    * or if an edit made meanwhile to the open file can't be saved, which also throws.
    */
   async create(name: string, audio: Audio): Promise<FileMeta> {
@@ -396,19 +396,19 @@ export class Session {
   }
 
   /**
-   * Fixes where the take being recorded goes: into the open file at the cursor or selection and channels as they are
-   * now, or as a new take. Until `finishRecording` or `endTake`, an insert take blocks edits, Undo and file changes.
+   * Fixes where a take goes, when Record is pressed: into the open file at the cursor or selection and channels as
+   * they are now, or as a new take. Until `finishRecording` or `endTake`, an insert take blocks edits, Undo and file changes.
    */
   startTake(mode: TakeMode): void {
     this.#take = this.#target(mode)
   }
 
-  /** Drops the take fixed by `startTake`, for a recording that ended without `finishRecording`. */
+  /** Drops the take fixed by `startTake`, for one that never started or ended without `finishRecording`. */
   endTake(): void {
     this.#take = null
   }
 
-  /** Whether an insert take is recording into the open file. */
+  /** Whether an insert take is fixed on the open file, from the Record press until the take is kept or dropped. */
   get recordingTake(): boolean {
     return this.#take?.kind === 'insert'
   }
@@ -426,6 +426,11 @@ export class Session {
       lanes: [...editor.lanes],
       format,
     }
+  }
+
+  /** The format of the take fixed by `startTake`, or null with no take. */
+  get takeFormat(): SampleFormat | null {
+    return this.#take?.format ?? null
   }
 
   /** Where a recording will land, for drawing it live: in the open file, or as a new take. The started take's, if any. */

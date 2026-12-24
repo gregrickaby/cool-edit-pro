@@ -40,7 +40,7 @@ class FakeSource extends FakeNode {
 /**
  * The audio contexts made, a hold on the first worklet load, which `release` lets finish, and a hold on the mic prompt,
  * which `grant` answers and `reject` fails. `asked` lists the device id of each prompt ('' for the default), `inputs` the
- * devices listed, and `connectThrows` makes the next mic source fail to connect.
+ * devices listed, `stopped` counts the mic tracks stopped, and `connectThrows` makes the next mic source fail to connect.
  */
 export const audio = {
   contexts: [] as FakeContext[],
@@ -51,6 +51,7 @@ export const audio = {
   asked: [] as string[],
   inputs: [] as string[],
   connectThrows: false,
+  stopped: 0,
 }
 
 class FakeContext {
@@ -116,7 +117,10 @@ export class FakeWorklet extends FakeNode {
   }
 }
 g.AudioWorkletNode = FakeWorklet
-const stream = { getTracks: () => [], getAudioTracks: () => [{ getSettings: () => ({}) }] }
+const stream = {
+  getTracks: () => [{ stop: () => void audio.stopped++ }],
+  getAudioTracks: () => [{ getSettings: () => ({}) }],
+}
 Object.defineProperty(globalThis, 'navigator', {
   configurable: true,
   value: {
@@ -156,6 +160,7 @@ export function transport(extra: Partial<TransportOptions> = {}): Transport {
   audio.asked = []
   audio.inputs = []
   audio.connectThrows = false
+  audio.stopped = 0
   format.channels = 1
   format.sampleRate = 48000
   const elements: TransportElements = {

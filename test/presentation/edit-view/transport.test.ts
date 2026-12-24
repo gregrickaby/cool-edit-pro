@@ -418,3 +418,34 @@ test('arming is true only while Rec waits on the mic prompt', async () => {
   audio.grant()
   await settle()
 })
+
+test('a mic that fails to connect has its tracks stopped', async () => {
+  const t = transport()
+  await ready(t)
+  const opened = t.openMic()
+  await settle()
+  audio.connectThrows = true
+  audio.grant()
+  await assert.rejects(opened, /did not connect/)
+  assert.equal(audio.stopped, 1)
+})
+
+test('a device picked while the monitor open fails is opened, and each failure is reported once', async () => {
+  const status: string[] = []
+  const t = transport({ status: (text) => void status.push(text) })
+  audio.inputs = ['a', 'b', 'c']
+  await ready(t)
+  t.toggleMonitor()
+  await settle()
+  t.setDevice('b')
+  t.setDevice('c')
+  audio.reject(new Error('The first mic is busy.'))
+  await settle()
+  assert.deepEqual(status, ['The first mic is busy.'])
+  assert.deepEqual(audio.asked, ['', 'c'])
+  assert.equal(t.monitoring, true)
+  audio.reject(new Error('The mic c is busy.'))
+  await settle()
+  assert.deepEqual(status, ['The first mic is busy.', 'The mic c is busy.'])
+  t.stop()
+})

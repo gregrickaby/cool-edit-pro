@@ -9,6 +9,7 @@ The Multitrack View mixes many files on tracks. It has 128 tracks. Each file you
 - The app remembers the last view and opens it again after a reload.
 - **Edit > Insert in Multitrack**, or **Insert Into Multitrack** in the Files tab, puts the open file on a track at the cursor. It uses the current track, or the next one down that has room. The new block is selected.
 - Drag a file from the Files tab onto a track to put it there, starting where you drop it. If that spot is taken, it goes on the next track down that has room.
+- A file at another sample rate than the session is converted when you insert it. A long one shows how far it is. **Cancel** adds nothing. You can't insert such a file while recording.
 - **File > Open Waveform...** opens an audio file into the Files tab, as **File > Open** does in the Edit View.
 
 Leaving the Multitrack View closes the Mixers and Track Equalizers windows.

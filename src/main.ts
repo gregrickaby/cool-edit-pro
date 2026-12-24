@@ -273,8 +273,6 @@ const analysisWindows = createAnalysisWindows({
 })
 
 const library = new PresetLibrary(idbPresetBackend(), browserTextFiles, () => crypto.randomUUID())
-const importText = library.importText.bind(library)
-library.importText = (text) => commands.track(importText(text))
 const presets = new PresetsPanel({
   library,
   elements: {
@@ -295,7 +293,8 @@ const favorites = createFavorites({
   pickFile,
   closeMenus: () => menus.close(),
   fillMenuList: (name, items, empty, keep) => fillMenuList($('menubar'), name, items, empty, keep),
-  openFavorites: (options) => openFavorites({ library, ...options }),
+  openFavorites: (options) =>
+    openFavorites({ library, importText: (text) => commands.track(library.importText(text)), ...options }),
 })
 
 const takes = idbTakeBackend()

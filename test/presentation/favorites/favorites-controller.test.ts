@@ -21,7 +21,7 @@ interface Fill {
 function setup(list: FavoriteEntry[] = [favorite('A'), favorite('B')]) {
   const log: string[] = []
   const fills: Fill[] = []
-  const opened: Omit<FavoritesOptions, 'library'>[] = []
+  const opened: Omit<FavoritesOptions, 'library' | 'importText'>[] = []
   const runs: FavoriteEntry['steps'][] = []
   const state = { canRun: true, list }
   const deps: FavoritesDeps = {

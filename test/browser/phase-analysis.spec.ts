@@ -16,8 +16,7 @@ async function openPlot(page: Page): Promise<{ dialog: Locator; plot: Locator }>
 
 /** Picks Allow Drawing from the right-click menu of `plot`. */
 async function pickAllowDrawing(page: Page, plot: Locator): Promise<void> {
-  // The plot takes no pointer events of its own, so the click lands on the dialog under it, as a user's does.
-  await plot.click({ button: 'right', force: true })
+  await plot.click({ button: 'right' })
   // A checked item's name starts with its check mark.
   await page.getByRole('menuitemcheckbox', { name: /Allow Drawing$/ }).click()
 }

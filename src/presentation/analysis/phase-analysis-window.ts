@@ -147,6 +147,8 @@ export function openPhaseAnalysis(o: PhaseAnalysisOptions): AnalysisWindow {
   })
   const canvas = h.control(ID.graph) as HTMLCanvasElement
   const ctx = canvas.getContext('2d')
+  canvas.parentElement?.classList.add('takes-pointer')
+  canvas.classList.add('phase-plot')
   const rulerX = document.createElement('canvas')
   const rulerY = document.createElement('canvas')
   for (const r of [rulerX, rulerY]) {

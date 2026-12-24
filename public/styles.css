@@ -913,6 +913,9 @@ kbd { font: var(--font-kbd); padding: 0 3px; }
 .dlg-frame canvas { display: block; width: 100%; height: 100%; }
 .dlg-frame.plain { border: 1px solid var(--face-shadow); }
 .dlg-frame.color-swatch { pointer-events: auto; }
+.dlg-frame.takes-pointer { pointer-events: auto; }
+/* A touch drag draws on the phase plot instead of scrolling the page. */
+.phase-plot { touch-action: none; }
 .dlg-frame.color-swatch > canvas { display: none; }
 .dlg-frame.color-swatch > input { display: block; width: 100%; height: 100%; padding: 0; border: 0; }
 .dlg-frame.sunken { box-shadow: none; }

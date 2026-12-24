@@ -91,6 +91,7 @@ import { createMultitrackDialogs } from './presentation/multitrack/multitrack-di
 import { createEditDialogs } from './presentation/edit-dialogs/edit-dialogs.ts'
 import { createFileCommands } from './presentation/edit-view/file-commands.ts'
 import { LiveTake } from './presentation/edit-view/live-take.ts'
+import { linkPeaks } from './presentation/edit-view/peak-pyramid.ts'
 import { showRecordedTake } from './presentation/edit-view/recorded-take.ts'
 import { createMultitrackActions } from './presentation/multitrack/multitrack-actions.ts'
 import { createBatchController } from './presentation/scripts/batch-controller.ts'
@@ -448,6 +449,7 @@ let displayPrefs: DisplayPrefs = parseDisplayPrefs(
 )
 applyColors(displayPrefs)
 wave.setDisplay(displayPrefs)
+editor.onAudio = linkPeaks
 editor.setUndoLimit(undoLimit(displayPrefs))
 editor.setSmoothDelete(displayPrefs.smoothDelete)
 editor.setDefaultRange(defaultRange(displayPrefs, () => wave.visible()))

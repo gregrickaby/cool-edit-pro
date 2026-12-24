@@ -84,6 +84,11 @@ const patchBytes = (p: Patch) => byteLength(p.removed) + byteLength(p.inserted)
 export class Editor {
   clipboard: Float32Array[] | null = null
   onChange: (() => void) | null = null
+  /**
+   * Called when an edit, undo, redo or drawn frame changes the audio, before `onChange`, with the arrays on each side
+   * and the frames that changed. A drawn frame changes its arrays in place, so both sides are the same.
+   */
+  onAudio: (before: readonly Float32Array[], after: readonly Float32Array[], change: Change) => void = () => {}
   /** The frames the last edit, undo or redo touched, set before `onChange` fires. Null after `load`. */
   lastChange: Change | null = null
   // Only the patches' samples count toward maxBytes.
@@ -391,6 +396,7 @@ export class Editor {
     r[d.pos] = right
     this.lastChange = { start: d.pos, removed: 1, inserted: 1 }
     d.pos++
+    this.onAudio(this.#data, this.#data, this.lastChange)
     this.onChange?.()
     return true
   }
@@ -452,11 +458,13 @@ export class Editor {
   }
 
   #apply(start: number, out: Channels, into: Channels, format: SampleFormat, v: View): void {
-    this.#data = splice(this.#data, start, frameCount(out), into)
+    const old = this.#data
+    this.#data = splice(old, start, frameCount(out), into)
     this.#format = format
     this.#cursor = v.cursor
     this.#selection = v.selection
     this.lastChange = { start, removed: frameCount(out), inserted: frameCount(into) }
+    this.onAudio(old, this.#data, this.lastChange)
     this.onChange?.()
   }
 
@@ -485,6 +493,7 @@ export class Editor {
     this.#cursor = cursor
     this.#selection = selection
     this.lastChange = d
+    if (data !== old) this.onAudio(old, data, d)
     this.onChange?.()
   }
 }

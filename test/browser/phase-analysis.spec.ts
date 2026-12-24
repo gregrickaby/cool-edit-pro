@@ -1,15 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { buildWav, expect, firstVisit, menu, noise, openWav, test } from './fixtures.ts'
-
-/** The plot canvas's pixels, to compare one drawing with another. */
-const pixels = (canvas: Locator) => canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL())
-
-/** Whether any pixel of `canvas` has been painted. A cleared canvas is transparent all over. */
-const painted = (canvas: Locator) =>
-  canvas.evaluate((el: HTMLCanvasElement) => {
-    const { data } = el.getContext('2d')!.getImageData(0, 0, el.width, el.height)
-    return data.some((value, i) => i % 4 === 3 && value > 0)
-  })
+import { buildWav, expect, firstVisit, menu, noise, openWav, painted, pixels, test } from './fixtures.ts'
 
 /** Opens a second of stereo noise and Analyze > Show Phase Analysis, then waits for the plot. */
 async function openPlot(page: Page): Promise<{ dialog: Locator; plot: Locator }> {

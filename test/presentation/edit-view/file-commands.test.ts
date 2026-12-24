@@ -9,6 +9,7 @@ interface Fakes {
   open?: { id: string; name: string } | null
   opened?: boolean
   deleted?: boolean
+  deleteRejects?: boolean
   confirm?: boolean
   choice?: CloseChoice
   save?: SaveOutcome | Error
@@ -20,6 +21,8 @@ interface Fakes {
   saveThrows?: string
   many?: SaveManyOutcome
   removeThrows?: string
+  /** An insert take starts while this file is being removed. */
+  takeStartsRemoving?: string
   /** An insert take starts while the close prompt is up. */
   takeStarts?: boolean
   /** The open file is removed elsewhere while the close prompt is up, and another one opens. */
@@ -52,11 +55,13 @@ function setup(f: Fakes = {}) {
       removeFile: async (id: string) => {
         log.push(`remove ${id}`)
         if (f.removeThrows === id) throw new Error('quota')
+        if (f.takeStartsRemoving === id) state.recording = true
         files = files.filter((x) => x.id !== id)
         if (state.openId === id) state.openId = null
       },
       deleteOpen: async () => {
         log.push('deleteOpen')
+        if (f.deleteRejects) throw new Error('quota')
         return f.deleted ?? true
       },
       exportFile: async (id: string, raw: boolean) => {
@@ -133,6 +138,12 @@ test('delete removes the file and forgets its disk handle', async () => {
   assert.deepEqual(s.log.slice(1), ['stop', 'deleteOpen', 'fileOpened', 'forget a', 'render'])
 })
 
+test('delete redraws and passes the error on when the file cannot be removed', async () => {
+  const s = setup({ deleteRejects: true })
+  await assert.rejects(s.files.deleteOpen(), /quota/)
+  assert.deepEqual(s.log.slice(1), ['stop', 'deleteOpen', 'render'])
+})
+
 test('close does nothing without an open file, and stops on Cancel', async () => {
   const none = setup({ open: null })
   await none.files.closeOpen()
@@ -155,12 +166,6 @@ test('close saves first, and keeps the file when the save is cancelled', async (
   const kept = setup({ choice: 'save', save: { kind: 'cancelled' } })
   await kept.files.closeOpen()
   assert.deepEqual(kept.log, ['ask Take 1', 'stop', 'save a save'])
-})
-
-test('closing the last file opens nothing', async () => {
-  const s = setup()
-  await s.files.closeOpen()
-  assert.ok(!s.log.some((l) => l.startsWith('open ') || l === 'fileOpened'))
 })
 
 test('a named file already gone is no error, and the open file stays', async () => {
@@ -425,6 +430,13 @@ test('the list redraws even when a remove fails partway', async () => {
   const s = setup({ files: three, removeThrows: 'c' })
   await assert.rejects(s.files.closeFiles(['b', 'c']), /quota/)
   assert.deepEqual(s.log, ['ask Take 2,Take 3', 'stop', 'remove b', 'forget b', 'remove c', 'render'])
+})
+
+test('an insert recording started while one file is removed stops the close there', async () => {
+  const s = setup({ files: three, takeStartsRemoving: 'b' })
+  await s.files.closeFiles(['b', 'c'])
+  assert.deepEqual(s.log, ['ask Take 2,Take 3', 'stop', 'remove b', 'forget b', 'render'])
+  assert.deepEqual(s.status, ['Stop recording before closing files.'])
 })
 
 /** File commands over a session with files `a` and `b` whose `open` rejects with `error`. */

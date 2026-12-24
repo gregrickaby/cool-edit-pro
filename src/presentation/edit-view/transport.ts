@@ -480,21 +480,34 @@ export class Transport {
     return c
   }
 
+  /** Whether there is no mic open in `want`'s rate and channels. */
+  #micDiffers(want: SampleFormat): boolean {
+    const have = this.#micFormat
+    return !this.#micNode || !have || have.sampleRate !== want.sampleRate || have.channels !== want.channels
+  }
+
   async #startRecording() {
     if (this.#tail) return
     this.stopPlayback()
     this.stopPreview()
     const want = this.#o.recordFormat(this.#mode)
-    const have = this.#micFormat
-    if (!this.#micNode || !have || have.sampleRate !== want.sampleRate || have.channels !== want.channels) {
+    if (this.#opening || this.#micDiffers(want)) {
       const run = ++this.#recRun
       this.#arming = true
       try {
         await this.openMic()
+        // The open waited for may have been in flight already, for another format, with a picked device's open queued
+        // behind it. Only the channels or a picked device can be put right here: a new rate needs a new audio context,
+        // which iOS resumes only inside a tap.
+        const sameRate = this.#micFormat?.sampleRate === want.sampleRate
+        if (run === this.#recRun && sameRate && (this.#opening || this.#micDiffers(want))) await this.openMic()
       } finally {
         if (run === this.#recRun) this.#arming = false
       }
       if (run !== this.#recRun) return
+      if (this.#micFormat?.sampleRate !== want.sampleRate) {
+        return this.#o.status('The mic opened at another sample rate. Press Record again.')
+      }
     }
     this.#chunks = []
     this.#o.live?.start(this.#micFormat!.channels, this.#mode)

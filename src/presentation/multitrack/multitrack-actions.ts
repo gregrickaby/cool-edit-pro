@@ -269,6 +269,7 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
       async (audio, note) => {
         if (!audio) return
         const f = await session.create('Mixdown', audio)
+        if (session.openId !== f.id) return setStatus(`Added “${f.name}” to the Files tab.${note}`)
         deps.fileOpened()
         deps.showMultitrack(false)
         setStatus(`Created “${f.name}”.${note}`)
@@ -308,7 +309,7 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
   }
 
   async function recordedIntoTracks(chunks: readonly Channels[]): Promise<RecordResult> {
-    const result = await session.finishRecording(chunks, 'new')
+    const result = await session.finishRecording(chunks, 'tracks')
     if (result.kind !== 'created' && result.kind !== 'stored') return result
     const { id, name, audio } = result
     if (session.openId === id) deps.fileOpened()

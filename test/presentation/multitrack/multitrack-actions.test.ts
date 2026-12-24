@@ -119,7 +119,7 @@ function setup(f: Fakes = {}) {
       },
       create: async () => {
         made.push('file')
-        return { name: 'Mixdown 1' }
+        return { id: f.openInstead ?? openFile.id, name: 'Mixdown 1' }
       },
       finishRecording: async () => f.created ?? { kind: 'created', id: 'a', name: 'Take 1', audio: {} },
     },

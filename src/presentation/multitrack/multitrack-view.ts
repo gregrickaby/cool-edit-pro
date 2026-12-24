@@ -109,7 +109,7 @@ const LIVE_PAGE_LEAD = 0.1
 
 // A block snaps to another block's edge within this many pixels.
 const SNAP_PX = 8
-// A right-press moves the block once the pointer has gone this far.
+// A right-press moves the block, and a left-drag selects a time range, once the pointer has gone this far.
 const DRAG_PX = 3
 // A press this close to an envelope point grabs it, or this close to the line adds one.
 const ENVELOPE_HIT_PX = 3
@@ -191,7 +191,7 @@ export class MultitrackView {
   #drag: Drag | null = null
   #envDrag: EnvelopeDrag | null = null
   /** A left-drag selecting a time range from `anchor`. */
-  #rangeDrag: { pointerId: number; anchor: number } | null = null
+  #rangeDrag: { pointerId: number; anchor: number; x0: number } | null = null
   #envelopes: EnvelopeDisplay = { volume: false, pan: false, edit: false }
   #frame = 0
   // The track canvas's size and the pixel ratio of the last full draw, or null before the first one.
@@ -736,7 +736,7 @@ export class MultitrackView {
       const at = this.#snapped(frame)
       m.cursor = at
       m.setRange(at, at)
-      this.#rangeDrag = { pointerId: e.pointerId, anchor: at }
+      this.#rangeDrag = { pointerId: e.pointerId, anchor: at, x0: e.clientX }
       this.#el.tracks.setPointerCapture(e.pointerId)
     }
     if (moves && index >= 0) {
@@ -835,7 +835,8 @@ export class MultitrackView {
     const rd = this.#rangeDrag
     if (rd && e.pointerId === rd.pointerId) {
       const m = this.#m
-      m.setRange(rd.anchor, this.#snapped(this.#hit(e).frame))
+      const click = Math.abs(e.clientX - rd.x0) < DRAG_PX
+      m.setRange(rd.anchor, click ? rd.anchor : this.#snapped(this.#hit(e).frame))
       m.cursor = m.range?.start ?? rd.anchor
       this.render()
       this.#changed()

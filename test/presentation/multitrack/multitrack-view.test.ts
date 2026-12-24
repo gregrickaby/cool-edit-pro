@@ -30,7 +30,7 @@ function setup() {
     elements: { tracks: canvas, ruler: other, overview: other, numbers: other } as unknown as MultitrackViewElements,
     changed: () => void changes++,
   })
-  const send = (type: string) =>
+  const send = (type: string, over: { clientX?: number; pointerType?: string } = {}) =>
     listeners.get(type)!({
       clientX: 5,
       clientY: trackPitch(0) + 1,
@@ -40,6 +40,7 @@ function setup() {
       shiftKey: false,
       ctrlKey: false,
       metaKey: false,
+      ...over,
     })
   return { view, multitrack, state, send, changes: () => changes }
 }
@@ -59,6 +60,67 @@ for (const [type, name] of [
     assert.equal(s.multitrack.currentTrack, 1)
   })
 }
+
+/** Presses at x `from`, drags to x `to` and releases. */
+function drag(s: ReturnType<typeof setup>, from: number, to: number, pointerType = 'mouse') {
+  s.send('pointerdown', { clientX: from, pointerType })
+  s.send('pointermove', { clientX: to, pointerType })
+  s.send('pointerup', { clientX: to, pointerType })
+}
+
+test('a drag to the left selects from 3 pixels, not from 2', () => {
+  const short = setup()
+  drag(short, 50, 48)
+  assert.equal(short.multitrack.range, null)
+  assert.equal(short.multitrack.cursor, 50)
+  const long = setup()
+  drag(long, 50, 47)
+  assert.deepEqual(long.multitrack.range, { start: 47, end: 50 })
+  assert.equal(long.multitrack.cursor, 47)
+})
+
+test('a press at frame 0 that moves 2 pixels leaves no range and the cursor at 0', () => {
+  const s = setup()
+  drag(s, 0, 2)
+  assert.equal(s.multitrack.range, null)
+  assert.equal(s.multitrack.cursor, 0)
+})
+
+test('a press that snaps to a block edge holds there until the drag passes 3 pixels', () => {
+  const s = setup()
+  s.multitrack.cursor = 55
+  const format = { sampleRate: s.multitrack.session.sampleRate, bits: 32 as const, channels: 1 as const }
+  s.multitrack.insert('a', 'A', { format, data: [new Float32Array(20)] })
+  s.send('pointerdown', { clientX: 50 })
+  s.send('pointermove', { clientX: 52 })
+  assert.equal(s.multitrack.range, null)
+  assert.equal(s.multitrack.cursor, 55)
+  s.send('pointermove', { clientX: 90 })
+  s.send('pointerup', { clientX: 90 })
+  assert.deepEqual(s.multitrack.range, { start: 55, end: 90 })
+})
+
+test('a touch on an empty part of a track selects from 3 pixels, not from 2', () => {
+  const short = setup()
+  drag(short, 50, 52, 'touch')
+  assert.equal(short.multitrack.range, null)
+  assert.equal(short.multitrack.cursor, 50)
+  const long = setup()
+  drag(long, 50, 53, 'touch')
+  assert.deepEqual(long.multitrack.range, { start: 50, end: 53 })
+})
+
+test('the drag distance is in pixels when zoomed', () => {
+  const short = setup()
+  short.view.zoom(10)
+  drag(short, 50, 52)
+  assert.equal(short.multitrack.range, null)
+  assert.equal(short.multitrack.cursor, 500)
+  const long = setup()
+  long.view.zoom(10)
+  drag(long, 50, 53)
+  assert.deepEqual(long.multitrack.range, { start: 500, end: 530 })
+})
 
 /**
  * A drawn view whose pending animation frames wait in `frames`, with canvases that draw nothing. `marks` lists what was

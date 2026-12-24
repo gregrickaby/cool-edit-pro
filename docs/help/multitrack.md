@@ -40,7 +40,7 @@ A wave block shows its file name and waveform. A second line shows the block vol
 - Click a block to select it. `Ctrl` or `Cmd` adds it to the selection, or takes it out.
 - Click an empty part of a track to clear the selection and make that track current.
 - Double-click an empty part of a track to select every block on it.
-- Drag across the tracks to select a time range. You can also type times into the **Sel** boxes. Some edits need a time range.
+- Drag across the tracks to select a time range. A press that moves less than 3 pixels sideways is a click, which sets the cursor and leaves no selection. You can also type times into the **Sel** boxes. Some edits need a time range.
 - **Edit > Select All Blocks** picks every block. **Select All Blocks in Track** picks the blocks on the current track.
 
 ### Move

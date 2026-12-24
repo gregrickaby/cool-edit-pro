@@ -177,7 +177,7 @@ test('the dialog for full storage says so and mentions the Files tab', async () 
   for (const what of ['file', 'session'] as const) {
     const text = textOf(autosaveFailureTemplate(what, full()))
     assert.ok(text.includes(FULL_CAUSE))
-    assert.ok(text.includes("To free space, delete files you don't need from the Files tab."))
+    assert.ok(text.includes("To free space, close files you don't need in the Files tab."))
   }
 })
 

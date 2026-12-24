@@ -34,3 +34,13 @@ for (const [name, cause, lines] of [
     assert.ok(h < (lines + 1) * TEXT_LINE_PX, `${h} px is over a line too tall for ${lines} lines`)
   })
 }
+
+test('a failure that is not a full store leaves out the Files tab line', () => {
+  for (const what of ['file', 'session'] as const) {
+    const lines = autosaveFailureTemplate(what, new Error('The write was aborted.')).controls.map((c) => c[6])
+    assert.ok(
+      lines.every((line) => !line.includes('To free space') && !line.includes('Files tab')),
+      `${what}: ${lines.join(' | ')}`,
+    )
+  }
+})

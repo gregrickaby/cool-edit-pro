@@ -111,7 +111,7 @@ export function autosaveFailureTemplate(what: What, e: unknown, measure: Measure
     TEXT[what].unsaved,
     cause(e),
     TEXT[what].keep,
-    ...(storageFull(e) ? ["To free space, delete files you don't need from the Files tab."] : []),
+    ...(storageFull(e) ? ["To free space, close files you don't need in the Files tab."] : []),
     'The app tries again after your next edit.',
   ]
   const controls: Control[] = []

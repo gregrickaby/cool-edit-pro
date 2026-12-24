@@ -33,7 +33,7 @@ export interface MultitrackActionsDeps {
     | 'currentTrack'
     | 'cursor'
   >
-  session: Pick<Session, 'create' | 'finishRecording' | 'openFile' | 'files' | 'busy' | 'hold'>
+  session: Pick<Session, 'create' | 'finishRecording' | 'openFile' | 'openId' | 'files' | 'busy' | 'hold'>
   sessionDisk: Pick<SessionDisk, 'open' | 'save'>
   /** The audio of the open file in the Edit View. */
   editAudio: () => Audio
@@ -308,16 +308,15 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
 
   async function recordedIntoTracks(chunks: readonly Channels[]) {
     const result = await session.finishRecording(chunks, 'new')
-    const f = session.openFile
-    if (result.kind !== 'created' || !f) return
-    deps.fileOpened()
-    if (multitrack.record(f.id, f.name, deps.editAudio()).length === 0)
-      return setStatus(`Saved “${f.name}”. No track is armed.`)
+    if (result.kind !== 'created') return
+    const { id, name, audio } = result
+    if (session.openId === id) deps.fileOpened()
+    if (multitrack.record(id, name, audio).length === 0) return setStatus(`Saved “${name}”. No track is armed.`)
     deps.scheduleSave()
     deps.render()
     deps.updateTrackControls()
     deps.updateButtons()
-    setStatus(`Recorded “${f.name}” into the armed tracks.`)
+    setStatus(`Recorded “${name}” into the armed tracks.`)
   }
 
   function insertOpenFile(): boolean {

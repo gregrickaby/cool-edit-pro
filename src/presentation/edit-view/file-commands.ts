@@ -66,7 +66,10 @@ export function createFileCommands(deps: FileCommandsDeps): FileCommands {
 
   async function save(mode: SaveMode): Promise<SaveOutcome['kind']> {
     const id = session.openId
-    if (!id) return 'cancelled'
+    return id ? saveFile(id, mode) : 'cancelled'
+  }
+
+  async function saveFile(id: string, mode: SaveMode): Promise<SaveOutcome['kind']> {
     try {
       const result = await diskSaver.save(id, mode)
       if (result.kind === 'written') setStatus(`Saved “${result.name}” to disk.`)
@@ -104,12 +107,24 @@ export function createFileCommands(deps: FileCommandsDeps): FileCommands {
     const f = session.openFile
     if (!f) return
     const choice = await deps.askBeforeClose(f.name)
-    if (choice === 'cancel') return
+    if (choice === 'cancel' || refusedByTake()) return
     deps.stopPlayback()
-    if (choice === 'save' && (await save('save')) === 'cancelled') return
-    if (await session.deleteOpen()) deps.fileOpened()
+    if (choice === 'save' && ((await saveFile(f.id, 'save')) === 'cancelled' || refusedByTake())) return
+    await session.removeFile(f.id)
     diskSaver.forget(f.id)
-    deps.render()
+    const next = session.openId === null ? session.files[0] : undefined
+    try {
+      if (next && (await session.open(next.id))) deps.fileOpened()
+    } finally {
+      deps.render()
+    }
+  }
+
+  /** Whether an insert take keeps files from closing, which it reports. */
+  function refusedByTake(): boolean {
+    if (!session.recordingTake) return false
+    setStatus('Stop recording before closing files.')
+    return true
   }
 
   async function closeFiles(ids: readonly string[]) {
@@ -117,10 +132,7 @@ export function createFileCommands(deps: FileCommandsDeps): FileCommands {
     const closing = session.files.filter((f) => ids.includes(f.id))
     if (!closing.length) return
     if (closing.length === 1 && closing[0].id === session.openId) return closeOpen()
-    if (session.recordingTake) {
-      setStatus('Stop recording before closing files.')
-      return
-    }
+    if (refusedByTake()) return
     const choice = await deps.askBeforeClose(closing.map((f) => f.name))
     if (choice === 'cancel') return
     deps.stopPlayback()

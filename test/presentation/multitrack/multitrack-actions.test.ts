@@ -23,6 +23,8 @@ interface Fakes {
   undoOk?: boolean
   opened?: unknown
   created?: unknown
+  /** The file open once the take is stored, when it isn't the take. */
+  openInstead?: string
   selected?: unknown[]
   openFails?: boolean
   saved?: unknown
@@ -109,6 +111,9 @@ function setup(f: Fakes = {}) {
       get openFile() {
         return openFile
       },
+      get openId() {
+        return f.openInstead ?? openFile.id
+      },
       get files() {
         return (f.files ?? []).map((id) => ({ id, name: id.toUpperCase() }))
       },
@@ -116,7 +121,7 @@ function setup(f: Fakes = {}) {
         made.push('file')
         return { name: 'Mixdown 1' }
       },
-      finishRecording: async () => f.created ?? { kind: 'created' },
+      finishRecording: async () => f.created ?? { kind: 'created', id: 'a', name: 'Take 1', audio: {} },
     },
     sessionDisk: {
       open: async () => f.opened ?? { kind: 'cancelled' },
@@ -271,6 +276,14 @@ test('a take is placed on the armed tracks', async () => {
   await t.actions.recordedIntoTracks([])
   assert.deepEqual(t.status, ['Recorded “Take 1” into the armed tracks.'])
   assert.ok(t.log.includes('buttons'), 'Undo turns on')
+})
+
+test('a take that is not the open file still goes on the armed tracks', async () => {
+  const t = setup({ openInstead: 'b' })
+  await t.actions.recordedIntoTracks([])
+  assert.deepEqual(t.status, ['Recorded “Take 1” into the armed tracks.'])
+  assert.ok(t.log.includes('save'))
+  assert.ok(!t.log.includes('opened'))
 })
 
 test('a recording that was not created places nothing', async () => {

@@ -45,7 +45,7 @@ export type RecordResult =
   | { kind: 'empty' }
   | { kind: 'inserted'; lengthSamples: number }
   | { kind: 'filled'; name: string; lengthSamples: number }
-  | { kind: 'created'; name: string }
+  | { kind: 'created'; name: string; id: string; audio: Audio }
 
 /** The format to record at: into an open file it matches the file, as in Cool Edit. A new take uses the default. */
 export function recordFormatFor(
@@ -419,7 +419,8 @@ export class Session {
 
   /**
    * Inserts recorded blocks (one array per channel each) into the open file, or saves them as a new take, where
-   * `startTake` fixed it, or where `mode` puts it now when no take was started.
+   * `startTake` fixed it, or where `mode` puts it now when no take was started. A new take's result has the stored
+   * file's id and the take's audio, whichever file is open by then.
    */
   async finishRecording(chunks: readonly Channels[], mode: RecordMode): Promise<RecordResult> {
     const take = this.#take ?? this.#target(mode)
@@ -435,8 +436,9 @@ export class Session {
     }
     const name = nextTakeName(this.files)
     // Stored before the open file is saved: a take is kept even when that save fails.
-    await this.#store(name, { format: take.format, data })
-    return { kind: 'created', name }
+    const audio = { format: take.format, data }
+    const { id } = await this.#store(name, audio)
+    return { kind: 'created', name, id, audio }
   }
 
   /**

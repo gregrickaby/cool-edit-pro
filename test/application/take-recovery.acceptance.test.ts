@@ -212,7 +212,8 @@ test('a failed chunk write is reported once and the take still saves on Stop', a
   for (const b of recorded.slice(120)) assert.doesNotThrow(() => s.push(b))
   await settle()
 
-  assert.deepEqual(await session.finishRecording(recorded, 'new'), { kind: 'created', name: 'Take 1' })
+  const result = await session.finishRecording(recorded, 'new')
+  assert.partialDeepStrictEqual(result, { kind: 'created', name: 'Take 1' })
   await assertOnlyFile(store, mono48, concat(recorded))
   await s.finish(true)
   assert.equal(errors.length, 1)

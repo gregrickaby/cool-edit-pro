@@ -11,6 +11,7 @@ import { tracksInMix } from '../../domain/multitrack.ts'
 import type { CrossfadeKind } from '../../domain/multitrack-crossfade.ts'
 import { errorText } from '../../domain/error-text.ts'
 import type { openProcessing } from '../processing/processing-dialog.ts'
+import { pyramidFor } from '../edit-view/peak-pyramid.ts'
 import type { Transport } from '../edit-view/transport.ts'
 import type { LoopDuplicateOptions } from './loop-duplicate-dialog.ts'
 import { trackList } from './track-fx.ts'
@@ -365,7 +366,15 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
     })
     let converted: Channels
     try {
-      converted = await deps.busy(() => deps.runConform(audio, sampleRate, abort.signal, dialog.progress))
+      converted = await deps.busy(async () => {
+        const channels = await deps.runConform(audio, sampleRate, abort.signal, dialog.progress)
+        // The block's first draw needs each channel's peaks. A task apiece keeps the page answering on a long file.
+        for (const channel of channels) {
+          await new Promise((resolve) => setTimeout(resolve))
+          pyramidFor(channel)
+        }
+        return channels
+      })
     } catch (e) {
       if (!abort.signal.aborted) setStatus(`Insert failed: ${errorText(e)}`)
       return false

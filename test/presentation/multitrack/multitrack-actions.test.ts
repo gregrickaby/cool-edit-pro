@@ -4,6 +4,7 @@ import {
   createMultitrackActions,
   type MultitrackActionsDeps,
 } from '../../../src/presentation/multitrack/multitrack-actions.ts'
+import { hasPyramid } from '../../../src/presentation/edit-view/peak-pyramid.ts'
 import { Multitrack } from '../../../src/application/multitrack.ts'
 import type { ConformRunner, MixRunner } from '../../../src/application/ports.ts'
 import type { ActionName, ActionState } from '../../../src/application/actions.ts'
@@ -94,6 +95,7 @@ function setup(f: Fakes = {}) {
         return f.bounce ?? true
       },
       emptyTrack: () => f.emptyTrack ?? 0,
+      hasRoomFor: () => true,
       insert() {
         inserted.push({ track: this.currentTrack, cursor: this.cursor })
         return f.insertOk ?? true
@@ -322,6 +324,27 @@ test('insertOpenFile reports a full session, and otherwise shows the Multitrack 
   const ok = setup()
   await ok.actions.insertOpenFile()
   assert.deepEqual(ok.log, ['save', 'view:true'])
+})
+
+test('each converted channel gets its peaks in a task of its own, before the block shows', async () => {
+  const converted = [new Float32Array(4800), new Float32Array(4800)]
+  const seen: boolean[][] = []
+  let sampling = true
+  const sample = () => {
+    seen.push(converted.map(hasPyramid))
+    if (sampling) setTimeout(sample, 0)
+  }
+  const t = setup({
+    editAudio: () => ({ format: { sampleRate: 44100 } }),
+    runConform: async () => {
+      setTimeout(sample, 0)
+      return converted
+    },
+  })
+  await t.actions.insertOpenFile()
+  sampling = false
+  assert.ok(seen.some(([left, right]) => left && !right))
+  assert.deepEqual(converted.map(hasPyramid), [true, true])
 })
 
 test('insertFileAt opens the dropped file, then inserts it on that track at that time', async () => {

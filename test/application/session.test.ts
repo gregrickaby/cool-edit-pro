@@ -1521,7 +1521,8 @@ test('an empty take resolves empty while the open file cannot be saved', async (
   const s = await unsavedSession()
   s.edit()
   s.state.full = true
-  assert.deepEqual(await s.session.finishRecording([[new Float32Array(0)]], 'new'), { kind: 'empty' })
+  const result = await s.session.storeTake(() => s.session.finishRecording([[new Float32Array(0)]], 'new'))
+  assert.deepEqual(result, { kind: 'empty' })
   assert.deepEqual(await s.names(), ['A'])
 })
 

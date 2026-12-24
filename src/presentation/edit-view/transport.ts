@@ -43,8 +43,10 @@ export interface TransportOptions {
   view: () => { start: number; end: number }
   /** Peak amplitude per channel (1 is full scale) from the mic, or from the output while playing. */
   level: (peaks: number[], source: LevelSource) => void
-  /** Called on every animation frame while playing or recording, and once after playback stops. */
+  /** Called on every animation frame while recording, and when playback pauses or stops. */
   render: () => void
+  /** Called on every animation frame while playing, when only the playhead moves. */
+  frame: () => void
   /** Called when playing or recording starts or stops, with whether either still runs. */
   busy?: (on: boolean) => void
   /** Told about a take as it records, so the view can draw it before Stop. */
@@ -735,7 +737,7 @@ export class Transport {
   #tickPlayback = () => {
     if (!this.#player) return
     this.#readOutputLevel()
-    this.#o.render()
+    this.#o.frame()
     requestAnimationFrame(this.#tickPlayback)
   }
 

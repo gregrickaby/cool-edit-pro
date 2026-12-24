@@ -1,6 +1,7 @@
 // A min/max summary of a channel at several block sizes, like Cool Edit's .pk files,
 // so drawing a zoomed-out view reads blocks instead of every sample.
 
+import type { Change } from '../../domain/editor.ts'
 import { computePeaks, type View } from '../waveform.ts'
 
 export const BLOCK_SIZES = [256, 4096, 65536] as const
@@ -10,34 +11,72 @@ export type PeakPyramid = Float32Array[]
 
 const pyramids = new WeakMap<Float32Array, PeakPyramid>()
 
-export function buildPyramid(samples: Float32Array): PeakPyramid {
+// An older pyramid, and the one change that leads from the samples it was built from to the array.
+interface Prior {
+  pyramid: PeakPyramid
+  change: Change
+}
+
+const priors = new WeakMap<Float32Array, Prior>()
+
+/**
+ * Writes blocks `from` to `to` of `level` (in place), from the finer level `prev`, or from the samples when there is
+ * none. `size` is the samples in a block, and `per` the finer blocks in one.
+ */
+function fillBlocks(
+  level: Float32Array,
+  from: number,
+  to: number,
+  samples: Float32Array,
+  prev: Float32Array | null,
+  size: number,
+  per: number,
+): void {
+  for (let k = from; k < to; k++) {
+    let min = Infinity
+    let max = -Infinity
+    if (prev) {
+      const end = Math.min(prev.length / 2, (k + 1) * per)
+      for (let j = k * per; j < end; j++) {
+        if (prev[j * 2] < min) min = prev[j * 2]
+        if (prev[j * 2 + 1] > max) max = prev[j * 2 + 1]
+      }
+    } else {
+      const end = Math.min(samples.length, (k + 1) * size)
+      for (let i = k * size; i < end; i++) {
+        const s = samples[i]
+        if (s < min) min = s
+        if (s > max) max = s
+      }
+    }
+    level[k * 2] = min
+    level[k * 2 + 1] = max
+  }
+}
+
+// With `prior`, the blocks its change left alone are copied from the older pyramid, which stays as it is. The blocks
+// after the change line up with the old ones only when the length moved by a whole number of blocks.
+function levelsOf(samples: Float32Array, prior?: Prior): PeakPyramid {
   const levels: PeakPyramid = []
   let prev: Float32Array | null = null
   let prevSize = 1
-  for (const size of BLOCK_SIZES) {
+  for (const [l, size] of BLOCK_SIZES.entries()) {
     const count = Math.ceil(samples.length / size)
     const level = new Float32Array(count * 2)
-    const per = size / prevSize
-    for (let k = 0; k < count; k++) {
-      let min = Infinity
-      let max = -Infinity
-      if (prev) {
-        const end = Math.min(prev.length / 2, (k + 1) * per)
-        for (let j = k * per; j < end; j++) {
-          if (prev[j * 2] < min) min = prev[j * 2]
-          if (prev[j * 2 + 1] > max) max = prev[j * 2 + 1]
-        }
-      } else {
-        const end = Math.min(samples.length, (k + 1) * size)
-        for (let i = k * size; i < end; i++) {
-          const s = samples[i]
-          if (s < min) min = s
-          if (s > max) max = s
-        }
+    let from = 0
+    let to = count
+    if (prior) {
+      const { start, removed, inserted } = prior.change
+      const old = prior.pyramid[l]
+      from = Math.floor(start / size)
+      level.set(old.subarray(0, from * 2))
+      const shift = inserted - removed
+      if (shift % size === 0) {
+        to = Math.min(count, Math.ceil((start + inserted) / size))
+        level.set(old.subarray((to - shift / size) * 2), to * 2)
       }
-      level[k * 2] = min
-      level[k * 2 + 1] = max
     }
+    fillBlocks(level, from, to, samples, prev, size, size / prevSize)
     levels.push(level)
     prev = level
     prevSize = size
@@ -45,14 +84,52 @@ export function buildPyramid(samples: Float32Array): PeakPyramid {
   return levels
 }
 
-// Built once per array; an edit makes a new array, and the old pyramid goes with the old array.
+export function buildPyramid(samples: Float32Array): PeakPyramid {
+  return levelsOf(samples)
+}
+
+// Built once per array, from an older pyramid when `linkPeaks` recorded one.
 export function pyramidFor(samples: Float32Array): PeakPyramid {
   let p = pyramids.get(samples)
   if (!p) {
-    p = buildPyramid(samples)
+    p = levelsOf(samples, priors.get(samples))
+    priors.delete(samples)
     pyramids.set(samples, p)
   }
   return p
+}
+
+/** One change that covers `a` and then `b`, where `b` counts frames in the audio `a` left. */
+function compose(a: Change, b: Change): Change {
+  const start = Math.min(a.start, b.start)
+  const midEnd = Math.max(a.start + a.inserted, b.start + b.removed)
+  return {
+    start,
+    removed: midEnd - a.inserted + a.removed - start,
+    inserted: midEnd - b.removed + b.inserted - start,
+  }
+}
+
+/**
+ * Notes that `change` turned the channels `before` into `after`, so that `pyramidFor` can reuse the blocks it left
+ * alone. It reads no samples and keeps no old ones. Arrays that are the same on both sides were changed in place.
+ */
+export function linkPeaks(before: readonly Float32Array[], after: readonly Float32Array[], change: Change): void {
+  if (before.length !== after.length) return
+  const { start, removed, inserted } = change
+  after.forEach((next, c) => {
+    const old = before[c]
+    if (old !== next && pyramids.has(next)) return
+    const built = pyramids.get(old)
+    const earlier = built ? undefined : priors.get(old)
+    const prior = built
+      ? { pyramid: built, change }
+      : earlier && { ...earlier, change: compose(earlier.change, change) }
+    if (old === next) pyramids.delete(next)
+    const addsUp = start + removed <= old.length && old.length - removed + inserted === next.length
+    if (prior && addsUp) priors.set(next, prior)
+    else priors.delete(next)
+  })
 }
 
 const range = new Float32Array(2)
@@ -128,7 +205,7 @@ export function rangeOf(samples: Float32Array, lo: number, hi: number, out: Floa
   out[1] = range[1]
 }
 
-/** True once a pyramid exists for `samples`. */
+/** True once a pyramid exists for `samples`, so reading its peaks costs no build. */
 export function hasPyramid(samples: Float32Array): boolean {
   return pyramids.has(samples)
 }

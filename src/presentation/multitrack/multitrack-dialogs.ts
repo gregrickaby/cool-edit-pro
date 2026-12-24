@@ -138,6 +138,7 @@ export function createMultitrackDialogs(deps: MultitrackDialogsDeps): Multitrack
     if (deps.busy()) return
     multitrack.currentTrack = track
     deps.updateTrackControls()
+    deps.render()
     deps.openRecordDevice({
       input: multitrack.session.tracks[track].input,
       devices: transport.devices,
@@ -228,6 +229,7 @@ export function createMultitrackDialogs(deps: MultitrackDialogsDeps): Multitrack
     if (deps.busy()) return
     multitrack.currentTrack = index
     deps.updateTrackControls()
+    deps.render()
     deps.openEffectsRack({
       available: availableFx(saved),
       rack: track.fx ?? [],

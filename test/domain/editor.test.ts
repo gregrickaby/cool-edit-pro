@@ -1015,3 +1015,32 @@ test('a sample rate change reads no samples', () => {
     [],
   )
 })
+
+test('onAudio gets the old and new arrays and the exact change, before onChange', () => {
+  const e = ed(f(1, 2, 3, 4, 5, 6))
+  const log: unknown[] = []
+  e.onAudio = (before, after, change) => {
+    assert.equal(after, e.data)
+    log.push([Array.from(before[0]), Array.from(after[0]), change])
+  }
+  e.onChange = () => log.push('change')
+  e.select(1, 3)
+  e.cut()
+  assert.deepEqual(log.splice(0), [[[1, 2, 3, 4, 5, 6], [1, 4, 5, 6], { start: 1, removed: 2, inserted: 0 }], 'change'])
+  e.select(1, 2)
+  e.silence()
+  assert.deepEqual(log.splice(0), [[[1, 4, 5, 6], [1, 0, 5, 6], { start: 1, removed: 1, inserted: 1 }], 'change'])
+  e.undo()
+  assert.deepEqual(log.splice(0), [[[1, 0, 5, 6], [1, 4, 5, 6], { start: 1, removed: 1, inserted: 1 }], 'change'])
+  e.setSampleRate(22050)
+  assert.deepEqual(log, ['change'])
+})
+
+test('onAudio gets the same arrays twice for a drawn frame', () => {
+  const e = stereo(f(1, 2), f(3, 4))
+  e.beginDraw()
+  const calls: unknown[] = []
+  e.onAudio = (before, after, change) => calls.push([before === e.data, after === e.data, change])
+  e.drawFrame(0.5, 0.5)
+  assert.deepEqual(calls, [[true, true, { start: 0, removed: 1, inserted: 1 }]])
+})

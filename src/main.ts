@@ -91,6 +91,7 @@ import { createMultitrackDialogs } from './presentation/multitrack/multitrack-di
 import { createEditDialogs } from './presentation/edit-dialogs/edit-dialogs.ts'
 import { createFileCommands } from './presentation/edit-view/file-commands.ts'
 import { LiveTake } from './presentation/edit-view/live-take.ts'
+import { linkPeaks } from './presentation/edit-view/peak-pyramid.ts'
 import { showRecordedTake } from './presentation/edit-view/recorded-take.ts'
 import { createMultitrackActions } from './presentation/multitrack/multitrack-actions.ts'
 import { createBatchController } from './presentation/scripts/batch-controller.ts'
@@ -382,6 +383,16 @@ const transport = new Transport({
     wave.followPlayhead()
     render()
   },
+  frame: () => {
+    if (multitrackShown) {
+      mtView.renderFrame()
+      multitrackShell.showDeck()
+      return
+    }
+    wave.renderFrame()
+    // The Frequency and Phase Analysis windows read the audio at the playhead.
+    analysisWindows.refresh()
+  },
 })
 
 const RULER_KEY = 'cool-edit-pro-rulers'
@@ -391,6 +402,7 @@ let refreshScriptsWindow: () => void = () => {}
 const wave = new WaveView({
   elements: {
     wave: $<HTMLCanvasElement>('wave'),
+    playhead: $<HTMLCanvasElement>('wave-playhead'),
     waveWrap: $('wave-wrap'),
     ruler: $<HTMLCanvasElement>('ruler'),
     amp: $<HTMLCanvasElement>('amp'),
@@ -448,6 +460,7 @@ let displayPrefs: DisplayPrefs = parseDisplayPrefs(
 )
 applyColors(displayPrefs)
 wave.setDisplay(displayPrefs)
+editor.onAudio = linkPeaks
 editor.setUndoLimit(undoLimit(displayPrefs))
 editor.setSmoothDelete(displayPrefs.smoothDelete)
 editor.setDefaultRange(defaultRange(displayPrefs, () => wave.visible()))
@@ -649,6 +662,7 @@ const mtView = new MultitrackView({
     ruler: $<HTMLCanvasElement>('mt-ruler'),
     overview: $<HTMLCanvasElement>('mt-overview'),
     numbers: $<HTMLCanvasElement>('mt-numbers'),
+    playhead: $<HTMLCanvasElement>('mt-playhead'),
   },
   changed: () => {
     trackControls.setScroll(mtView.scrollPx)

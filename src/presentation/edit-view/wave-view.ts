@@ -29,6 +29,8 @@ import {
   overviewThumb,
   parseTimeAs,
   sampleToX,
+  drawPlayhead,
+  sizeDiffers,
   scrollBy,
   stepAmpZoom,
   timeTickOrigin,
@@ -49,6 +51,8 @@ import {
 
 export interface WaveViewElements {
   wave: HTMLCanvasElement
+  /** The transparent canvas over the wave, with the playhead on it. */
+  playhead: HTMLCanvasElement
   waveWrap: HTMLElement
   ruler: HTMLCanvasElement
   amp: HTMLCanvasElement
@@ -150,6 +154,8 @@ export class WaveView {
   #customFps = 30
   #pointer: 'arrow' | 'ibeam' = 'ibeam'
   #live: LiveSource | null = null
+  // The view, canvas size and pixel ratio of the last full draw.
+  #lastDraw = { start: NaN, spp: NaN, width: 0, height: 0, dpr: 0 }
 
   // True while a take records, or is still drawn while it saves. Live drawing can be off, so both count.
   get #taking(): boolean {
@@ -214,13 +220,42 @@ export class WaveView {
     this.#drawAmp()
     this.#drawRuler(length)
     this.#drawOverview(length)
+    this.#drawPlayhead()
     this.#el.corner.textContent =
       this.#timeFormat === 'custom'
         ? `${this.#customFps} fps`
         : (TIME_FORMATS.find((f) => f.id === this.#timeFormat)?.abbr ?? '')
     // The Multitrack View owns the deck while the wave area is hidden.
     if (this.#el.waveWrap.getClientRects().length > 0) this.#updateTime()
+    const { width, height } = this.#el.wave
+    const { start, spp } = this.#view
+    this.#lastDraw = { start, spp, width, height, dpr: window.devicePixelRatio || 1 }
     this.#o.rendered()
+  }
+
+  /**
+   * Draws a playback frame: follows the playhead, then moves only the playhead line and the time. Draws in full during a
+   * take, or once the view, the wave's size or the pixel ratio differs from the last full draw.
+   */
+  renderFrame(): void {
+    this.followPlayhead()
+    if (this.#live || this.#changedSinceDraw()) return this.render()
+    this.#drawPlayhead()
+    if (this.#el.waveWrap.getClientRects().length > 0) this.#updatePosition()
+  }
+
+  #changedSinceDraw(): boolean {
+    const { start, spp } = this.#lastDraw
+    return (
+      this.#view.start !== start ||
+      this.#view.spp !== spp ||
+      sizeDiffers(this.#el.wave.getBoundingClientRect(), window.devicePixelRatio || 1, this.#lastDraw)
+    )
+  }
+
+  #drawPlayhead() {
+    const { g, w, h } = sizeCanvas(this.#el.playhead)
+    drawPlayhead(g, w, h, this.#view, this.#o.playhead(), css('--play'))
   }
 
   /** Shows the whole file. */
@@ -726,8 +761,6 @@ export class WaveView {
       line(editor.cursor, css('--cursor'))
     }
     if (layout && live) line(recordPoint(layout, live.take), css('--play'))
-    const ph = this.#o.playhead()
-    if (ph !== null) line(ph, css('--play'))
   }
 
   #drawAmp() {
@@ -805,6 +838,14 @@ export class WaveView {
     g.fillRect(Math.round(t.x), 1, Math.max(1, Math.round(t.w)), h - 2)
   }
 
+  // The large time: the playhead, or else the selection or cursor. A take shows its own.
+  #updatePosition() {
+    if (this.#o.recording()) return
+    const at = this.#o.playhead() ?? this.#editor.selection?.start ?? this.#editor.cursor
+    const tempo = this.#o.tempo()
+    this.#el.time.textContent = formatTimeAs(this.#timeFormat, at, this.#sampleRate, this.#customFps, tempo)
+  }
+
   #updateTime() {
     const el = this.#el
     const editor = this.#editor
@@ -813,9 +854,8 @@ export class WaveView {
     const t = (samples: number) => formatTimeAs(this.#timeFormat, samples, rate, this.#customFps, tempo)
     const len = (samples: number) => formatLengthAs(this.#timeFormat, samples, rate, this.#customFps, tempo)
     const sel = editor.selection
-    const ph = this.#o.playhead()
     const length = this.#displayLength
-    if (!this.#o.recording()) el.time.textContent = t(ph ?? sel?.start ?? editor.cursor)
+    this.#updatePosition()
     const vis = visibleRange(this.#view, length, this.#width)
     const fields: [HTMLInputElement, string][] = [
       [el.selBegin, t(sel ? sel.start : editor.cursor)],

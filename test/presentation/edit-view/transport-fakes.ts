@@ -207,6 +207,7 @@ export function transport(extra: Partial<TransportOptions> = {}): Transport {
     view: () => ({ start: 0, end: 100 }),
     level: () => {},
     render: () => {},
+    frame: () => {},
     ...extra,
   }
   return new Transport(options)

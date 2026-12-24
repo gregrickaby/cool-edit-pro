@@ -605,6 +605,7 @@ kbd { font: var(--font-kbd); padding: 0 3px; }
   border-left: 1px solid var(--face-dark);
 }
 #wave { position: absolute; inset: 0; width: 100%; height: 100%; cursor: text; touch-action: none; }
+#wave-playhead { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #empty {
   position: absolute; inset: 0;
   display: grid; place-items: center;
@@ -637,6 +638,9 @@ kbd { font: var(--font-kbd); padding: 0 3px; }
 .mt-controls { position: relative; overflow: hidden; min-height: 200px; background: var(--mt-gap); }
 .mt-list { position: absolute; inset: 0 0 auto; }
 #mt-tracks { display: block; width: 100%; height: 100%; min-width: 0; min-height: 200px; touch-action: none; cursor: default; }
+/* The playhead canvas shares the tracks' grid cell. It is positioned so it paints with the track controls, which are. */
+#mt-tracks, #mt-playhead { grid-area: 2 / 2; }
+#mt-playhead { position: relative; display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; pointer-events: none; }
 #mt-numbers { display: block; width: 100%; height: 100%; min-height: 0; cursor: ns-resize; touch-action: none; }
 #mt-ruler { display: block; width: 100%; height: 20px; min-width: 0; }
 .mt-foot { background: var(--mt-foot); margin: 4px 0; }

@@ -419,6 +419,17 @@ test('arming is true only while Rec waits on the mic prompt', async () => {
   await settle()
 })
 
+test('a playback tick calls frame, and Stop calls render', async () => {
+  const calls: string[] = []
+  const t = transport({ frame: () => calls.push('frame'), render: () => calls.push('render') })
+  t.togglePlay()
+  audio.release()
+  await settle()
+  assert.deepEqual(calls, ['frame'])
+  t.stop()
+  assert.deepEqual(calls, ['frame', 'render'])
+})
+
 test('a mic that fails to connect has its tracks stopped', async () => {
   const t = transport()
   await ready(t)

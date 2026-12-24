@@ -34,6 +34,46 @@ export function clampView(view: View, length: number, width: number): View {
 export const xToSample = (view: View, x: number) => view.start + x * view.spp
 export const sampleToX = (view: View, sample: number) => (sample - view.start) / view.spp
 
+/** A canvas's backing size in device pixels, and the pixel ratio it was drawn at. */
+export interface DrawnSize {
+  width: number
+  height: number
+  dpr: number
+}
+
+/** True when a canvas `css` pixels across, at pixel ratio `dpr`, no longer matches the size it was last drawn at. */
+export function sizeDiffers(css: { width: number; height: number }, dpr: number, drawn: DrawnSize): boolean {
+  return (
+    dpr !== drawn.dpr ||
+    Math.max(1, Math.round(css.width * dpr)) !== drawn.width ||
+    Math.max(1, Math.round(css.height * dpr)) !== drawn.height
+  )
+}
+
+/**
+ * Clears a playhead canvas `w` by `h` CSS pixels and draws the line at `sample`, or nothing when it is null or out of
+ * view.
+ */
+export function drawPlayhead(
+  g: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  view: View,
+  sample: number | null,
+  color: string,
+): void {
+  // A pixel past the CSS size covers a backing store rounded up.
+  g.clearRect(0, 0, w + 1, h + 1)
+  if (sample === null) return
+  const x = Math.round(sampleToX(view, sample)) + 0.5
+  if (x < 0 || x > w) return
+  g.strokeStyle = color
+  g.beginPath()
+  g.moveTo(x, 0)
+  g.lineTo(x, h)
+  g.stroke()
+}
+
 export function zoomAt(view: View, factor: number, anchorX: number, length: number, width: number): View {
   const anchor = xToSample(view, anchorX)
   const spp = clampView({ start: 0, spp: view.spp * factor }, length, width).spp

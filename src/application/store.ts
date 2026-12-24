@@ -148,8 +148,8 @@ export class Store {
  * Debounced save: waits `delayMs` after the last schedule, then saves the latest value. A failed save leaves the value
  * waiting, unless a newer one was scheduled, and the next flush tries again and rejects with the error if it fails.
  * `pending` is true while a value waits or a save runs, so it is false only once nothing is left unsaved.
- * While a save runs, at most one more waits behind it. It saves the latest value when it starts, every flush made
- * meanwhile settles with it, and `cancel` drops it.
+ * While a save runs, at most one more waits behind it. It saves the latest value when it starts, and every flush made
+ * while it waits settles with it. `cancel` drops it, which resolves those flushes with nothing saved.
  * `on.saved` runs after each save that succeeds, unless `save` resolved false because it wrote nothing. `on.failed`
  * runs after each failed save that leaves its value waiting to be tried again, so not for one that a newer save or
  * `cancel` has overtaken.

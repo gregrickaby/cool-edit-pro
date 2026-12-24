@@ -452,6 +452,30 @@ test('flush after a cancelled save failed has nothing to do', async () => {
   assert.deepEqual(saved, [2])
 })
 
+test('a flush made after cancel is not settled by the dropped waiting save', async () => {
+  const { a, saved, release } = heldSaver()
+  const resolved: string[] = []
+  const track = (name: string, p: Promise<void>) => void p.then(() => resolved.push(name))
+  a.schedule(1)
+  track('first', a.flush())
+  await started()
+  a.schedule(2)
+  track('dropped', a.flush())
+  track('cancel', a.cancel())
+  a.schedule(4)
+  track('later', a.flush())
+  release()
+  await started()
+  assert.deepEqual(saved, [1])
+  assert.deepEqual(resolved.toSorted(), ['cancel', 'dropped', 'first'])
+  assert.equal(a.pending, true)
+  release()
+  await started()
+  assert.deepEqual(saved, [1, 4])
+  assert.equal(resolved.includes('later'), true)
+  assert.equal(a.pending, false)
+})
+
 test('create stores the audio once: samples only points at raw', async () => {
   const backend = memoryBackend()
   const { id } = await newStore(Date.now, backend).create('A', mono(1, 2))

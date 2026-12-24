@@ -1,6 +1,6 @@
 // What the browser tests share: the page guard, the stand-in file pickers, the app's steps, and a WAV builder and
 // parser that don't use the app's codec, since that is what the tests check.
-import { test as base, expect, type Page } from '@playwright/test'
+import { test as base, expect, type Locator, type Page } from '@playwright/test'
 
 export { expect }
 
@@ -83,6 +83,16 @@ export async function firstVisit(page: Page): Promise<void> {
   await expect(page.locator('#files')).toHaveText('No files yet.')
   await expect(page.locator('#len')).toHaveText('0:00.000')
 }
+
+/** The pixels of `canvas`, to compare one drawing with another. */
+export const pixels = (canvas: Locator) => canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL())
+
+/** Whether any pixel of `canvas` has been painted. A cleared canvas is transparent all over. */
+export const painted = (canvas: Locator) =>
+  canvas.evaluate((el: HTMLCanvasElement) => {
+    const { data } = el.getContext('2d')!.getImageData(0, 0, el.width, el.height)
+    return data.some((value, i) => i % 4 === 3 && value > 0)
+  })
 
 /** Picks `item` from the menu bar's `name` menu. */
 export async function menu(page: Page, name: string, item: RegExp): Promise<void> {

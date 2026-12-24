@@ -455,6 +455,7 @@ export function openFrequencyAnalysis(o: AnalysisWindowOptions): AnalysisWindow 
     advanced = !advanced
     prefsChanged()
     showAdvanced()
+    refresh()
   })
 
   h.onCommand(ID.scan, () => {

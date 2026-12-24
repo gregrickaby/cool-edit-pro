@@ -51,6 +51,7 @@ export const audio = {
   reject: (_error: Error) => {},
   prompts: 0,
   asked: [] as string[],
+  askedChannels: [] as number[],
   inputs: [] as string[],
   connectThrows: false,
   contextThrows: false,
@@ -141,11 +142,12 @@ Object.defineProperty(globalThis, 'navigator', {
   value: {
     mediaDevices: {
       enumerateDevices: async () => audio.inputs.map((deviceId) => ({ kind: 'audioinput', deviceId, label: deviceId })),
-      getUserMedia: (constraints: { audio: { deviceId?: { exact: string } } }) =>
+      getUserMedia: (constraints: { audio: { deviceId?: { exact: string }; channelCount: number } }) =>
         new Promise((resolve, reject) => {
           audio.prompts++
           const stream = micStream()
           audio.asked.push(constraints.audio.deviceId?.exact ?? '')
+          audio.askedChannels.push(constraints.audio.channelCount)
           const rejectBefore = audio.reject
           audio.reject = (error) => {
             rejectBefore(error)
@@ -174,6 +176,7 @@ export function transport(extra: Partial<TransportOptions> = {}): Transport {
   audio.grant = () => {}
   audio.reject = () => {}
   audio.asked = []
+  audio.askedChannels = []
   audio.inputs = []
   audio.contextThrows = false
   audio.moduleRejects = false

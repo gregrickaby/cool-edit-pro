@@ -506,6 +506,25 @@ test('a cancelled press does not disarm the press that follows it', async () => 
   t.stop()
 })
 
+test('a mic reopened during the wait asks for the format fixed at Record, not the current record mode', async () => {
+  const startedChannels: number[] = []
+  const t = transport({
+    recordFormat: (mode) => ({ sampleRate: 48000, channels: mode === 'new' ? 2 : 1, bits: 32 }),
+    live: { start: (channels) => void startedChannels.push(channels), push: () => {}, end: () => {} },
+  })
+  await pressAndWait(t)
+  t.setDevice('b')
+  t.setRecordMode('insert')
+  audio.reject(new Error('The first mic is busy.'))
+  await settle()
+  assert.deepEqual(audio.asked, ['', 'b'])
+  assert.deepEqual(audio.askedChannels, [2, 2])
+  audio.grant()
+  await settle()
+  assert.deepEqual(startedChannels, [2])
+  t.stop()
+})
+
 test('arming is true only while Rec waits on the mic prompt', async () => {
   const t = transport()
   await ready(t)

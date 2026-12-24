@@ -131,8 +131,8 @@ export class Transport {
   #micFormat: SampleFormat | null = null
   /** Bumped by each Rec and by Stop, so a take still waiting for the mic doesn't start once it's cancelled. */
   #recRun = 0
-  /** True while a take waits for the mic. */
-  #arming = false
+  /** The format fixed at Record while a take waits for the mic, which every mic open meanwhile uses. */
+  #armedFormat: SampleFormat | null = null
   /** The mic open in flight, which a second open waits for instead of asking for the mic again. */
   #opening: Promise<void> | null = null
   /** The device id of the last mic asked for, or '' for the default. */
@@ -190,7 +190,7 @@ export class Transport {
 
   /** True while Rec waits for the mic, before the take starts. */
   get arming(): boolean {
-    return this.#arming
+    return this.#armedFormat !== null
   }
 
   /** True while the mic level shows on the meters without recording. */
@@ -317,7 +317,7 @@ export class Transport {
 
   /** Starts recording, or stops it. A take still waiting for the mic is cancelled. */
   toggleRecord(): void {
-    if (this.#arming) return this.#cancelArming()
+    if (this.arming) return this.#cancelArming()
     const p = this.#chunks ? this.#stopRecording() : this.#startRecording()
     p.catch((e: unknown) => this.#o.status(micErrorText(e)))
   }
@@ -325,14 +325,14 @@ export class Transport {
   /** Stops recording if it's on, or a take waiting for the mic, otherwise playback. */
   stop(): void {
     this.#monitoring = false
-    if (this.#arming) this.#cancelArming()
+    if (this.arming) this.#cancelArming()
     if (this.#chunks) this.toggleRecord()
     else this.stopPlayback()
   }
 
   #cancelArming() {
     this.#recRun++
-    this.#arming = false
+    this.#armedFormat = null
     this.#o.live?.disarm?.()
   }
 
@@ -429,7 +429,10 @@ export class Transport {
     this.#deviceId = keepDevice(this.#devices, this.#deviceId)
   }
 
-  /** Opens the chosen mic in the current record format, or waits for the open already in flight. */
+  /**
+   * Opens the chosen mic in the armed take's format, else the current record format, or waits for the open already in
+   * flight.
+   */
   openMic(): Promise<void> {
     this.#opening ??= this.#openMic().finally(() => (this.#opening = null))
     return this.#opening
@@ -438,7 +441,7 @@ export class Transport {
   async #openMic(): Promise<void> {
     // Set here for a failure before the prompt, and again at the prompt for a device picked in between.
     this.#askedDevice = this.#deviceId
-    const format = this.#o.recordFormat(this.#mode)
+    const format = this.#armedFormat ?? this.#o.recordFormat(this.#mode)
     if (this.#ctx && this.#ctx.sampleRate !== format.sampleRate) this.#closeContext()
     const c = await this.#audio(format.sampleRate)
     this.#dropMic()
@@ -530,7 +533,7 @@ export class Transport {
     const want = this.#o.recordFormat(this.#mode)
     const waits = this.#opening !== null || this.#micDiffers(want)
     const run = ++this.#recRun
-    this.#arming = waits
+    this.#armedFormat = waits ? want : null
     this.#o.live?.arm?.(this.#mode)
     if (waits) {
       let ready = false
@@ -554,7 +557,7 @@ export class Transport {
       } finally {
         // A cancelled press was disarmed by `#cancelArming`, and a newer press may be armed by now.
         if (run === this.#recRun) {
-          this.#arming = false
+          this.#armedFormat = null
           if (!ready) this.#o.live?.disarm?.()
         }
       }

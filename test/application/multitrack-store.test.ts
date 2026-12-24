@@ -302,3 +302,61 @@ test('the metronome, SMPTE start offset and notes are saved and loaded, and bad 
   await bad({ name: 5 })
   await bad({ name: 'x'.repeat(256) })
 })
+
+const SEPARATE = { chunkFrames: 4, oneWriteBytes: 0 }
+
+test('a long source saved in one write never calls putChunk, and loads', async () => {
+  const backend = memoryMultitrackBackend()
+  backend.sources.putChunk = () => assert.fail('putChunk was called')
+  const m = new Multitrack()
+  m.insert('a', 'A', mono(11))
+  await new MultitrackStore(backend, { chunkFrames: 4, oneWriteBytes: 1e9 }).save(m)
+  const n = new Multitrack()
+  assert.equal(await new MultitrackStore(backend).load(n), true)
+  assert.deepEqual(n.sourceChannels('a'), m.sourceChannels('a'))
+})
+
+test('a source inserted while another is written is saved before the session names it', async () => {
+  const backend = memoryMultitrackBackend()
+  const m = new Multitrack()
+  m.insert('a', 'A', mono(11))
+  const put = backend.sources.putChunk
+  let inserted = false
+  backend.sources.putChunk = async (id, generation, index, chunk) => {
+    await put(id, generation, index, chunk)
+    if (!inserted) {
+      inserted = true
+      m.cursor = 100
+      m.insert('b', 'B', mono(9, 0.25))
+    }
+  }
+  const putSession = backend.sessions.put
+  backend.sessions.put = async (key, value) => {
+    for (const { id } of value.sources) assert.ok(await backend.sources.get(id), `${id} is not saved`)
+    await putSession(key, value)
+  }
+  await new MultitrackStore(backend, SEPARATE).save(m)
+  const n = new Multitrack()
+  assert.equal(await new MultitrackStore(backend).load(n), true)
+  assert.deepEqual(n.session, m.session)
+  assert.deepEqual(n.sourceChannels('b'), m.sourceChannels('b'))
+})
+
+test('a source that fails on a chunk leaves none of its chunks, and the next save writes it', async () => {
+  const backend = memoryMultitrackBackend()
+  const store = new MultitrackStore(backend, SEPARATE)
+  const m = new Multitrack()
+  m.insert('a', 'A', mono(11))
+  const put = backend.sources.putChunk
+  backend.sources.putChunk = async (id, generation, index, chunk) => {
+    if (index === 1) throw new Error('full')
+    await put(id, generation, index, chunk)
+  }
+  await assert.rejects(store.save(m), /full/)
+  assert.equal(await backend.sources.chunk('a', 1, 0), undefined)
+  backend.sources.putChunk = put
+  await store.save(m)
+  const n = new Multitrack()
+  assert.equal(await new MultitrackStore(backend).load(n), true)
+  assert.deepEqual(n.sourceChannels('a'), m.sourceChannels('a'))
+})

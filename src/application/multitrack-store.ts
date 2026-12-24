@@ -1,5 +1,6 @@
 // The multitrack session saved in the browser: its tracks and blocks as one record, and each source its blocks read as
-// its own record, so an autosave writes only the sources that are new since the last one.
+// its own record, so an autosave writes only the sources that are new since the last one. A long source's audio is in
+// chunks that its record names.
 
 import type { Channels } from '../domain/audio.ts'
 import {
@@ -13,12 +14,22 @@ import {
   type TrackFx,
   type WaveBlock,
 } from '../domain/multitrack.ts'
+import {
+  CHUNK_LIMITS,
+  chunkRef,
+  cutChunks,
+  discardChunks,
+  putChunks,
+  readChunks,
+  saveWay,
+  type ChunkLimits,
+} from './chunks.ts'
 import { parseMetronome } from '../domain/metronome.ts'
 import { checkPreset } from '../domain/presets.ts'
 import { parseTempo } from '../domain/tempo.ts'
 import type { TrackEq } from '../domain/track-eq.ts'
 import { MAX_NOTES, MAX_SESSION_NAME, type Multitrack, type MultitrackState } from './multitrack.ts'
-import type { MultitrackBackend } from './ports.ts'
+import type { ChunkRef, MultitrackBackend } from './ports.ts'
 
 const KEY = 'current'
 const VERSION = 1
@@ -32,11 +43,17 @@ export interface StoredSession {
   currentTrack: number
 }
 
-/** A source as stored: its name and channels at the session's rate. */
-export interface StoredSource {
+/** A source as stored: its name, and its channels at the session's rate or, when long, where their chunks are. */
+export type StoredSource = { name: string; data: Channels } | { name: string; chunks: ChunkRef }
+
+/** A source the backend holds: what it was saved from, and the generation of its chunks, 0 without any. */
+interface Held {
   name: string
   data: Channels
+  generation: number
 }
+
+const generationOf = (s: StoredSource | undefined) => (s && 'chunks' in s ? s.chunks.generation : 0)
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0
@@ -143,25 +160,33 @@ function isStoredSession(v: unknown): v is StoredSession {
 export class MultitrackStore {
   #b: MultitrackBackend
   /** The sources the backend holds, by id, as far as this store has saved or loaded them. */
-  #saved = new Map<string, { name: string; data: Channels }>()
+  #saved = new Map<string, Held>()
+  #limits: ChunkLimits
 
-  constructor(backend: MultitrackBackend) {
+  constructor(backend: MultitrackBackend, limits: ChunkLimits = CHUNK_LIMITS) {
     this.#b = backend
+    this.#limits = limits
   }
 
   /**
    * Saves the session, writing only the sources not saved yet, or whose id now holds other audio, and deleting those
-   * no block reads any more.
+   * no block reads any more. Edits made while a source is written are saved too, as far as the sources they need.
    */
   async save(m: Multitrack): Promise<void> {
-    const used = new Set(m.session.tracks.flatMap((t) => t.blocks.map((b) => b.source)))
-    const sources = m.sources().filter((s) => used.has(s.id))
-    for (const s of sources) {
-      const held = this.#saved.get(s.id)
-      if (held?.data === s.data && held.name === s.name) continue
-      await this.#b.sources.put(s.id, { name: s.name, data: s.data })
-      this.#saved.set(s.id, { name: s.name, data: s.data })
+    const usedNow = () => new Set(m.session.tracks.flatMap((t) => t.blocks.map((b) => b.source)))
+    let used: Set<string>
+    let sources: MultitrackState['sources']
+    for (;;) {
+      used = usedNow()
+      sources = m.sources().filter((s) => used.has(s.id))
+      const unsaved = sources.find((s) => {
+        const held = this.#saved.get(s.id)
+        return held?.data !== s.data || held.name !== s.name
+      })
+      if (!unsaved) break
+      await this.#putSource(unsaved)
     }
+    // No await between the check above and the put, so the record never names a source that isn't saved.
     const stored: StoredSession = {
       version: VERSION,
       session: m.session,
@@ -177,6 +202,32 @@ export class MultitrackStore {
     }
   }
 
+  async #putSource({ id, name, data }: MultitrackState['sources'][number]): Promise<void> {
+    const way = saveWay(data, this.#limits)
+    let generation = 0
+    if (way === 'record') await this.#b.sources.put(id, { name, data })
+    else {
+      // The stored record may be another store's, from before this one loaded or saved the id.
+      const old = this.#saved.get(id)?.generation ?? generationOf(await this.#b.sources.get(id))
+      generation = old + 1
+      const { chunkFrames } = this.#limits
+      const record = { name, chunks: chunkRef(data, generation, chunkFrames) }
+      if (way === 'one-write') await this.#b.sources.put(id, record, cutChunks(data, chunkFrames))
+      else {
+        try {
+          // An interrupted save may have left chunks.
+          await this.#b.sources.clearChunks(id, old)
+          await putChunks(this.#b.sources, id, generation, data, chunkFrames)
+          await this.#b.sources.put(id, record)
+        } catch (e) {
+          await discardChunks(this.#b.sources, id, old)
+          throw e
+        }
+      }
+    }
+    this.#saved.set(id, { name, data, generation })
+  }
+
   /**
    * Loads the saved session into `m`. A block whose source is missing is dropped. Returns false, leaving `m` alone,
    * when nothing is saved or the record isn't a session.
@@ -185,11 +236,14 @@ export class MultitrackStore {
     const stored = await this.#b.sessions.get(KEY)
     if (!isStoredSession(stored)) return false
     const sources: MultitrackState['sources'] = []
-    for (const { id, name } of stored.sources) {
+    for (const { id } of stored.sources) {
       const s = await this.#b.sources.get(id)
       if (!s) continue
-      sources.push({ id, name, data: s.data })
-      this.#saved.set(id, { name, data: s.data })
+      const data = 'chunks' in s ? await readChunks(this.#b.sources, id, s.chunks) : s.data
+      if (!data) continue
+      // The record's name goes with its audio. A save cut off before the session record leaves that one behind.
+      sources.push({ id, name: s.name, data })
+      this.#saved.set(id, { name: s.name, data, generation: generationOf(s) })
     }
     const have = new Set(sources.map((s) => s.id))
     for (const t of stored.session.tracks) {

@@ -1,7 +1,34 @@
 // A small in-memory IndexedDB with only what `idbBackend()` uses. Transactions run one at a time, in the order they
 // were made, which IndexedDB allows. A transaction commits one task after its last request has been answered.
 
-type Data = Map<string, unknown>
+/** Records by `JSON.stringify` of their keys, so array keys are equal by value. */
+type Data = Map<string, { key: Key; value: unknown }>
+
+type Key = string | number | Key[]
+
+interface Range {
+  lower: Key
+  upper: Key
+}
+
+/** IndexedDB's key order: numbers, then strings, then arrays, compared item by item. */
+function compare(a: Key, b: Key): number {
+  const rank = (k: Key) => (typeof k === 'number' ? 0 : typeof k === 'string' ? 1 : 2)
+  if (rank(a) !== rank(b)) return rank(a) - rank(b)
+  if (Array.isArray(a) && Array.isArray(b)) {
+    for (let i = 0; i < Math.min(a.length, b.length); i++) {
+      const order = compare(a[i]!, b[i]!)
+      if (order) return order
+    }
+    return a.length - b.length
+  }
+  return a < b ? -1 : a > b ? 1 : 0
+}
+
+const isRange = (k: Key | Range): k is Range => typeof k === 'object' && !Array.isArray(k)
+
+// Node has no `IDBKeyRange`, so importing this module gives it one.
+Object.assign(globalThis, { IDBKeyRange: { bound: (lower: Key, upper: Key): Range => ({ lower, upper }) } })
 
 interface Db {
   version: number
@@ -50,7 +77,9 @@ export interface FakeIndexedDB {
   /** Starts a new tab on the committed data. Connections opened before a crash stay dead. */
   restart(): void
   /** Every committed key of one object store. Throws if the database or the store doesn't exist. */
-  keys(dbName: string, store: string): string[]
+  keys(dbName: string, store: string): unknown[]
+  /** How many readwrite transactions were made. */
+  writes(): number
   /** How many transactions `commit()` was called on. */
   commits(): number
 }
@@ -78,6 +107,7 @@ export function fakeIndexedDB(): FakeIndexedDB {
   let crashed = false
   let countdown = 0
   let commits = 0
+  let writes = 0
 
   const pump = () => {
     if (running) return
@@ -106,6 +136,7 @@ export function fakeIndexedDB(): FakeIndexedDB {
     if (crashed || conn.life !== life) throw fail('InvalidStateError', 'The tab died.')
     const scope = typeof names === 'string' ? [names] : [...names]
     for (const s of scope) if (!db.stores.has(s)) throw fail('NotFoundError', `No object store ${s}.`)
+    if (mode === 'readwrite') writes++
     const pending: { request: Request; run: () => unknown }[] = []
     const staged = new Map<string, Data>()
     const view = (s: string) => staged.get(s) ?? db.stores.get(s)!
@@ -176,17 +207,24 @@ export function fakeIndexedDB(): FakeIndexedDB {
           return r
         }
 
-        const sorted = () => [...view(name)].toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        const sorted = (range?: Range) =>
+          [...view(name).values()]
+            .filter((e) => !range || (compare(e.key, range.lower) >= 0 && compare(e.key, range.upper) <= 0))
+            .toSorted((a, b) => compare(a.key, b.key))
 
         return {
-          get: (key: string) => add(() => structuredClone(view(name).get(key))),
-          getAll: () => add(() => sorted().map(([, v]) => structuredClone(v))),
-          getAllKeys: () => add(() => sorted().map(([k]) => k)),
-          put(value: unknown, key: string) {
-            const copy = structuredClone(value)
-            return change((data) => void data.set(key, copy))
+          get: (key: Key) => add(() => structuredClone(view(name).get(JSON.stringify(key))?.value)),
+          getAll: (range?: Range) => add(() => sorted(range).map((e) => structuredClone(e.value))),
+          getAllKeys: () => add(() => sorted().map((e) => structuredClone(e.key))),
+          put(value: unknown, key: Key) {
+            const copy = { key: structuredClone(key), value: structuredClone(value) }
+            return change((data) => void data.set(JSON.stringify(key), copy))
           },
-          delete: (key: string) => change((data) => void data.delete(key)),
+          delete: (key: Key | Range) =>
+            change((data) => {
+              if (!isRange(key)) return void data.delete(JSON.stringify(key))
+              for (const e of sorted(key)) data.delete(JSON.stringify(e.key))
+            }),
         }
       },
     }
@@ -295,6 +333,7 @@ export function fakeIndexedDB(): FakeIndexedDB {
     crashAt(n) {
       countdown = n
     },
+    writes: () => writes,
     commits: () => commits,
     restart() {
       crashed = false
@@ -303,7 +342,7 @@ export function fakeIndexedDB(): FakeIndexedDB {
     keys(dbName, store) {
       const data = databases.get(dbName)?.stores.get(store)
       if (!data) throw new Error(`No object store ${store} in ${dbName}.`)
-      return [...data.keys()].toSorted()
+      return [...data.values()].map((e) => e.key).toSorted(compare)
     },
   }
 }

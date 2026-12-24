@@ -539,3 +539,51 @@ test('autosaver does not report a save that wrote nothing, and does not try it a
   assert.equal(saves, 1)
   assert.equal(saver.pending, false)
 })
+
+const chunked = (backend = memoryBackend(), oneWriteBytes = 0) => {
+  let n = 0
+  return new Store(backend, () => `id-${++n}`, Date.now, undefined, { chunkFrames: 2, oneWriteBytes })
+}
+
+for (const step of ['chunk', 'metadata'] as const) {
+  test(`a chunked create that fails on its ${step} leaves nothing`, async () => {
+    const backend = memoryBackend()
+    const error = new Error('full')
+    const put = backend.raw.putChunk
+    backend.raw.putChunk = async (id, generation, index, chunk) => {
+      if (step === 'chunk' && index === 1) throw error
+      await put(id, generation, index, chunk)
+    }
+    if (step === 'metadata') backend.change = () => Promise.reject(error)
+    await assert.rejects(chunked(backend).create('A', mono(1, 2, 3, 4, 5)), (e) => e === error)
+    assert.equal(await backend.meta.get('id-1'), undefined)
+    for (const index of [0, 1, 2]) assert.equal(await backend.raw.chunk('id-1', 1, index), undefined)
+  })
+}
+
+test('the one-write way never calls putChunk and makes one change', async () => {
+  const backend = memoryBackend()
+  const store = chunked(backend, 1e9)
+  backend.samples.putChunk = backend.raw.putChunk = () => assert.fail('putChunk was called')
+  const change = backend.change
+  let changes = 0
+  backend.change = (id, make) => {
+    changes++
+    return change(id, make)
+  }
+  const { id } = await store.create('A', mono(1, 2, 3))
+  await store.save({ id, audio: mono(4, 5, 6) })
+  assert.equal(changes, 2)
+  assert.deepEqual(ch0((await store.get(id))!.audio), [4, 5, 6])
+})
+
+test('a save takes the audio it was called with', async () => {
+  const store = chunked()
+  const { id } = await store.create('A', mono(1))
+  const data = [new Float32Array([2, 3, 4])]
+  const audio: Audio = { format: fmt, data }
+  const saving = store.save({ id, audio })
+  data[0] = new Float32Array([9])
+  await saving
+  assert.deepEqual(ch0((await store.get(id))!.audio), [2, 3, 4])
+})

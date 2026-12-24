@@ -2,6 +2,7 @@
 
 import type {
   Backend,
+  ChunkStore,
   FileChanges,
   KV,
   MultitrackBackend,
@@ -10,6 +11,7 @@ import type {
   TakeBackend,
   TakeInfo,
 } from '../application/ports.ts'
+import type { StoredSource } from '../application/multitrack-store.ts'
 import type { StoredChannels, StoredMeta, StoredSamples } from '../application/store.ts'
 import type { Channels } from '../domain/audio.ts'
 
@@ -27,30 +29,83 @@ function apply<T>(m: Map<string, T>, key: string, value: T | null | undefined) {
   else if (value !== undefined) m.set(key, value)
 }
 
+const cloneChunks = (chunks?: Iterable<Channels>) => chunks && Array.from(chunks, (c) => structuredClone(c))
+
+/** Chunks in memory, by file id and then `generation:index`. */
+function memoryChunks(m = new Map<string, Map<string, Channels>>()) {
+  const set = (id: string, generation: number, index: number, chunk: Channels) =>
+    void m.set(id, (m.get(id) ?? new Map<string, Channels>()).set(`${generation}:${index}`, chunk))
+  const clear = (id: string, keep?: number) => {
+    for (const key of m.get(id)?.keys() ?? []) if (!key.startsWith(`${keep}:`)) m.get(id)!.delete(key)
+  }
+  const store: ChunkStore = {
+    putChunk: async (id, generation, index, chunk) => set(id, generation, index, structuredClone(chunk)),
+    chunk: async (id, generation, index) => structuredClone(m.get(id)?.get(`${generation}:${index}`)),
+    clearChunks: async (id, keep) => clear(id, keep),
+  }
+  /** Deletes `id`'s chunks, except those of `generation`, or all of them to write `added` under it. */
+  const replace = (id: string, generation: number | undefined, added?: Channels[]) => {
+    clear(id, added ? undefined : generation)
+    added?.forEach((c, index) => set(id, generation!, index, c))
+  }
+  return { store, clear, replace }
+}
+
 /** The memory backend's stores also take writes, which tests use to set them up. */
-export type MemoryBackend = Backend & { meta: KV<StoredMeta>; samples: KV<StoredSamples>; raw: KV<StoredChannels> }
+export type MemoryBackend = Backend & {
+  meta: KV<StoredMeta>
+  samples: KV<StoredSamples> & ChunkStore
+  raw: KV<StoredChannels> & ChunkStore
+}
 
 export function memoryBackend(): MemoryBackend {
   const meta = new Map<string, StoredMeta>()
   const samples = new Map<string, StoredSamples>()
   const raw = new Map<string, StoredChannels>()
+  const samplesChunks = memoryChunks()
+  const rawChunks = memoryChunks()
   return {
     meta: memoryKV(meta),
-    samples: memoryKV(samples),
-    raw: memoryKV(raw),
+    samples: { ...memoryKV(samples), ...samplesChunks.store },
+    raw: { ...memoryKV(raw), ...rawChunks.store },
     change: async (id, make) => {
       // No await, so nothing comes between the read and the writes. Every value is copied before the first is stored,
       // so one that can't be copied leaves all of them alone.
-      const copy: FileChanges = structuredClone(make(structuredClone(meta.get(id))))
+      const made: FileChanges = make(structuredClone(meta.get(id)))
+      const { samplesChunks: newSamples, rawChunks: newRaw, ...records } = made
+      const copy = structuredClone(records)
+      const samplesCopies = cloneChunks(newSamples)
+      const rawCopies = cloneChunks(newRaw)
       apply(meta, id, copy.meta)
       apply(samples, id, copy.samples)
       apply(raw, id, copy.raw)
+      if (copy.samples !== undefined || samplesCopies)
+        samplesChunks.replace(id, copy.meta?.samplesChunks?.generation, samplesCopies)
+      if (copy.raw !== undefined || rawCopies) rawChunks.replace(id, copy.meta?.rawChunks?.generation, rawCopies)
     },
   }
 }
 
 export function memoryMultitrackBackend(): MultitrackBackend {
-  return { sessions: memoryKV(), sources: memoryKV() }
+  const records = new Map<string, StoredSource>()
+  const chunks = memoryChunks()
+  return {
+    sessions: memoryKV(),
+    sources: {
+      ...memoryKV(records),
+      ...chunks.store,
+      put: async (id, value, added) => {
+        const copy = structuredClone(value)
+        const copies = cloneChunks(added)
+        records.set(id, copy)
+        chunks.replace(id, 'chunks' in copy ? copy.chunks.generation : undefined, copies)
+      },
+      delete: async (id) => {
+        records.delete(id)
+        chunks.clear(id)
+      },
+    },
+  }
 }
 
 export function memoryScriptBackend(): ScriptBackend {
@@ -126,6 +181,66 @@ function idbKV<T>(db: Promise<IDBDatabase>, name: string): KV<T> {
   }
 }
 
+/** The keys of every chunk of `id`: they are arrays that start with it. */
+const allChunks = (id: string) => IDBKeyRange.bound([id, 0], [id, Infinity])
+
+/** Deletes `id`'s chunks in `store`, except those of generation `keep`. */
+function deleteChunks(store: IDBObjectStore, id: string, keep?: number) {
+  if (keep === undefined) return void store.delete(allChunks(id))
+  // `[id, keep]` sorts before every chunk of that generation.
+  store.delete(IDBKeyRange.bound([id, 0], [id, keep]))
+  store.delete(IDBKeyRange.bound([id, keep + 1], [id, Infinity]))
+}
+
+/** Puts `chunks` one at a time, all before returning, so they are in the transaction `store` belongs to. */
+function putAll(store: IDBObjectStore, id: string, generation: number, chunks: Iterable<Channels>) {
+  let index = 0
+  for (const chunk of chunks) store.put([...chunk], [id, generation, index++])
+}
+
+function idbChunks(db: Promise<IDBDatabase>, name: string): ChunkStore {
+  const read = async () => (await db).transaction(name, 'readonly').objectStore(name)
+  return {
+    putChunk: (id, generation, index, chunk) =>
+      write(db, name, (tx) => tx.objectStore(name).put([...chunk], [id, generation, index])),
+    chunk: async (id, generation, index) =>
+      (await req((await read()).get([id, generation, index]))) as Channels | undefined,
+    clearChunks: (id, keep) => write(db, name, (tx) => deleteChunks(tx.objectStore(name), id, keep)),
+  }
+}
+
+/** The id a key belongs to: a record's key, or the first part of a chunk's. */
+const idOf = (key: IDBValidKey) => String(Array.isArray(key) ? key[0] : key)
+
+/**
+ * Deletes the chunks in `chunked` whose id has no record in `owners`: those of a save cut off before it wrote one.
+ * Reads keys only.
+ */
+function sweepChunks(db: IDBDatabase, owners: string, chunked: readonly string[]): Promise<void> {
+  const tx = db.transaction([...new Set([owners, ...chunked])], 'readwrite')
+  const done = committed(tx)
+  const found = tx.objectStore(owners).getAllKeys()
+  found.onsuccess = () => {
+    const ids = new Set(found.result.filter((k) => !Array.isArray(k)).map(String))
+    for (const name of chunked) {
+      const store = tx.objectStore(name)
+      const keys = store.getAllKeys()
+      keys.onsuccess = () => {
+        for (const key of keys.result) if (Array.isArray(key) && !ids.has(idOf(key))) store.delete(key)
+      }
+    }
+  }
+  return done
+}
+
+/** Runs the sweep before `db` is handed on. A failed one only leaves chunks behind, so it doesn't stop the app. */
+async function swept(db: IDBDatabase, owners: string, chunked: readonly string[]): Promise<IDBDatabase> {
+  await sweepChunks(db, owners, chunked).catch((e: unknown) =>
+    console.error('Could not delete the audio of saves that were cut off.', e),
+  )
+  return db
+}
+
 const FILE_STORES = ['meta', 'samples', 'raw'] as const
 
 // Each backend returns at once and opens its database in the background.
@@ -135,12 +250,12 @@ export function idbBackend(dbName = 'cool-edit-pro-files', oldName = 'vo-recorde
     await moveDatabase(oldName, to, FILE_STORES).catch((e: unknown) =>
       console.error(`Could not move the files out of ${oldName}; they stay there until the next load.`, e),
     )
-    return to
+    return swept(to, 'meta', ['samples', 'raw'])
   })
   return {
     meta: idbKV(db, 'meta'),
-    samples: idbKV(db, 'samples'),
-    raw: idbKV(db, 'raw'),
+    samples: { ...idbKV<StoredSamples>(db, 'samples'), ...idbChunks(db, 'samples') },
+    raw: { ...idbKV<StoredChannels>(db, 'raw'), ...idbChunks(db, 'raw') },
     change: async (id, make) => {
       const tx = (await db).transaction(FILE_STORES, 'readwrite')
       const done = committed(tx)
@@ -154,6 +269,13 @@ export function idbBackend(dbName = 'cool-edit-pro-files', oldName = 'vo-recorde
             const value = changes[s]
             if (value === null) tx.objectStore(s).delete(id)
             else if (value !== undefined) tx.objectStore(s).put(value, id)
+          }
+          for (const s of ['samples', 'raw'] as const) {
+            const chunks = changes[`${s}Chunks`]
+            if (changes[s] === undefined && !chunks) continue
+            const generation = changes.meta?.[`${s}Chunks`]?.generation
+            deleteChunks(tx.objectStore(s), id, chunks ? undefined : generation)
+            if (chunks) putAll(tx.objectStore(s), id, generation!, chunks)
           }
         } catch (error) {
           thrown = { error }
@@ -198,7 +320,7 @@ export async function copyRecords(from: RecordStores, to: RecordStores, stores: 
 function idbRecords(db: IDBDatabase): RecordStores {
   const store = (s: string, mode: IDBTransactionMode) => db.transaction(s, mode).objectStore(s)
   return {
-    keys: async (s) => (await req(store(s, 'readonly').getAllKeys())).map(String),
+    keys: async (s) => (await req(store(s, 'readonly').getAllKeys())).map(idOf),
     get: (s, k) => req(store(s, 'readonly').get(k)),
     put: async (s, k, v) => void (await req(store(s, 'readwrite').put(v, k))),
   }
@@ -258,8 +380,27 @@ export function idbPresetBackend(dbName = 'cool-edit-pro-presets'): PresetBacken
 
 // The multitrack session gets its own database too, for the same reason.
 export function idbMultitrackBackend(dbName = 'cool-edit-pro-sessions'): MultitrackBackend {
-  const db = openDb(dbName, ['sessions', 'sources'])
-  return { sessions: idbKV(db, 'sessions'), sources: idbKV(db, 'sources') }
+  const db = openDb(dbName, ['sessions', 'sources']).then((opened) => swept(opened, 'sources', ['sources']))
+  return {
+    sessions: idbKV(db, 'sessions'),
+    sources: {
+      ...idbKV<StoredSource>(db, 'sources'),
+      ...idbChunks(db, 'sources'),
+      put: (id, value, chunks) =>
+        write(db, 'sources', (tx) => {
+          const store = tx.objectStore('sources')
+          store.put(value, id)
+          const generation = 'chunks' in value ? value.chunks.generation : undefined
+          deleteChunks(store, id, chunks ? undefined : generation)
+          if (chunks) putAll(store, id, generation!, chunks)
+        }),
+      delete: (id) =>
+        write(db, 'sources', (tx) => {
+          tx.objectStore('sources').delete(id)
+          deleteChunks(tx.objectStore('sources'), id)
+        }),
+    },
+  }
 }
 
 // Script collections keep their `.scp` text in a database of their own.
@@ -267,8 +408,6 @@ export function idbScriptBackend(dbName = 'cool-edit-pro-scripts'): ScriptBacken
   const db = openDb(dbName, ['collections', 'last'])
   return { collections: idbKV(db, 'collections'), last: idbKV(db, 'last') }
 }
-
-const chunksOf = (id: string) => IDBKeyRange.bound([id, 0], [id, Infinity])
 
 // Takes being recorded, for recovery after a crash. Chunks are keyed `[takeId, index]`, so they read in index order.
 export function idbTakeBackend(dbName = 'cool-edit-pro-takes'): TakeBackend {
@@ -280,11 +419,11 @@ export function idbTakeBackend(dbName = 'cool-edit-pro-takes'): TakeBackend {
     start: (take) => write(db(), 'takes', (tx) => tx.objectStore('takes').put(take, take.id)),
     append: (id, index, chunk) => write(db(), 'chunks', (tx) => tx.objectStore('chunks').put([...chunk], [id, index])),
     list: async () => oldestFirst((await req((await read('takes')).getAll())) as TakeInfo[]),
-    chunks: async (id) => (await req((await read('chunks')).getAll(chunksOf(id)))) as Channels[],
+    chunks: async (id) => (await req((await read('chunks')).getAll(allChunks(id)))) as Channels[],
     remove: (id) =>
       write(db(), ['takes', 'chunks'], (tx) => {
         tx.objectStore('takes').delete(id)
-        tx.objectStore('chunks').delete(chunksOf(id))
+        tx.objectStore('chunks').delete(allChunks(id))
       }),
   }
 }

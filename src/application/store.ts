@@ -1,10 +1,22 @@
 // Saved files. Metadata, edited audio and the raw recording live in separate
-// stores, so listing files doesn't load audio and saving edits can't touch the raw copy.
+// stores, so listing files doesn't load audio and saving edits can't touch the raw copy. Long audio is in chunks in its
+// store, and the metadata names them.
 
 import { frameCount, type Audio, type SampleFormat } from '../domain/audio.ts'
 import { DEFAULT_TEMPO, parseTempo, type Tempo } from '../domain/tempo.ts'
+import {
+  CHUNK_LIMITS,
+  chunkRef,
+  cutChunks,
+  discardChunks,
+  putChunks,
+  readChunks,
+  saveWay,
+  type ChunkLimits,
+  type SaveWay,
+} from './chunks.ts'
 import { createPendingWrites, type PendingWrites } from './pending-writes.ts'
-import type { Backend, Timers } from './ports.ts'
+import type { Backend, ChunkRef, Timers } from './ports.ts'
 
 export interface FileMeta {
   id: string
@@ -18,6 +30,10 @@ export interface FileMeta {
   seconds: number
   /** Edit Tempo's tempo for the file. Loaded metadata always has one: a stored one that doesn't validate is replaced. */
   tempo?: Tempo
+  /** Where long edited samples are. There is then no samples record. */
+  samplesChunks?: ChunkRef
+  /** Where a long raw recording is. There is then no raw record. */
+  rawChunks?: ChunkRef
 }
 
 /** Metadata as stored. Files saved before formats existed have `sampleRate` and no `format`. */
@@ -54,21 +70,40 @@ const toChannels = (s: StoredChannels): Float32Array[] => (Array.isArray(s) ? s 
 
 const isSameAsRaw = (s: StoredSamples): s is SameAsRaw => 'sameAsRaw' in s
 
+const nextSamplesGeneration = (stored: StoredMeta) => (stored.samplesChunks?.generation ?? 0) + 1
+
+const sameRef = (a?: ChunkRef, b?: ChunkRef) =>
+  a?.generation === b?.generation && a?.count === b?.count && a?.frames === b?.frames
+
 export class Store {
   #b: Backend
   #newId: () => string
   #now: () => number
   #writes: PendingWrites
+  #limits: ChunkLimits
+  /** The last create, save or remove of each id, which the next one waits for. */
+  #turns = new Map<string, Promise<unknown>>()
+  /** Ids being removed, whose chunked saves stop. */
+  #removing = new Set<string>()
 
-  constructor(backend: Backend, newId: () => string, now: () => number, writes = createPendingWrites()) {
+  constructor(
+    backend: Backend,
+    newId: () => string,
+    now: () => number,
+    writes = createPendingWrites(),
+    limits: ChunkLimits = CHUNK_LIMITS,
+  ) {
     this.#b = backend
     this.#newId = newId
     this.#now = now
     this.#writes = writes
+    this.#limits = limits
   }
 
   async create(name: string, audio: Audio): Promise<FileRecord> {
     const t = this.#now()
+    const data = [...audio.data]
+    const way = saveWay(data, this.#limits)
     const meta: FileMeta = {
       id: this.#newId(),
       name,
@@ -78,29 +113,56 @@ export class Store {
       rawFormat: audio.format,
       seconds: frameCount(audio.data) / audio.format.sampleRate,
       tempo: { ...DEFAULT_TEMPO },
+      ...(way !== 'record' && { rawChunks: chunkRef(data, 1, this.#limits.chunkFrames) }),
     }
-    // The audio is stored once: Chromium limits how much one transaction can hold.
-    await this.#writes.track(() =>
-      this.#b.change(meta.id, () => ({ meta, samples: { sameAsRaw: true }, raw: [...audio.data] })),
-    )
-    const copy = (): Audio => ({ format: audio.format, data: audio.data.map((c) => c.slice()) })
+    await this.#writes.track(() => this.#inTurn(meta.id, () => this.#writeNew(meta, data, way)))
+    const copy = (): Audio => ({ format: audio.format, data: data.map((c) => c.slice()) })
     return { ...meta, audio: copy(), raw: copy() }
   }
 
-  async get(id: string): Promise<FileRecord | undefined> {
-    const stored = await this.#b.meta.get(id)
-    if (!stored) return undefined
-    const meta = toMeta(stored)
-    const [samples, raw] = await Promise.all([this.#b.samples.get(id), this.#b.raw.get(id)])
-    if (!samples || !raw) return undefined
-    const rawData = toChannels(raw)
-    // A copy, so that editing the audio in place never changes the raw recording.
-    const data = isSameAsRaw(samples) ? rawData.map((c) => c.slice()) : toChannels(samples)
-    return {
-      ...meta,
-      audio: { format: meta.format, data },
-      raw: { format: meta.rawFormat, data: rawData },
+  /** Writes a new file. Its audio is stored once, as raw: the samples point at it. */
+  async #writeNew(meta: FileMeta, data: Float32Array[], way: SaveWay): Promise<void> {
+    const samples: SameAsRaw = { sameAsRaw: true }
+    if (way === 'record') return this.#b.change(meta.id, () => ({ meta, samples, raw: data }))
+    const { chunkFrames } = this.#limits
+    if (way === 'one-write') {
+      const rawChunks = cutChunks(data, chunkFrames)
+      return this.#b.change(meta.id, () => ({ meta, samples, raw: null, rawChunks }))
     }
+    try {
+      await putChunks(this.#b.raw, meta.id, 1, data, chunkFrames)
+      await this.#b.change(meta.id, () => ({ meta, samples }))
+    } catch (e) {
+      await discardChunks(this.#b.raw, meta.id)
+      throw e
+    }
+  }
+
+  async get(id: string): Promise<FileRecord | undefined> {
+    let stored = await this.#b.meta.get(id)
+    while (stored) {
+      const meta = toMeta(stored)
+      const { samplesChunks, rawChunks } = meta
+      const [samples, raw] = await Promise.all([
+        samplesChunks ? readChunks(this.#b.samples, id, samplesChunks) : this.#b.samples.get(id),
+        rawChunks ? readChunks(this.#b.raw, id, rawChunks) : this.#b.raw.get(id),
+      ])
+      if (samples && raw) {
+        const rawData = toChannels(raw)
+        // A copy, so that editing the audio in place never changes the raw recording.
+        const data = isSameAsRaw(samples) ? rawData.map((c) => c.slice()) : toChannels(samples)
+        return {
+          ...meta,
+          audio: { format: meta.format, data },
+          raw: { format: meta.rawFormat, data: rawData },
+        }
+      }
+      // A save committed between the reads moved the audio: start over.
+      const again = await this.#b.meta.get(id)
+      if (sameRef(again?.samplesChunks, samplesChunks) && sameRef(again?.rawChunks, rawChunks)) break
+      stored = again
+    }
+    return undefined
   }
 
   async has(id: string): Promise<boolean> {
@@ -109,19 +171,55 @@ export class Store {
 
   /** Saves edited audio. Does nothing if the file was removed. Resolves whether it wrote. */
   async save(rec: { id: string; audio: Audio }): Promise<boolean> {
-    const { audio } = rec
+    const { id } = rec
+    const { format } = rec.audio
+    const data = [...rec.audio.data]
+    return this.#inTurn(id, () => this.#saveSamples(id, format, data))
+  }
+
+  async #saveSamples(id: string, format: SampleFormat, data: Float32Array[]): Promise<boolean> {
+    const way = saveWay(data, this.#limits)
+    const { chunkFrames } = this.#limits
     let wrote = false
-    await this.#b.change(rec.id, (stored) => {
-      if (!stored) return {}
-      const meta: FileMeta = {
-        ...toMeta(stored),
-        format: audio.format,
-        updated: this.#now(),
-        seconds: frameCount(audio.data) / audio.format.sampleRate,
-      }
+    /** The metadata of this save, with the samples in the chunks `ref` names or, without one, in a record. */
+    const saved = (stored: StoredMeta, ref?: ChunkRef): FileMeta => {
       wrote = true
-      return { meta, samples: [...audio.data] }
-    })
+      const { samplesChunks: _samplesChunks, ...meta } = toMeta(stored)
+      return {
+        ...meta,
+        format,
+        updated: this.#now(),
+        seconds: frameCount(data) / format.sampleRate,
+        ...(ref && { samplesChunks: ref }),
+      }
+    }
+    if (way !== 'separate') {
+      await this.#b.change(id, (stored) => {
+        if (!stored) return {}
+        if (way === 'record') return { meta: saved(stored), samples: data }
+        const meta = saved(stored, chunkRef(data, nextSamplesGeneration(stored), chunkFrames))
+        return { meta, samples: null, samplesChunks: cutChunks(data, chunkFrames) }
+      })
+      return wrote
+    }
+
+    const before = await this.#b.meta.get(id)
+    if (!before) return false
+    const old = before.samplesChunks?.generation
+    const generation = nextSamplesGeneration(before)
+    const removing = () => this.#removing.has(id)
+    try {
+      // An interrupted save may have left chunks.
+      await this.#b.samples.clearChunks(id, old)
+      if (await putChunks(this.#b.samples, id, generation, data, chunkFrames, removing)) {
+        const ref = chunkRef(data, generation, chunkFrames)
+        await this.#b.change(id, (stored) => (stored ? { meta: saved(stored, ref), samples: null } : {}))
+      }
+    } catch (e) {
+      await discardChunks(this.#b.samples, id, old)
+      throw e
+    }
+    if (!wrote) await discardChunks(this.#b.samples, id, old)
     return wrote
   }
 
@@ -135,7 +233,20 @@ export class Store {
   }
 
   async remove(id: string): Promise<void> {
-    await this.#b.change(id, () => ({ meta: null, samples: null, raw: null }))
+    this.#removing.add(id)
+    try {
+      await this.#inTurn(id, () => this.#b.change(id, () => ({ meta: null, samples: null, raw: null })))
+    } finally {
+      this.#removing.delete(id)
+    }
+  }
+
+  /** Runs `work` after the creates, saves and removes of `id` made before it, whether or not they worked. */
+  #inTurn<T>(id: string, work: () => Promise<T>): Promise<T> {
+    const turn = (this.#turns.get(id) ?? Promise.resolve()).then(work, work)
+    const done = turn.catch(() => undefined)
+    this.#turns.set(id, done)
+    return turn
   }
 
   /** Changes a file's stored metadata. Writes nothing if the file was removed. */

@@ -4,8 +4,10 @@ import {
   committed,
   copyRecords,
   idbBackend,
+  idbMultitrackBackend,
   idbScriptBackend,
   memoryBackend,
+  memoryMultitrackBackend,
   memoryPresetBackend,
   memoryTakeBackend,
   type RecordStores,
@@ -316,5 +318,153 @@ for (const [page, visibility, commits] of [
     await scripts.last.put('a', { name: 'A' } as never)
     assert.equal(fake.commits(), commits)
     assert.deepEqual(fake.keys('cool-edit-pro-scripts', 'last'), ['a'])
+  })
+}
+
+const SEPARATE = { chunkFrames: 2, oneWriteBytes: 0 }
+const ONE_WRITE = { chunkFrames: 2, oneWriteBytes: 1e9 }
+const DB = 'cool-edit-pro-files'
+const chunkStore = (limits: typeof SEPARATE) => new Store(idbBackend(), () => 'a', Date.now, undefined, limits)
+
+for (const [way, limits] of [
+  ['separate writes', SEPARATE],
+  ['one write', ONE_WRITE],
+] as const) {
+  test(`IndexedDB: a long file saved in ${way} reads back, and remove leaves no key`, async (t) => {
+    const fake = installFake(t)
+    const store = chunkStore(limits)
+    await store.create('A', mono(1, 2, 3, 4, 5))
+    assert.deepEqual(samplesOf((await store.get('a'))!.audio), [[1, 2, 3, 4, 5]])
+    await store.save({ id: 'a', audio: mono(6, 7, 8) })
+    await store.save({ id: 'a', audio: mono(9, 10, 11) })
+    const got = await store.get('a')
+    assert.deepEqual(samplesOf(got!.audio), [[9, 10, 11]])
+    assert.deepEqual(samplesOf(got!.raw), [[1, 2, 3, 4, 5]])
+    assert.deepEqual(fake.keys(DB, 'samples'), [
+      ['a', 2, 0],
+      ['a', 2, 1],
+    ])
+    await store.save({ id: 'a', audio: mono(12) })
+    assert.deepEqual(fake.keys(DB, 'samples'), ['a'])
+    await store.remove('a')
+    for (const s of ['meta', 'samples', 'raw']) assert.deepEqual(fake.keys(DB, s), [], s)
+  })
+}
+
+test('IndexedDB: the one-write way saves a long file in one transaction, without putChunk', async (t) => {
+  const fake = installFake(t)
+  const backend = idbBackend()
+  backend.samples.putChunk = backend.raw.putChunk = () => assert.fail('putChunk was called')
+  const store = new Store(backend, () => 'a', Date.now, undefined, ONE_WRITE)
+  await store.create('A', mono(1, 2, 3))
+  await store.has('a')
+  const before = fake.writes()
+  await store.save({ id: 'a', audio: mono(4, 5, 6) })
+  assert.equal(fake.writes(), before + 1)
+})
+
+test('IndexedDB: opening deletes chunks of a create cut off by a crash, and keeps the other files', async (t) => {
+  const fake = installFake(t)
+  const store = chunkStore(SEPARATE)
+  await store.create('A', mono(1, 2, 3))
+  const cut = new Store(idbBackend(), () => 'b', Date.now, undefined, SEPARATE)
+  fake.crashAt(2)
+  await assert.rejects(cut.create('B', mono(4, 5, 6)))
+  fake.restart()
+  assert.deepEqual(fake.keys(DB, 'raw'), [
+    ['a', 1, 0],
+    ['a', 1, 1],
+    ['b', 1, 0],
+  ])
+  const after = chunkStore(SEPARATE)
+  assert.deepEqual(samplesOf((await after.get('a'))!.raw), [[1, 2, 3]])
+  assert.deepEqual(fake.keys(DB, 'raw'), [
+    ['a', 1, 0],
+    ['a', 1, 1],
+  ])
+})
+
+test('IndexedDB: an old database still to be moved does not copy a record over a file saved in chunks', async (t) => {
+  const fake = installFake(t)
+  const format = mono().format
+  const store = chunkStore(SEPARATE)
+  await store.create('A', mono(1, 2, 3))
+  const old = await new Promise<IDBDatabase>((resolve) => {
+    const open = indexedDB.open('vo-recorder', 1)
+    open.onupgradeneeded = () => {
+      for (const s of ['meta', 'samples', 'raw']) open.result.createObjectStore(s)
+    }
+    open.onsuccess = () => resolve(open.result)
+  })
+  await new Promise<void>((resolve) => {
+    const tx = old.transaction(['meta', 'raw'], 'readwrite')
+    tx.oncomplete = () => resolve()
+    tx.objectStore('meta').put({ id: 'a', name: 'Old', format, rawFormat: format }, 'a')
+    tx.objectStore('raw').put([new Float32Array([9])], 'a')
+  })
+  old.close()
+  const got = await chunkStore(SEPARATE).get('a')
+  assert.equal(got!.name, 'A')
+  assert.deepEqual(samplesOf(got!.raw), [[1, 2, 3]])
+  assert.deepEqual(fake.keys(DB, 'raw'), [
+    ['a', 1, 0],
+    ['a', 1, 1],
+  ])
+})
+
+const chunk = (n: number) => [new Float32Array([n])]
+const sourceOfTwo = (generation: number) => ({ name: 'A', chunks: { generation, count: 2, frames: 2 } })
+
+for (const [kind, make] of [
+  ['IndexedDB', idbMultitrackBackend],
+  ['memory', memoryMultitrackBackend],
+] as const) {
+  test(`${kind}: putting and deleting a source takes its other chunks with it`, async (t) => {
+    installFake(t)
+    const { sources } = make()
+    const held = async () => {
+      const found: string[] = []
+      for (const g of [1, 2]) for (const i of [0, 1]) if (await sources.chunk('a', g, i)) found.push(`${g}:${i}`)
+      return found
+    }
+    await sources.put('a', sourceOfTwo(1), [chunk(1), chunk(2)])
+    assert.deepEqual(await held(), ['1:0', '1:1'])
+    await sources.putChunk('a', 2, 0, chunk(3))
+    await sources.put('a', sourceOfTwo(2))
+    assert.deepEqual(await held(), ['2:0'])
+    await sources.put('a', { name: 'A', data: chunk(4) })
+    assert.deepEqual(await held(), [])
+    await sources.put('a', sourceOfTwo(1), [chunk(1), chunk(2)])
+    await sources.delete('a')
+    assert.equal(await sources.get('a'), undefined)
+    assert.deepEqual(await held(), [])
+  })
+}
+
+test('IndexedDB: opening deletes source chunks that have no record', async (t) => {
+  const fake = installFake(t)
+  const first = idbMultitrackBackend().sources
+  await first.put('a', { name: 'A', chunks: { generation: 1, count: 1, frames: 1 } }, [[new Float32Array([1])]])
+  await first.putChunk('b', 1, 0, [new Float32Array([2])])
+  await idbMultitrackBackend().sources.get('a')
+  assert.deepEqual(fake.keys('cool-edit-pro-sessions', 'sources'), ['a', ['a', 1, 0]])
+})
+
+for (const [page, visibility, commits] of [
+  ['hidden', 'hidden', 2],
+  ['visible', 'visible', 0],
+] as const) {
+  test(`chunk writes on a ${page} page commit ${commits ? 'at once' : 'as the browser decides'}`, async (t) => {
+    const fake = installFake(t)
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'document')
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, 'document', original)
+      else Reflect.deleteProperty(globalThis, 'document')
+    })
+    Object.defineProperty(globalThis, 'document', { value: { visibilityState: visibility }, configurable: true })
+    const { sources } = idbMultitrackBackend()
+    await sources.putChunk('a', 1, 0, [new Float32Array([1])])
+    await sources.put('a', { name: 'A', chunks: { generation: 1, count: 1, frames: 1 } })
+    assert.equal(fake.commits(), commits)
   })
 }

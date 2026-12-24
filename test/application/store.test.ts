@@ -587,3 +587,19 @@ test('a save takes the audio it was called with', async () => {
   await saving
   assert.deepEqual(ch0((await store.get(id))!.audio), [2, 3, 4])
 })
+
+test('the one-write way cuts its chunks before the change, not in the task that writes them', async () => {
+  const backend = memoryBackend()
+  const change = backend.change
+  const cut: boolean[] = []
+  backend.change = (id, make) =>
+    change(id, (stored) => {
+      const changes = make(stored)
+      cut.push(Array.isArray(changes.rawChunks ?? changes.samplesChunks))
+      return changes
+    })
+  const store = chunked(backend, 1e9)
+  const { id } = await store.create('A', mono(1, 2, 3))
+  await store.save({ id, audio: mono(4, 5, 6) })
+  assert.deepEqual(cut, [true, true])
+})

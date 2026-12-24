@@ -126,7 +126,8 @@ export class Store {
     if (way === 'record') return this.#b.change(meta.id, () => ({ meta, samples, raw: data }))
     const { chunkFrames } = this.#limits
     if (way === 'one-write') {
-      const rawChunks = cutChunks(data, chunkFrames)
+      // Cut here, so that copying the chunks and writing them are separate tasks on the main thread.
+      const rawChunks = [...cutChunks(data, chunkFrames)]
       return this.#b.change(meta.id, () => ({ meta, samples, raw: null, rawChunks }))
     }
     try {
@@ -194,11 +195,13 @@ export class Store {
       }
     }
     if (way !== 'separate') {
+      // Cut before the change, as for a new file.
+      const chunks = way === 'one-write' ? [...cutChunks(data, chunkFrames)] : undefined
       await this.#b.change(id, (stored) => {
         if (!stored) return {}
         if (way === 'record') return { meta: saved(stored), samples: data }
         const meta = saved(stored, chunkRef(data, nextSamplesGeneration(stored), chunkFrames))
-        return { meta, samples: null, samplesChunks: cutChunks(data, chunkFrames) }
+        return { meta, samples: null, samplesChunks: chunks }
       })
       return wrote
     }

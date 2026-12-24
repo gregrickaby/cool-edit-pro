@@ -1,6 +1,6 @@
 # Phase Analysis
 
-**Analyze > Show Phase Analysis** opens a window that plots the left channel against the right. It stays open while you work, and it follows the cursor, the selection and the play position. It doesn't change the audio.
+**Analyze > Show Phase Analysis** opens a window that plots the left channel against the right. It stays open while you work, and it follows the cursor, the selection and the play position. It doesn't change the audio unless you draw in the plot.
 
 ## Reading the plot
 

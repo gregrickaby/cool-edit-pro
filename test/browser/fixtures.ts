@@ -101,6 +101,41 @@ export async function menu(page: Page, name: string, item: RegExp): Promise<void
   await bar.getByRole('menuitem', { name: item }).click()
 }
 
+/** The point the given fractions of the way across and down `target`, in page pixels. */
+export async function pointIn(target: Locator, across: number, down: number) {
+  const box = (await target.boundingBox())!
+  return { x: box.x + box.width * across, y: box.y + box.height * down }
+}
+
+/** Analyze > Show Phase Analysis, then waits for the plot. An open window is focused instead. */
+export async function openPhaseAnalysis(page: Page): Promise<{ dialog: Locator; plot: Locator }> {
+  await menu(page, 'Analyze', /^Show Phase Analysis/)
+  const dialog = page.getByRole('dialog', { name: 'Phase Analysis', exact: true })
+  // The plot is hidden from assistive technology, so it has no role to find it by.
+  const plot = dialog.locator('.dlg-ctl canvas')
+  await expect.poll(() => painted(plot)).toBe(true)
+  return { dialog, plot }
+}
+
+/** Picks Allow Drawing from the right-click menu of `plot`. */
+export async function pickAllowDrawing(page: Page, plot: Locator): Promise<void> {
+  await plot.click({ button: 'right' })
+  // A checked item's name starts with its check mark.
+  await page.getByRole('menuitemcheckbox', { name: /Allow Drawing$/ }).click()
+}
+
+/** Opens Phase Analysis and turns Allow Drawing on through its confirm, which shows the Draw button. */
+export async function allowDrawing(page: Page): Promise<{ plot: Locator; draw: Locator }> {
+  const { dialog, plot } = await openPhaseAnalysis(page)
+  await pickAllowDrawing(page, plot)
+  const confirm = page.getByRole('dialog', { name: 'Power User feature', exact: true })
+  await confirm.getByRole('button', { name: 'Yes', exact: true }).click()
+  await expect(confirm).toBeHidden()
+  const draw = dialog.getByRole('button', { name: 'Draw', exact: true })
+  await expect(draw).toBeVisible()
+  return { plot, draw }
+}
+
 /** File > Open on a WAV holding `bytes`. */
 export async function openWav(page: Page, name: string, bytes: Uint8Array): Promise<void> {
   await page.evaluate(

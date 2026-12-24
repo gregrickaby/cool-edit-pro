@@ -147,6 +147,8 @@ export function openPhaseAnalysis(o: PhaseAnalysisOptions): AnalysisWindow {
   })
   const canvas = h.control(ID.graph) as HTMLCanvasElement
   const ctx = canvas.getContext('2d')
+  canvas.parentElement?.classList.add('takes-pointer')
+  canvas.classList.add('phase-plot')
   const rulerX = document.createElement('canvas')
   const rulerY = document.createElement('canvas')
   for (const r of [rulerX, rulerY]) {
@@ -173,7 +175,8 @@ export function openPhaseAnalysis(o: PhaseAnalysisOptions): AnalysisWindow {
   let frame = 0
   // The Draw tool starts off each time the window opens.
   let drawOn = false
-  let drawing = false
+  // The pointer making the stroke under way, so another finger can't write into it or end it.
+  let strokePointer: number | null = null
 
   h.control(ID.normalize)?.classList.add('dlg-tool')
   h.control(ID.normalize)?.setAttribute('aria-pressed', String(settings.normalize))
@@ -348,28 +351,38 @@ export function openPhaseAnalysis(o: PhaseAnalysisOptions): AnalysisWindow {
     return { x, y, w: r.width, h: r.height }
   }
   const endStroke = () => {
-    if (!drawing) return
-    drawing = false
+    if (strokePointer === null) return
+    strokePointer = null
     o.draw.end()
     refresh()
   }
+  const liftPointer = (e: PointerEvent) => {
+    if (e.pointerId === strokePointer) endStroke()
+  }
   canvas.addEventListener('pointerdown', (e) => {
-    if (!drawOn || drawing || e.button !== 0 || !plotPoint(e)) return
-    if (o.source()?.channels.length !== 2 || !o.draw.begin()) return
-    drawing = true
+    if (!drawOn || strokePointer !== null || e.button !== 0 || !plotPoint(e)) return
+    if (o.source()?.channels.length !== 2) return
+    // The Sel fields apply on blur, and the cancelled mousedown would keep the focus in them.
+    const focused = document.activeElement
+    if (focused instanceof HTMLElement && !h.root.contains(focused)) focused.blur()
+    if (!o.draw.begin()) return
+    strokePointer = e.pointerId
     canvas.setPointerCapture(e.pointerId)
-    e.preventDefault()
+  })
+  // Stops a stroke selecting text. Cancelling pointerdown would also drop this event, which closes open menus.
+  canvas.addEventListener('mousedown', (e) => {
+    if (strokePointer !== null) e.preventDefault()
   })
   canvas.addEventListener('pointermove', (e) => {
-    if (!drawing) return
+    if (e.pointerId !== strokePointer) return
     const p = plotPoint(e)
     if (!p) return
     const pair = phaseDrawPair(p.x, p.y, p.w, p.h, settings.mode === 'spin' ? midSide : settings.mode === 'midSide')
     if (o.draw.frame(pair.left, pair.right)) refresh()
   })
-  canvas.addEventListener('pointerup', endStroke)
-  canvas.addEventListener('pointercancel', endStroke)
-  canvas.addEventListener('lostpointercapture', endStroke)
+  canvas.addEventListener('pointerup', liftPointer)
+  canvas.addEventListener('pointercancel', liftPointer)
+  canvas.addEventListener('lostpointercapture', liftPointer)
 
   const readSettings = () => {
     const mode = PHASE_MODES.find((m) => m.label === h.value(ID.mode))?.mode ?? settings.mode

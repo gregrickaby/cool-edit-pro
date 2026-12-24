@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { handleLine } from '../../mcp/protocol.ts'
 
 const call = async (msg: unknown) => {
@@ -13,6 +14,7 @@ test('initialize answers with the protocol version and tools capability', async 
   assert.equal(r.result.protocolVersion, '2025-06-18')
   assert.deepEqual(r.result.capabilities, { tools: {} })
   assert.equal(r.result.serverInfo.name, 'cool-edit-pro')
+  assert.equal(r.result.serverInfo.version, JSON.parse(readFileSync('package.json', 'utf8')).version)
 })
 
 test('notifications get no reply', async () => {

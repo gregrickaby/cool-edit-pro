@@ -1,6 +1,6 @@
 {
   "name": "@gregrickaby/cool-edit-pro",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "A browser re-creation of Cool Edit Pro 2.1: record, edit, and process audio.",
   "homepage": "https://gregrickaby.github.io/cool-edit-pro/",

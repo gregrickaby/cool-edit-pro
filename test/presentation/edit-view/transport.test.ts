@@ -550,6 +550,29 @@ for (const [name, press] of [
   })
 }
 
+test('Rec asks once for a device picked while the audio starts up, and shows why it fails', async () => {
+  const status: string[] = []
+  const t = transport({ status: (text) => void status.push(text) })
+  t.toggleRecord()
+  t.setDevice('b')
+  audio.release()
+  await settle()
+  await fail('The mic b is busy.')
+  assert.deepEqual([audio.asked, status], [['b'], ['The mic b is busy.']])
+})
+
+test('the same device picked again while its prompt is open opens the mic once', async () => {
+  const t = transport()
+  await ready(t)
+  t.toggleMonitor()
+  await settle()
+  t.setDevice('')
+  audio.grant()
+  await settle()
+  assert.equal(audio.prompts, 1)
+  t.stop()
+})
+
 test('the same device picked again retries a mic that failed, while Monitor is on', async () => {
   const { t } = await twoMics()
   await monitor(t)

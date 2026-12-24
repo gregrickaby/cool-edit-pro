@@ -231,12 +231,11 @@ export class Transport {
 
   /**
    * Picks a recording device. An open mic, or Monitor with none open, switches to it now, or once the open in flight
-   * settles. During a take, the next Record opens it. Picking the same device again retries one that failed to open
-   * while Monitor or a mic node wants it.
+   * settles. During a take, the next Record opens it. Picking the same device again does nothing while a mic is open
+   * or opening.
    */
   setDevice(id: string): void {
-    const wanted = this.#monitoring || this.#micNode
-    if (id === this.#deviceId && (this.#micOpen() || this.#opening || !wanted)) return
+    if (id === this.#deviceId && (this.#micOpen() || this.#opening)) return
     this.#deviceId = id
     const reopen = async () => {
       if (this.recording) this.#micFormat = null

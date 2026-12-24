@@ -60,9 +60,12 @@ export function createFileCommands(deps: FileCommandsDeps): FileCommands {
     if (!deps.confirm(`Delete “${f.name}”? This can't be undone.`)) return
     deps.stopPlayback()
     const id = f.id
-    if (await session.deleteOpen()) deps.fileOpened()
-    diskSaver.forget(id)
-    deps.render()
+    try {
+      if (await session.deleteOpen()) deps.fileOpened()
+      diskSaver.forget(id)
+    } finally {
+      deps.render()
+    }
   }
 
   async function save(mode: SaveMode): Promise<SaveOutcome['kind']> {

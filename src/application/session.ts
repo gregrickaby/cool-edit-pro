@@ -347,11 +347,7 @@ export class Session {
     await this.#work
     const id = this.openId
     if (!id) return false
-    await this.#saver.cancel()
-    this.openId = null
-    this.#load(silentAudio(this.#d.defaultFormat, 0))
-    await this.#d.store.remove(id)
-    await this.refresh()
+    await this.removeFile(id)
     const next = this.files[0]
     return next ? this.open(next.id) : false
   }

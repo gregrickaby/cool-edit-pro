@@ -331,6 +331,92 @@ test('Stop while the mic opens a second time cancels the recording', async () =>
   assert.equal(t.arming, false)
 })
 
+/** Opens the mic by monitoring, picks another device, then presses Rec while that device is still opening. */
+async function recordWhilePickedDeviceOpens(t: Transport) {
+  await ready(t)
+  t.toggleMonitor()
+  await settle()
+  audio.grant()
+  await settle()
+  t.setDevice('other')
+  await settle()
+  t.toggleRecord()
+  await settle()
+}
+
+/** Picks another device and presses Rec while the monitoring open is in flight, then answers that first prompt. */
+async function recordWithPickQueuedBehindMonitor(t: Transport) {
+  await ready(t)
+  t.toggleMonitor()
+  await settle()
+  t.setDevice('other')
+  t.toggleRecord()
+  await settle()
+  audio.grant()
+  await settle()
+}
+
+const started = () => worklets.nodes.map((n) => n.sent.includes('start'))
+
+for (const [name, press] of [
+  ['while a picked device opens', recordWhilePickedDeviceOpens],
+  ['with a device picked during the monitor open', recordWithPickQueuedBehindMonitor],
+] as const) {
+  test(`Rec ${name} records on the new mic`, async () => {
+    const t = transport()
+    await press(t)
+    assert.equal(t.recording, false)
+    audio.grant()
+    await settle()
+    assert.equal(audio.prompts, 2)
+    assert.equal(t.recording, true)
+    assert.deepEqual(started(), [false, true])
+    t.stop()
+  })
+
+  test(`Stop cancels a Rec pressed ${name}`, async () => {
+    const t = transport()
+    await press(t)
+    t.stop()
+    audio.grant()
+    await settle()
+    assert.equal(t.recording, false)
+    assert.equal(t.arming, false)
+    assert.deepEqual(started(), [false, false])
+  })
+}
+
+test('Stop during the monitor open cancels a Rec with a device picked behind it', async () => {
+  const t = transport()
+  await ready(t)
+  t.toggleMonitor()
+  await settle()
+  t.setDevice('other')
+  t.toggleRecord()
+  await settle()
+  t.stop()
+  audio.grant()
+  await settle()
+  audio.grant()
+  await settle()
+  assert.equal(t.recording, false)
+  assert.equal(t.arming, false)
+})
+
+test('Rec during a monitor open in the record format asks for the mic once', async () => {
+  const t = transport()
+  await ready(t)
+  t.toggleMonitor()
+  await settle()
+  t.toggleRecord()
+  await settle()
+  audio.grant()
+  await settle()
+  assert.equal(audio.prompts, 1)
+  assert.equal(t.recording, true)
+  t.stop()
+})
+
 test('Rec during a mic open at another sample rate records nothing until it is pressed again', async () => {
   const status: string[] = []
   const t = transport({ status: (text) => void status.push(text) })

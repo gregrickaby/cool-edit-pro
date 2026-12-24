@@ -491,15 +491,16 @@ export class Transport {
     this.stopPlayback()
     this.stopPreview()
     const want = this.#o.recordFormat(this.#mode)
-    if (this.#micDiffers(want)) {
+    if (this.#opening || this.#micDiffers(want)) {
       const run = ++this.#recRun
       this.#arming = true
       try {
         await this.openMic()
-        // The open waited for may have been in flight already, for another format. Only the channels can be put right
-        // here: a new rate needs a new audio context, which iOS resumes only inside a tap.
+        // The open waited for may have been in flight already, for another format, with a picked device's open queued
+        // behind it. Only the channels or a picked device can be put right here: a new rate needs a new audio context,
+        // which iOS resumes only inside a tap.
         const sameRate = this.#micFormat?.sampleRate === want.sampleRate
-        if (run === this.#recRun && sameRate && this.#micDiffers(want)) await this.openMic()
+        if (run === this.#recRun && sameRate && (this.#opening || this.#micDiffers(want))) await this.openMic()
       } finally {
         if (run === this.#recRun) this.#arming = false
       }

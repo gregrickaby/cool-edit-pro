@@ -9,6 +9,7 @@ interface Fakes {
   open?: { id: string; name: string } | null
   opened?: boolean
   deleted?: boolean
+  deleteRejects?: boolean
   confirm?: boolean
   choice?: CloseChoice
   save?: SaveOutcome | Error
@@ -60,6 +61,7 @@ function setup(f: Fakes = {}) {
       },
       deleteOpen: async () => {
         log.push('deleteOpen')
+        if (f.deleteRejects) throw new Error('quota')
         return f.deleted ?? true
       },
       exportFile: async (id: string, raw: boolean) => {
@@ -134,6 +136,12 @@ test('delete removes the file and forgets its disk handle', async () => {
   const s = setup()
   await s.files.deleteOpen()
   assert.deepEqual(s.log.slice(1), ['stop', 'deleteOpen', 'fileOpened', 'forget a', 'render'])
+})
+
+test('delete redraws and passes the error on when the file cannot be removed', async () => {
+  const s = setup({ deleteRejects: true })
+  await assert.rejects(s.files.deleteOpen(), /quota/)
+  assert.deepEqual(s.log.slice(1), ['stop', 'deleteOpen', 'render'])
 })
 
 test('close does nothing without an open file, and stops on Cancel', async () => {

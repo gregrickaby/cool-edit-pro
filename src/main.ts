@@ -383,6 +383,16 @@ const transport = new Transport({
     wave.followPlayhead()
     render()
   },
+  frame: () => {
+    if (multitrackShown) {
+      mtView.renderFrame()
+      multitrackShell.showDeck()
+      return
+    }
+    wave.renderFrame()
+    // The Frequency and Phase Analysis windows read the audio at the playhead.
+    analysisWindows.refresh()
+  },
 })
 
 const RULER_KEY = 'cool-edit-pro-rulers'
@@ -392,6 +402,7 @@ let refreshScriptsWindow: () => void = () => {}
 const wave = new WaveView({
   elements: {
     wave: $<HTMLCanvasElement>('wave'),
+    playhead: $<HTMLCanvasElement>('wave-playhead'),
     waveWrap: $('wave-wrap'),
     ruler: $<HTMLCanvasElement>('ruler'),
     amp: $<HTMLCanvasElement>('amp'),
@@ -651,6 +662,7 @@ const mtView = new MultitrackView({
     ruler: $<HTMLCanvasElement>('mt-ruler'),
     overview: $<HTMLCanvasElement>('mt-overview'),
     numbers: $<HTMLCanvasElement>('mt-numbers'),
+    playhead: $<HTMLCanvasElement>('mt-playhead'),
   },
   changed: () => {
     trackControls.setScroll(mtView.scrollPx)

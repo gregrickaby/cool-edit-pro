@@ -166,6 +166,7 @@ function transport(extra: Partial<TransportOptions> = {}): Transport {
     view: () => ({ start: 0, end: 100 }),
     level: () => {},
     render: () => {},
+    frame: () => {},
     ...extra,
   }
   return new Transport(options)
@@ -588,4 +589,15 @@ test('arming is true only while Rec waits on the mic prompt', async () => {
   assert.equal(t.arming, false)
   audio.grant()
   await settle()
+})
+
+test('a playback tick calls frame, and Stop calls render', async () => {
+  const calls: string[] = []
+  const t = transport({ frame: () => calls.push('frame'), render: () => calls.push('render') })
+  t.togglePlay()
+  audio.release()
+  await settle()
+  assert.deepEqual(calls, ['frame'])
+  t.stop()
+  assert.deepEqual(calls, ['frame', 'render'])
 })

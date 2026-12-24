@@ -153,7 +153,7 @@ test('linkPeaks copies the blocks after an aligned length change and rebuilds af
     linkPeaks([old], [proxy], change)
     assert.equal(reads.size, 0, 'linkPeaks reads no samples')
     assert.deepEqual(pyramidFor(proxy), buildPyramid(next), `${removed} out, ${inserted} in`)
-    // The last sample buildPyramid above did not go through the proxy.
+    // buildPyramid above read `next` itself, so only the update's reads are counted.
     assert.equal(reads.has(next.length - 1), toEnd, `${removed} out, ${inserted} in: read to the end`)
   }
 })

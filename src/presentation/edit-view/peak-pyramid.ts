@@ -11,16 +11,18 @@ export type PeakPyramid = Float32Array[]
 
 const pyramids = new WeakMap<Float32Array, PeakPyramid>()
 
-// An older pyramid, the length of the samples it was built from, and the one change that leads from them to the array.
+// An older pyramid, and the one change that leads from the samples it was built from to the array.
 interface Prior {
   pyramid: PeakPyramid
-  length: number
   change: Change
 }
 
 const priors = new WeakMap<Float32Array, Prior>()
 
-// Writes blocks `from` to `to` of a level, from the finer level `prev`, or from the samples when there is none.
+/**
+ * Writes blocks `from` to `to` of `level` (in place), from the finer level `prev`, or from the samples when there is
+ * none. `size` is the samples in a block, and `per` the finer blocks in one.
+ */
 function fillBlocks(
   level: Float32Array,
   from: number,
@@ -121,7 +123,7 @@ export function linkPeaks(before: readonly Float32Array[], after: readonly Float
     const built = pyramids.get(old)
     const earlier = built ? undefined : priors.get(old)
     const prior = built
-      ? { pyramid: built, length: old.length, change }
+      ? { pyramid: built, change }
       : earlier && { ...earlier, change: compose(earlier.change, change) }
     if (old === next) pyramids.delete(next)
     const addsUp = start + removed <= old.length && old.length - removed + inserted === next.length

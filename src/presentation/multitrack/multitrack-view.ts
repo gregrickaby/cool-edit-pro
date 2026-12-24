@@ -53,6 +53,8 @@ import {
   overviewThumb,
   rulerLabel,
   sampleToX,
+  drawPlayhead,
+  sizeDiffers,
   timeTickOrigin,
   timeTickStepSamples,
   viewFromRange,
@@ -68,6 +70,8 @@ export interface MultitrackViewElements {
   overview: HTMLCanvasElement
   /** The track ruler, with each track's number. */
   numbers: HTMLCanvasElement
+  /** The transparent canvas over the tracks, with the playhead on it. */
+  playhead: HTMLCanvasElement
 }
 
 /** A take being recorded: drawn as one growing block on each armed track. `takeRate` is the take's sample rate. */
@@ -189,6 +193,8 @@ export class MultitrackView {
   #rangeDrag: { pointerId: number; anchor: number } | null = null
   #envelopes: EnvelopeDisplay = { volume: false, pan: false, edit: false }
   #frame = 0
+  // The track canvas's size and the pixel ratio of the last full draw, or null before the first one.
+  #lastDraw: { width: number; height: number; dpr: number } | null = null
   #live: LiveSource | null = null
   #recording: () => boolean
   #busy: () => boolean
@@ -398,6 +404,23 @@ export class MultitrackView {
     })
   }
 
+  /**
+   * Draws a playback frame: only the playhead line, at once. Asks for a full draw during a take, before the first one,
+   * or once the tracks' size or the pixel ratio differs from the last one.
+   */
+  renderFrame(): void {
+    const last = this.#lastDraw
+    const tracks = this.#el.tracks
+    if (this.#live || !last || sizeDiffers(tracks.getBoundingClientRect(), window.devicePixelRatio || 1, last))
+      return this.render()
+    this.#drawPlayhead()
+  }
+
+  #drawPlayhead() {
+    const { g, w, h } = sizeCanvas(this.#el.playhead)
+    drawPlayhead(g, w, h, this.#view, this.#playhead(), css('--play'))
+  }
+
   #draw() {
     const { g, w, h } = sizeCanvas(this.#el.tracks)
     this.#width = w
@@ -419,6 +442,9 @@ export class MultitrackView {
     this.#drawRuler()
     this.#drawOverview()
     this.#drawNumbers()
+    this.#drawPlayhead()
+    const { width, height } = this.#el.tracks
+    this.#lastDraw = { width, height, dpr: window.devicePixelRatio || 1 }
     this.#drawn()
   }
 
@@ -465,15 +491,6 @@ export class MultitrackView {
       g.lineTo(x, h)
       g.stroke()
       g.setLineDash([])
-    }
-    const ph = this.#playhead()
-    const px = ph === null ? -1 : Math.round(sampleToX(this.#view, ph)) + 0.5
-    if (px >= 0 && px <= w) {
-      g.strokeStyle = css('--play')
-      g.beginPath()
-      g.moveTo(px, 0)
-      g.lineTo(px, h)
-      g.stroke()
     }
   }
 

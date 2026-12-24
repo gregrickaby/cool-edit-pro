@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Multitrack } from '../../../src/application/multitrack.ts'
 import { trackPitch } from '../../../src/presentation/multitrack/multitrack-view-model.ts'
+import { LiveTake } from '../../../src/presentation/edit-view/live-take.ts'
 import { MultitrackView, type MultitrackViewElements } from '../../../src/presentation/multitrack/multitrack-view.ts'
 
 const g = globalThis as Record<string, unknown>
@@ -58,3 +59,75 @@ for (const [type, name] of [
     assert.equal(s.multitrack.currentTrack, 1)
   })
 }
+
+/** A drawn view whose pending animation frames wait in `frames`, with canvases that draw nothing. */
+function drawn() {
+  const frames: (() => void)[] = []
+  g.requestAnimationFrame = (fn: () => void) => frames.push(fn)
+  g.window = { devicePixelRatio: 1 }
+  g.document = { documentElement: {} }
+  g.getComputedStyle = () => ({ getPropertyValue: () => '#000' })
+  const size = { width: 100, height: 100 }
+  const context = new Proxy({}, { get: () => () => {}, set: () => true })
+  const canvas = () => ({
+    width: 0,
+    height: 0,
+    getContext: () => context,
+    getBoundingClientRect: () => ({ left: 0, top: 0, ...size }),
+    addEventListener() {},
+  })
+  const view = new MultitrackView({
+    multitrack: new Multitrack(),
+    elements: {
+      tracks: canvas(),
+      ruler: canvas(),
+      overview: canvas(),
+      numbers: canvas(),
+      playhead: canvas(),
+    } as unknown as MultitrackViewElements,
+    changed() {},
+  })
+  const flush = () => {
+    for (const frame of frames.splice(0)) frame()
+  }
+  return { view, frames, flush, size }
+}
+
+test('renderFrame asks for a full draw before the first one, then draws without one', () => {
+  const s = drawn()
+  s.view.renderFrame()
+  assert.equal(s.frames.length, 1)
+  s.flush()
+  s.view.renderFrame()
+  assert.equal(s.frames.length, 0)
+})
+
+test('renderFrame asks for a full draw during a live take', () => {
+  const s = drawn()
+  s.view.render()
+  s.flush()
+  s.view.setLive({ take: new LiveTake(1), takeRate: 48000 })
+  s.flush()
+  s.view.renderFrame()
+  assert.equal(s.frames.length, 1)
+})
+
+test('renderFrame asks for a full draw after the canvas changes size', () => {
+  const s = drawn()
+  s.view.render()
+  s.flush()
+  s.size.width = 200
+  s.view.renderFrame()
+  assert.equal(s.frames.length, 1)
+})
+
+test('renderFrame asks for a full draw after the pixel ratio changes, with the same size in device pixels', () => {
+  const s = drawn()
+  s.view.render()
+  s.flush()
+  ;(g.window as { devicePixelRatio: number }).devicePixelRatio = 2
+  s.size.width = 50
+  s.size.height = 50
+  s.view.renderFrame()
+  assert.equal(s.frames.length, 1)
+})

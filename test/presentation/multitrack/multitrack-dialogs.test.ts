@@ -366,3 +366,15 @@ test('Recording Device, the effects rack and Track Info do not open when a mix s
   assert.equal(s.opened.rack, undefined)
   assert.equal(s.multitrack.currentTrack, 0)
 })
+
+for (const [open, name] of [
+  ['openRecordDevice', 'Recording Device'],
+  ['openEffectsRack', 'the effects rack'],
+] as const) {
+  test(`opening ${name} redraws the view with that track current`, async () => {
+    const s = setup()
+    await s.dialogs[open](1)
+    assert.equal(s.multitrack.currentTrack, 1)
+    assert.ok(s.log.includes('render'), s.log.join(', '))
+  })
+}

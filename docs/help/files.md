@@ -60,11 +60,11 @@ Cool Edit Pro works in one tab at a time. A second tab says the app is open in a
 The app can stay in the other tab. The message says why:
 
 - **It's recording.** Stop the recording there, then click **Use Here** again.
-- **It's still working on something,** such as an effect, a mixdown, a script or a save to disk. A file picker or a question left open counts too. So does a script you're recording, or one you recorded and haven't added to a collection. Finish it there, then click **Use Here** again.
+- **It's still working on something,** such as an effect, a mixdown, a script or a save to disk. A file picker or the **File > Close** question left open counts too. So does a script you're recording, or one you recorded and haven't added to a collection. Finish it there, then click **Use Here** again.
 - **It's still starting.** Wait a moment, then click **Use Here** again.
 - **The app is already moving to another tab.** Use it in that tab, or click **Use Here** again after it has moved.
 - **It couldn't save its work.** The message gives the reason. See **If autosave fails** above, then click **Use Here** again.
-- **It didn't answer.** Close the other tab, then click **Use Here** again.
+- **It didn't answer.** A message left open there, such as the one **File > Delete** shows, stops it from answering. Answer it, then click **Use Here** again. If that doesn't help, close the other tab.
 - **It's taking a long time to save.** A long file can take a while, and the app moves when the save finishes. You can click **Use Here** to ask again. If it never finishes, close the other tab, which loses what it hadn't saved.
 
 If the app can't load, the message says why. Reload the page to try again, or click **Use Here** in another tab.

@@ -15,7 +15,7 @@ test('each state has its text and button', () => {
   assert.deepEqual(tabScreenView({ kind: 'asking' }), { text: 'Asking the other tab…', button: 'waiting' })
   assert.deepEqual(tabScreenView({ kind: 'saving' }), { text: 'Saving in the other tab…', button: 'waiting' })
   assert.deepEqual(tabScreenView({ kind: 'no-answer' }), {
-    text: "The other tab didn't answer. Close it, then click Use Here again.",
+    text: "The other tab didn't answer. If it has a message open, answer it, then click Use Here again. If that doesn't help, close the other tab.",
     button: 'ready',
   })
   assert.deepEqual(tabScreenView({ kind: 'loading' }), { text: 'Opening the app here…', button: 'waiting' })

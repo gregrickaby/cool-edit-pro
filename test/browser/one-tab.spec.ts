@@ -118,6 +118,26 @@ test('Use Here is refused while the other tab records', async ({ page, context }
   await check()
 })
 
+test('Use Here is refused while the other tab asks about closing a file', async ({ page, context }) => {
+  await firstVisit(page)
+  await openWav(page, 'asking.wav', buildWav(44100, 1, noise(10, 44100)))
+  await expect(page.locator('#files .file')).toHaveAttribute('title', /^0:01\.000 /)
+  const { second, check } = await secondTab(context)
+  await menu(page, 'File', /^Close(?! Session)/)
+  const question = page.getByRole('dialog', { name: 'Cool Edit Pro' })
+  await expect(question).toContainText('before closing?')
+
+  await useHere(second)
+  await expect(message(second)).toHaveText(
+    'The other tab is still working on something, or has a recorded script to add or clear. Finish it there, then click Use Here again.',
+  )
+  await question.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await useHere(second)
+  await moved(second, page)
+  await expect(second.locator('#len')).toHaveText('0:01.000')
+  await check()
+})
+
 test('Use Here is refused when the other tab cannot save', async ({ page, context }) => {
   await firstVisit(page)
   await openWav(page, 'full.wav', buildWav(44100, 1, noise(8, 44100)))

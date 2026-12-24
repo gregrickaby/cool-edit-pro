@@ -51,7 +51,10 @@ export function tabScreenView(state: TabState): TabScreenView | null {
       return { text: state.detail ? `${why} ${state.detail}` : why, button: 'ready' }
     }
     case 'no-answer':
-      return { text: "The other tab didn't answer. Close it, then click Use Here again.", button: 'ready' }
+      return {
+        text: "The other tab didn't answer. If it has a message open, answer it, then click Use Here again. If that doesn't help, close the other tab.",
+        button: 'ready',
+      }
     case 'leaving':
       return { text: 'Moving the app to another tab…', button: 'hidden' }
   }

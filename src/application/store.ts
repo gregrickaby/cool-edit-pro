@@ -3,6 +3,7 @@
 
 import { frameCount, type Audio, type SampleFormat } from '../domain/audio.ts'
 import { DEFAULT_TEMPO, parseTempo, type Tempo } from '../domain/tempo.ts'
+import { createPendingWrites, type PendingWrites } from './pending-writes.ts'
 import type { Backend, Timers } from './ports.ts'
 
 export interface FileMeta {
@@ -57,11 +58,13 @@ export class Store {
   #b: Backend
   #newId: () => string
   #now: () => number
+  #writes: PendingWrites
 
-  constructor(backend: Backend, newId: () => string, now: () => number) {
+  constructor(backend: Backend, newId: () => string, now: () => number, writes = createPendingWrites()) {
     this.#b = backend
     this.#newId = newId
     this.#now = now
+    this.#writes = writes
   }
 
   async create(name: string, audio: Audio): Promise<FileRecord> {
@@ -77,7 +80,9 @@ export class Store {
       tempo: { ...DEFAULT_TEMPO },
     }
     // The audio is stored once: Chromium limits how much one transaction can hold.
-    await this.#b.change(meta.id, () => ({ meta, samples: { sameAsRaw: true }, raw: [...audio.data] }))
+    await this.#writes.track(() =>
+      this.#b.change(meta.id, () => ({ meta, samples: { sameAsRaw: true }, raw: [...audio.data] })),
+    )
     const copy = (): Audio => ({ format: audio.format, data: audio.data.map((c) => c.slice()) })
     return { ...meta, audio: copy(), raw: copy() }
   }

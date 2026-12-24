@@ -1,6 +1,7 @@
 // DiskFiles through the File System Access API, falling back to a file input and link-click downloads.
 
 import { type AudioCodec, codecForName } from '../application/audio-codec.ts'
+import { createPendingWrites } from '../application/pending-writes.ts'
 import type { AudioEncoders, DiskFile, DiskFiles, DiskPick, DiskSaveResult } from '../application/ports.ts'
 import type { Audio } from '../domain/audio.ts'
 import { freeWavName, safeFileName } from '../domain/file-name.ts'
@@ -72,7 +73,12 @@ async function writeHandle(handle: HandleLike, bytes: ArrayBuffer): Promise<void
  * Save As writes a WAV, or Opus, M4A, FLAC or MP3 when `encoders` can, by the file's extension. Without a picker it
  * downloads the encoded file for a codec name, and a WAV for any other.
  */
-export function createDiskFiles(host: DiskHost, fallback: DiskFallback, encoders?: AudioEncoders): DiskFiles {
+export function createDiskFiles(
+  host: DiskHost,
+  fallback: DiskFallback,
+  encoders?: AudioEncoders,
+  writes = createPendingWrites(),
+): DiskFiles {
   return {
     async pick(maxBytes): Promise<DiskPick | null> {
       const show = host.showOpenFilePicker
@@ -97,7 +103,7 @@ export function createDiskFiles(host: DiskHost, fallback: DiskFallback, encoders
     },
 
     async write(file, audio) {
-      await writeHandle((file as HandleFile).handle, encodeWav(audio))
+      await writes.track(() => writeHandle((file as HandleFile).handle, encodeWav(audio)))
     },
 
     async saveAs(suggestedName, audio): Promise<DiskSaveResult | null> {
@@ -120,16 +126,18 @@ export function createDiskFiles(host: DiskHost, fallback: DiskFallback, encoders
         if (isAbort(e)) return null
         throw e
       }
-      const codec = codecForName(handle.name)
-      let data: ArrayBuffer
-      if (!codec) data = encodeWav(audio)
-      else {
-        if (!encoders || !codecs.includes(codec))
-          throw new Error(`${CODEC_NAMES[codec]} export is not supported in this browser.`)
-        const bytes = await encoders.encode(audio, codec)
-        data = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
-      }
-      await writeHandle(handle, data)
+      await writes.track(async () => {
+        const codec = codecForName(handle.name)
+        let data: ArrayBuffer
+        if (!codec) data = encodeWav(audio)
+        else {
+          if (!encoders || !codecs.includes(codec))
+            throw new Error(`${CODEC_NAMES[codec]} export is not supported in this browser.`)
+          const bytes = await encoders.encode(audio, codec)
+          data = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
+        }
+        await writeHandle(handle, data)
+      })
       const file: HandleFile = { name: handle.name, handle }
       return { kind: 'disk', file }
     },
@@ -146,15 +154,17 @@ export function createDiskFiles(host: DiskHost, fallback: DiskFallback, encoders
         if (isAbort(e)) return null
         throw e
       }
-      const taken = new Set<string>()
-      for await (const [name, entry] of dir.entries()) if (entry.kind === 'file') taken.add(name.toLowerCase())
-      for (const f of files) {
-        const audio = await f.load()
-        if (!audio) throw new Error(`“${f.name}” is gone.`)
-        const name = freeWavName(safeFileName(f.name), taken)
-        taken.add(name.toLowerCase())
-        await writeHandle(await dir.getFileHandle(name, { create: true }), encodeWav(audio))
-      }
+      await writes.track(async () => {
+        const taken = new Set<string>()
+        for await (const [name, entry] of dir.entries()) if (entry.kind === 'file') taken.add(name.toLowerCase())
+        for (const f of files) {
+          const audio = await f.load()
+          if (!audio) throw new Error(`“${f.name}” is gone.`)
+          const name = freeWavName(safeFileName(f.name), taken)
+          taken.add(name.toLowerCase())
+          await writeHandle(await dir.getFileHandle(name, { create: true }), encodeWav(audio))
+        }
+      })
       return dir.name
     },
   }

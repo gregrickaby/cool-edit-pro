@@ -1,4 +1,4 @@
-import { test } from 'node:test'
+import { test as nodeTest, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { abortable } from '../../src/application/ports.ts'
 import { processChain, type Convolver } from '../../src/domain/dsp.ts'
@@ -18,6 +18,17 @@ import {
   type ChainPort,
 } from '../../src/infrastructure/chain-protocol.ts'
 
+// A job that never settles fails its test, where the open ports would otherwise hang the run. The whole file runs in about 2 s.
+const TIMEOUT_MS = 10_000
+const test = (name: string, fn: () => Promise<void> | void) => {
+  void nodeTest(name, { timeout: TIMEOUT_MS }, fn)
+}
+const open = new Set<() => void>()
+afterEach(() => {
+  for (const close of open) close()
+  open.clear()
+})
+
 const fft: EffectStep = { effect: 'fft-filter', params: fftCurve }
 
 function channel() {
@@ -26,6 +37,7 @@ function channel() {
     port1.close()
     port2.close()
   }
+  open.add(close)
   return { page: port1 as unknown as ChainPort, worker: port2 as unknown as ChainPort, close }
 }
 
@@ -103,17 +115,85 @@ test('an error in the worker rejects with its message, and the worker is kept', 
   c.close()
 })
 
+// A client whose first connection's jobs never resolve. `reading` settles when that worker starts its job.
+function crashClient() {
+  let connections = 0
+  let started: (() => void) | undefined
+  const reading = new Promise<void>((resolve) => (started = resolve))
+  const state = { read: false }
+  const c = client(direct, (p) => {
+    const hangs = ++connections === 1
+    serveChain(p, (data) => {
+      if (!hangs) return Promise.resolve(data.map((d) => d))
+      state.read = true
+      started?.()
+      return new Promise<never>(() => {})
+    })
+  })
+  return { ...c, reading, state }
+}
+
+// Runs up to 10 microtask turns, too few for a message to be delivered.
+async function microtasksUntil(done: () => boolean) {
+  for (let turn = 0; turn < 10 && !done(); turn++) await Promise.resolve()
+  assert.ok(done())
+}
+
 test('a crashed worker rejects the running job and the next job gets a new worker', async () => {
-  let calls = 0
-  const c = client(direct, (p) =>
-    serveChain(p, (data) => (++calls === 1 ? new Promise(() => {}) : Promise.resolve(data.map((d) => d)))),
-  )
+  const c = crashClient()
   const first = c.run(job([]))
-  await new Promise((r) => setTimeout(r, 10))
+  await c.reading
   c.crashes[0]('worker died')
   await assert.rejects(first, /worker died/)
   await c.run(job([]))
   assert.equal(c.counts.connects, 2)
+  c.close()
+})
+
+test('a worker that crashes before it reads the job rejects it, and the next job gets a new worker', async () => {
+  const c = crashClient()
+  const first = c.run(job([]))
+  await microtasksUntil(() => c.crashes.length > 0)
+  c.crashes[0]('worker died')
+  assert.equal(c.state.read, false)
+  await assert.rejects(first, /worker died/)
+  await c.run(job([]))
+  assert.equal(c.counts.connects, 2)
+  c.close()
+})
+
+test('a crash with no job running gets the next job a new worker', async () => {
+  const c = client(direct)
+  await c.run(job([]))
+  c.crashes[0]('worker died')
+  await c.run(job([]))
+  assert.equal(c.counts.connects, 2)
+  c.close()
+})
+
+test('a crash rejects only the running job, and the waiting one runs on a new worker', async () => {
+  const c = crashClient()
+  const first = c.run(job([]))
+  const second = c.run(job([]))
+  const settled = Promise.all([assert.rejects(first, /worker died/), second])
+  await c.reading
+  c.crashes[0]('worker died')
+  await settled
+  assert.equal(c.counts.connects, 2)
+  c.close()
+})
+
+test('a crash from a dropped worker leaves the running job alone', async () => {
+  const c = crashClient()
+  const abort = abortable()
+  const first = c.run(job([]), abort.signal)
+  const second = c.run(job([]))
+  const settled = Promise.all([assert.rejects(first, { name: 'AbortError' }), second])
+  await c.reading
+  abort.abort()
+  await microtasksUntil(() => c.counts.connects === 2)
+  c.crashes[0]('late crash')
+  await settled
   c.close()
 })
 

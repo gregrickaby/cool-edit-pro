@@ -154,6 +154,8 @@ export async function openWav(page: Page, name: string, bytes: Uint8Array): Prom
 
 /** File > Save As, then the bytes the app wrote to `name`. */
 export async function saveAs(page: Page, name: string): Promise<Uint8Array> {
+  // An earlier save of the same name leaves the same message, so clear it to wait for this save's own.
+  await page.locator('#status').evaluate((el) => (el.textContent = ''))
   await menu(page, 'File', /^Save As/)
   await expect(page.locator('#status')).toHaveText(`Saved “${name}” to disk.`)
   const written = await page.evaluate(async (file) => {
@@ -163,6 +165,27 @@ export async function saveAs(page: Page, name: string): Promise<Uint8Array> {
   }, name)
   return new Uint8Array(written)
 }
+
+/** From now on a file written to disk stays unclosed until `window.releaseClose` is called. */
+export function holdClose() {
+  const flags = window as unknown as { heldCloses: number; releaseClose: () => void }
+  flags.heldCloses = 0
+  const released = new Promise<void>((resolve) => (flags.releaseClose = resolve))
+  const close = FileSystemWritableFileStream.prototype.close
+  FileSystemWritableFileStream.prototype.close = async function (this: FileSystemWritableFileStream) {
+    flags.heldCloses++
+    await released
+    return close.call(this)
+  }
+}
+
+/** Waits until a held file has reached its close. */
+export const closeStarted = (page: Page) =>
+  page.waitForFunction(() => (window as unknown as { heldCloses: number }).heldCloses > 0)
+
+/** Lets the held files close. */
+export const releaseClose = (page: Page) =>
+  page.evaluate(() => (window as unknown as { releaseClose: () => void }).releaseClose())
 
 /** Types a selection into the Sel fields, as "m:ss.mmm" times. */
 export async function select(page: Page, begin: string, end: string): Promise<void> {

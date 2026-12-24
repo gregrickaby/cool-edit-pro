@@ -2,14 +2,17 @@ import { rm } from 'node:fs/promises'
 import { chromium, type Page } from '@playwright/test'
 import {
   buildWav,
+  closeStarted,
   expect,
   firstDifference,
   firstVisit,
+  holdClose,
   menu,
   noise,
   openWav,
   parseWav,
   ready,
+  releaseClose,
   saveAs,
   select,
   test,
@@ -259,19 +262,6 @@ test('warns before closing the tab while a mixdown file is being created', async
   expect(errors).toEqual([])
 })
 
-/** From now on a file written to disk stays unclosed until `window.releaseClose` is called. */
-function holdClose() {
-  const flags = window as unknown as { heldCloses: number; releaseClose: () => void }
-  flags.heldCloses = 0
-  const released = new Promise<void>((resolve) => (flags.releaseClose = resolve))
-  const close = FileSystemWritableFileStream.prototype.close
-  FileSystemWritableFileStream.prototype.close = async function (this: FileSystemWritableFileStream) {
-    flags.heldCloses++
-    await released
-    return close.call(this)
-  }
-}
-
 test('warns before closing the tab while Save As is writing to disk', async ({ page }) => {
   const errors = watchErrors(page)
   await firstVisit(page)
@@ -299,12 +289,6 @@ function stubFolderPicker() {
     },
   })
 }
-
-const closeStarted = (page: Page) =>
-  page.waitForFunction(() => (window as unknown as { heldCloses: number }).heldCloses > 0)
-
-const releaseClose = (page: Page) =>
-  page.evaluate(() => (window as unknown as { releaseClose: () => void }).releaseClose())
 
 test('warns before closing the tab while Save Session As is writing to disk', async ({ page }) => {
   const errors = watchErrors(page)

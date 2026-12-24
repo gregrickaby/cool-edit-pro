@@ -150,6 +150,70 @@ test('Use Here works after the other tab closes', async ({ page, context }) => {
   await check()
 })
 
+/**
+ * While `window.holdPuts` is on, a put keeps its transaction open by asking for a record again and again. Turning it
+ * off lets the transaction commit. `window.heldPuts` counts the puts held, and `window.tabMessages` lists the kinds
+ * of the messages other tabs send.
+ */
+function holdSaves() {
+  const flags = window as unknown as { holdPuts: boolean; heldPuts: number; tabMessages: string[] }
+  Object.assign(flags, { holdPuts: false, heldPuts: 0, tabMessages: [] })
+  new BroadcastChannel('cool-edit-pro-tabs').onmessage = (e) => void flags.tabMessages.push(e.data.kind)
+  const put = IDBObjectStore.prototype.put
+  IDBObjectStore.prototype.put = function (this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
+    const request = put.call(this, value, key)
+    if (flags.holdPuts) {
+      flags.heldPuts++
+      const spin = () => {
+        if (flags.holdPuts) this.get(0).onsuccess = spin
+      }
+      spin()
+    }
+    return request
+  }
+}
+
+test('a waiting tab that closes takes its request back', async ({ page, context }) => {
+  await page.addInitScript(holdSaves)
+  await firstVisit(page)
+  await openWav(page, 'cancel.wav', buildWav(44100, 1, noise(9, 44100)))
+  const row = page.locator('#files .file')
+  await expect(row).toHaveAttribute('title', /^0:01\.000 /)
+  const { second, check } = await secondTab(context)
+  // A reload would lose the mark.
+  await page.evaluate(() => Object.assign(window, { holdPuts: true, sameLoad: true }))
+  await select(page, '0:00.200', '0:00.500')
+  await page.keyboard.press('Delete')
+  await useHere(second)
+  await expect(message(second)).toHaveText('Saving in the other tab…')
+  await page.waitForFunction(() => (window as unknown as { heldPuts: number }).heldPuts > 0)
+  await check()
+  await second.close()
+  await page.waitForFunction(() => (window as unknown as { tabMessages: string[] }).tabMessages.includes('cancel'))
+
+  await page.evaluate(() => Object.assign(window, { holdPuts: false }))
+  await expect(row).toHaveAttribute('title', /^0:00\.700 /)
+  // A second edit, saved after its delay, is well past when a handover would have reloaded the page.
+  await select(page, '0:00.100', '0:00.200')
+  await page.keyboard.press('Delete')
+  await expect(row).toHaveAttribute('title', /^0:00\.600 /)
+  expect(await page.evaluate(() => (window as unknown as { sameLoad?: boolean }).sameLoad)).toBe(true)
+  await expect(screen(page)).toBeHidden()
+})
+
+test('an app that fails to load says to reload, with the reason', async ({ page }) => {
+  // The app draws on canvases as it loads, and the entry point doesn't.
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => {
+      throw new Error('No canvas here.')
+    }
+  })
+  await page.goto('/')
+  const failed = page.getByRole('dialog', { name: 'Cool Edit Pro couldn’t load' })
+  await expect(failed.getByRole('status')).toHaveText('Reload the page to try again. No canvas here.')
+  await expect(failed.getByRole('button')).toHaveCount(0)
+})
+
 test('reloading a single tab never shows the screen', async ({ page }) => {
   await page.addInitScript(() => {
     new MutationObserver(() => {

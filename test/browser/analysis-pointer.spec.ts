@@ -2,6 +2,7 @@
 // the file, the selection a stroke leaves, and touch.
 import type { Locator, Page } from '@playwright/test'
 import {
+  allowDrawing,
   buildWav,
   expect,
   firstDifference,
@@ -9,8 +10,8 @@ import {
   menu,
   noise,
   openWav,
-  painted,
   parseWav,
+  pointIn,
   saveAs,
   test,
 } from './fixtures.ts'
@@ -23,32 +24,6 @@ async function open(page: Page, channels: number, source: number[]): Promise<voi
   await firstVisit(page)
   await openWav(page, 'draw.wav', buildWav(RATE, channels, source))
   await expect(page.locator('#files')).not.toHaveText('No files yet.')
-}
-
-/** The point the given fractions of the way across and down `target`, in page pixels. */
-async function pointIn(target: Locator, across: number, down: number) {
-  const box = (await target.boundingBox())!
-  return { x: box.x + box.width * across, y: box.y + box.height * down }
-}
-
-/** Opens Phase Analysis and turns Allow Drawing on through the plot's right-click menu. */
-async function allowDrawing(page: Page) {
-  await menu(page, 'Analyze', /^Show Phase Analysis/)
-  const dialog = page.getByRole('dialog', { name: 'Phase Analysis', exact: true })
-  // The plot is hidden from assistive technology, so it has no role to find it by.
-  const plot = dialog.locator('.dlg-ctl canvas')
-  await expect.poll(() => painted(plot)).toBe(true)
-
-  const centre = await pointIn(plot, 0.5, 0.5)
-  await page.mouse.click(centre.x, centre.y, { button: 'right' })
-  // A checked item's name starts with its check mark.
-  await page.getByRole('menuitemcheckbox', { name: /Allow Drawing$/ }).click()
-  const confirm = page.getByRole('dialog', { name: 'Power User feature', exact: true })
-  await confirm.getByRole('button', { name: 'Yes', exact: true }).click()
-  await expect(confirm).toBeHidden()
-  const draw = dialog.getByRole('button', { name: 'Draw', exact: true })
-  await expect(draw).toBeVisible()
-  return { plot, draw }
 }
 
 /** Turns drawing on and presses Draw. */
@@ -152,6 +127,39 @@ test('selects the written samples, starting at the cursor', async ({ page }) => 
   expect(firstDifference(drawn.slice(0, 8000), source.slice(0, 8000))).toBe(-1)
   expect(drawn.slice(8000, 8002)).not.toEqual(source.slice(8000, 8002))
   expect(firstDifference(drawn.slice(8080), source.slice(8080))).toBe(-1)
+})
+
+test('starts at a time still being typed in Sel begin', async ({ page }) => {
+  const source = noise(64, 2 * RATE)
+  await open(page, 2, source)
+  const plot = await startDrawing(page)
+  // No Enter: the field still has the focus when the press lands on the plot.
+  await page.locator('#sel-begin').fill('0:00.500')
+
+  await press(page, plot, 40)
+  await page.mouse.up()
+
+  await expect(page.locator('#sel-begin')).toHaveValue('0:00.500')
+  await expect(page.locator('#sel-end')).toHaveValue('0:00.505')
+  const drawn = await saved(page)
+  // Frames 4000 to 4040 of two channels are samples 8000 to 8080.
+  expect(firstDifference(drawn.slice(0, 8000), source.slice(0, 8000))).toBe(-1)
+  expect(drawn.slice(8000, 8002)).not.toEqual(source.slice(8000, 8002))
+  expect(firstDifference(drawn.slice(8080), source.slice(8080))).toBe(-1)
+})
+
+test('the undo key works right after a stroke', async ({ page }) => {
+  const source = noise(64, 2 * RATE)
+  await open(page, 2, source)
+  const plot = await startDrawing(page)
+  await page.locator('#sel-begin').fill('0:00.500')
+
+  await press(page, plot, 40)
+  await page.mouse.up()
+  await expect(page.locator('#sel-end')).toHaveValue('0:00.505')
+  await page.keyboard.press('ControlOrMeta+Z')
+
+  expect(firstDifference(await saved(page), source)).toBe(-1)
 })
 
 test('the phase plot leaves touch gestures to the app', async ({ page }) => {

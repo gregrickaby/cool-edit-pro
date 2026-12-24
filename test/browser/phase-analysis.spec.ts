@@ -1,48 +1,37 @@
 import type { Locator, Page } from '@playwright/test'
-import { buildWav, expect, firstVisit, menu, noise, openWav, painted, pixels, test } from './fixtures.ts'
+import {
+  allowDrawing,
+  buildWav,
+  expect,
+  firstVisit,
+  noise,
+  openPhaseAnalysis,
+  openWav,
+  painted,
+  pickAllowDrawing,
+  pixels,
+  test,
+} from './fixtures.ts'
 
-/** Opens a second of stereo noise and Analyze > Show Phase Analysis, then waits for the plot. */
+/** Opens a second of stereo noise and Phase Analysis. */
 async function openPlot(page: Page): Promise<{ dialog: Locator; plot: Locator }> {
   await firstVisit(page)
   await openWav(page, 'stereo.wav', buildWav(44100, 2, noise(64, 2 * 44100)))
   await expect(page.locator('#len')).toHaveText('0:01.000')
-  await menu(page, 'Analyze', /^Show Phase Analysis/)
-  const dialog = page.getByRole('dialog', { name: 'Phase Analysis', exact: true })
-  // The plot is hidden from assistive technology, so it has no role to find it by.
-  const plot = dialog.locator('.dlg-ctl canvas')
-  await expect.poll(() => painted(plot)).toBe(true)
-  return { dialog, plot }
-}
-
-/** Picks Allow Drawing from the right-click menu of `plot`. */
-async function pickAllowDrawing(page: Page, plot: Locator): Promise<void> {
-  await plot.click({ button: 'right' })
-  // A checked item's name starts with its check mark.
-  await page.getByRole('menuitemcheckbox', { name: /Allow Drawing$/ }).click()
-}
-
-/** Turns Allow Drawing on through its confirm, and returns the Draw button it shows. */
-async function allowDrawing(page: Page, dialog: Locator, plot: Locator): Promise<Locator> {
-  await pickAllowDrawing(page, plot)
-  const confirm = page.getByRole('dialog', { name: 'Power User feature', exact: true })
-  await confirm.getByRole('button', { name: 'Yes', exact: true }).click()
-  await expect(confirm).toBeHidden()
-  const draw = dialog.getByRole('button', { name: 'Draw', exact: true })
-  await expect(draw).toBeVisible()
-  return draw
+  return openPhaseAnalysis(page)
 }
 
 test('draws the same plot after Allow Drawing is turned on', async ({ page }) => {
-  const { dialog, plot } = await openPlot(page)
+  const { plot } = await openPlot(page)
   const before = await pixels(plot)
-  await allowDrawing(page, dialog, plot)
+  await allowDrawing(page)
   await expect.poll(() => pixels(plot)).toBe(before)
 })
 
 test('draws the same plot after Allow Drawing is turned off', async ({ page }) => {
-  const { dialog, plot } = await openPlot(page)
+  const { plot } = await openPlot(page)
   const before = await pixels(plot)
-  const draw = await allowDrawing(page, dialog, plot)
+  const { draw } = await allowDrawing(page)
   await pickAllowDrawing(page, plot)
   await expect(draw).toBeHidden()
   await expect.poll(() => pixels(plot)).toBe(before)

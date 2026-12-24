@@ -361,7 +361,11 @@ export function openPhaseAnalysis(o: PhaseAnalysisOptions): AnalysisWindow {
   }
   canvas.addEventListener('pointerdown', (e) => {
     if (!drawOn || strokePointer !== null || e.button !== 0 || !plotPoint(e)) return
-    if (o.source()?.channels.length !== 2 || !o.draw.begin()) return
+    if (o.source()?.channels.length !== 2) return
+    // The Sel fields apply on blur, and the cancelled mousedown would keep the focus in them.
+    const focused = document.activeElement
+    if (focused instanceof HTMLElement && !h.root.contains(focused)) focused.blur()
+    if (!o.draw.begin()) return
     strokePointer = e.pointerId
     canvas.setPointerCapture(e.pointerId)
   })

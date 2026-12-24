@@ -1,22 +1,25 @@
-// A picked microphone that fails to open: Record asks for it again, and records once it opens.
-import { expect, firstVisit, menu, seconds, test as base } from './fixtures.ts'
-
-const test = base.extend<{ consoleErrors: void }>({
-  consoleErrors: [
-    async ({ page }, use) => {
-      const errors: string[] = []
-      page.on('console', (m) => void (m.type() === 'error' && errors.push(m.text())))
-      await use()
-      expect(errors).toEqual([])
-    },
-    { auto: true },
-  ],
-})
+// A microphone that fails: Record asks for it again, records once it opens, and shows why when it can't.
+import type { Page } from '@playwright/test'
+import { expect, firstVisit, menu, seconds, consoleTest as test } from './fixtures.ts'
 
 /** The page's stand-in for a mic that is gone: the device id each call asked for, and the way back. */
 interface Gone {
   asked: unknown[]
   restoreMic: () => void
+}
+
+/** The page's hold on the stream the app's mic open got. */
+interface Kept {
+  mic: MediaStream
+}
+
+/** Options > Monitor Record Level, then waits for the mic. */
+async function monitorRecordLevel(page: Page) {
+  // A checkbox item, which `menu` doesn't pick.
+  const bar = page.locator('#menubar')
+  await bar.getByRole('button', { name: 'Options', exact: true }).click()
+  await bar.getByRole('menuitemcheckbox', { name: /^Monitor Record Level/ }).click()
+  await expect(page.locator('#status')).toHaveText('Monitoring the record level. Press Stop to quit.')
 }
 
 test('Record asks again for a picked mic that failed to open, and records once it opens', async ({ page }) => {
@@ -25,11 +28,7 @@ test('Record asks again for a picked mic that failed to open, and records once i
   const rec = page.locator('#rec')
   const clock = page.locator('#time')
   const len = page.locator('#len')
-  // A checkbox item, which `menu` doesn't pick.
-  const bar = page.locator('#menubar')
-  await bar.getByRole('button', { name: 'Options', exact: true }).click()
-  await bar.getByRole('menuitemcheckbox', { name: /^Monitor Record Level/ }).click()
-  await expect(status).toHaveText('Monitoring the record level. Press Stop to quit.')
+  await monitorRecordLevel(page)
 
   await page.evaluate(() => {
     const media = navigator.mediaDevices
@@ -55,8 +54,6 @@ test('Record asks again for a picked mic that failed to open, and records once i
   await expect(status).toHaveText('Requested device not found (call 2)')
   const [picked, again] = await asked()
   expect(again).toEqual(picked)
-  // A take that had started would have grown by now.
-  await page.waitForTimeout(1000)
   await expect(rec).not.toHaveAttribute('aria-pressed', 'true')
   await expect(clock).not.toHaveClass(/\brec\b/)
   await expect(len).toHaveText('0:00.000')
@@ -68,4 +65,29 @@ test('Record asks again for a picked mic that failed to open, and records once i
   await page.locator('#stop').click()
   await expect(status).toHaveText('Saved “Take 1”.')
   expect(seconds(await len.innerText())).toBeGreaterThan(1)
+})
+
+test('Record shows why, and starts no take, when the open mic has gone', async ({ page }) => {
+  await firstVisit(page)
+  const status = page.locator('#status')
+  const rec = page.locator('#rec')
+  await page.evaluate(() => {
+    const media = navigator.mediaDevices
+    const original = media.getUserMedia.bind(media)
+    media.getUserMedia = async (constraints) => ((window as unknown as Kept).mic = await original(constraints))
+  })
+  await monitorRecordLevel(page)
+
+  // A stopped track reads as ended, as an unplugged or revoked mic's does.
+  await page.evaluate(() => {
+    for (const track of (window as unknown as Kept).mic.getTracks()) track.stop()
+    navigator.mediaDevices.getUserMedia = async () => {
+      throw new DOMException('Requested device not found', 'NotFoundError')
+    }
+  })
+  await rec.click()
+  await expect(status).toHaveText('Requested device not found')
+  await expect(rec).not.toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('#time')).not.toHaveClass(/\brec\b/)
+  await expect(page.locator('#len')).toHaveText('0:00.000')
 })

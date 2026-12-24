@@ -1,19 +1,7 @@
 // A take recorded as a new file while the open file's edit can't be saved: stored once, not opened, and the status
 // bar says why.
 import type { Page } from '@playwright/test'
-import { buildWav, expect, firstVisit, menu, noise, openWav, ready, select, test as base } from './fixtures.ts'
-
-const test = base.extend<{ consoleErrors: void }>({
-  consoleErrors: [
-    async ({ page }, use) => {
-      const errors: string[] = []
-      page.on('console', (m) => void (m.type() === 'error' && errors.push(m.text())))
-      await use()
-      expect(errors).toEqual([])
-    },
-    { auto: true },
-  ],
-})
+import { buildWav, expect, firstVisit, menu, noise, openWav, ready, select, consoleTest as test } from './fixtures.ts'
 
 const notOpened = 'It didn’t open, because “unsaved” isn’t saved.'
 

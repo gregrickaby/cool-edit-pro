@@ -40,7 +40,9 @@ class FakeSource extends FakeNode {
 /**
  * The audio contexts made, a hold on the first worklet load, which `release` lets finish, and a hold on the mic prompt,
  * which `grant` answers and `reject` fails. `asked` lists the device id of each prompt ('' for the default), `inputs` the
- * devices listed, `stopped` counts the mic tracks stopped, and `connectThrows` makes the next mic source fail to connect.
+ * devices listed, `stopped` counts the mic tracks stopped, `tracks` holds each
+ * prompt's mic track, and `connectThrows` makes the next mic source fail to connect. `contextThrows` and
+ * `moduleRejects` fail the next audio context and worklet load.
  */
 export const audio = {
   contexts: [] as FakeContext[],
@@ -51,7 +53,10 @@ export const audio = {
   asked: [] as string[],
   inputs: [] as string[],
   connectThrows: false,
+  contextThrows: false,
+  moduleRejects: false,
   stopped: 0,
+  tracks: [] as { readyState: string }[],
 }
 
 class FakeContext {
@@ -63,11 +68,19 @@ class FakeContext {
   gains: FakeGain[] = []
   audioWorklet = {
     addModule: () =>
-      new Promise<void>((resolve) => {
+      new Promise<void>((resolve, reject) => {
+        if (audio.moduleRejects) {
+          audio.moduleRejects = false
+          return reject(new Error('The worklet did not load.'))
+        }
         audio.release = resolve
       }),
   }
   constructor(options?: { sampleRate?: number }) {
+    if (audio.contextThrows) {
+      audio.contextThrows = false
+      throw new Error('No audio context.')
+    }
     this.sampleRate = options?.sampleRate ?? 48000
     audio.contexts.push(this)
   }
@@ -117,9 +130,11 @@ export class FakeWorklet extends FakeNode {
   }
 }
 g.AudioWorkletNode = FakeWorklet
-const stream = {
-  getTracks: () => [{ stop: () => void audio.stopped++ }],
-  getAudioTracks: () => [{ getSettings: () => ({}) }],
+/** A mic stream with one live track of its own. */
+function micStream() {
+  const track = { readyState: 'live', getSettings: () => ({}), stop: () => void audio.stopped++ }
+  audio.tracks.push(track)
+  return { getTracks: () => [track], getAudioTracks: () => [track] }
 }
 Object.defineProperty(globalThis, 'navigator', {
   configurable: true,
@@ -129,6 +144,7 @@ Object.defineProperty(globalThis, 'navigator', {
       getUserMedia: (constraints: { audio: { deviceId?: { exact: string } } }) =>
         new Promise((resolve, reject) => {
           audio.prompts++
+          const stream = micStream()
           audio.asked.push(constraints.audio.deviceId?.exact ?? '')
           const rejectBefore = audio.reject
           audio.reject = (error) => {
@@ -159,8 +175,11 @@ export function transport(extra: Partial<TransportOptions> = {}): Transport {
   audio.reject = () => {}
   audio.asked = []
   audio.inputs = []
+  audio.contextThrows = false
+  audio.moduleRejects = false
   audio.connectThrows = false
   audio.stopped = 0
+  audio.tracks = []
   format.channels = 1
   format.sampleRate = 48000
   const elements: TransportElements = {

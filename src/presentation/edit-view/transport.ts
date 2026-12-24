@@ -128,6 +128,8 @@ export class Transport {
   #arming = false
   /** The mic open in flight, which a second open waits for instead of asking for the mic again. */
   #opening: Promise<void> | null = null
+  /** The device id of the last mic asked for, or '' for the default. */
+  #askedDevice = ''
   #recStart = 0
   #player: { stop: () => void } | null = null
   #source: PlaySource | null = null
@@ -197,13 +199,13 @@ export class Transport {
       return
     }
     this.#monitoring = true
-    const device = this.#deviceId
-    const ready = this.#micNode ? Promise.resolve() : this.openMic()
+    // A running take keeps its mic.
+    const ready = this.recording || this.#micOpen() ? Promise.resolve() : this.openMic()
     ready
       .then(() => this.#o.status('Monitoring the record level. Press Stop to quit.'))
       .catch((e: unknown) => {
-        // A device picked during this open is opened next, for the meters.
-        if (device === this.#deviceId) this.#monitoring = false
+        // An open already in flight is for a device picked during this one.
+        if (!this.#opening) this.#monitoring = false
         this.#o.status(errorText(e))
       })
   }
@@ -229,10 +231,12 @@ export class Transport {
 
   /**
    * Picks a recording device. An open mic, or Monitor with none open, switches to it now, or once the open in flight
-   * settles. During a take, the next Record opens it.
+   * settles. During a take, the next Record opens it. Picking the same device again retries one that failed to open
+   * while Monitor or a mic node wants it.
    */
   setDevice(id: string): void {
-    if (id === this.#deviceId) return
+    const wanted = this.#monitoring || this.#micNode
+    if (id === this.#deviceId && (this.#micOpen() || this.#opening || !wanted)) return
     this.#deviceId = id
     const reopen = async () => {
       if (this.recording) this.#micFormat = null
@@ -425,10 +429,13 @@ export class Transport {
   }
 
   async #openMic(): Promise<void> {
+    // Set here for a failure before the prompt, and again at the prompt for a device picked in between.
+    this.#askedDevice = this.#deviceId
     const format = this.#o.recordFormat(this.#mode)
     if (this.#ctx && this.#ctx.sampleRate !== format.sampleRate) this.#closeContext()
     const c = await this.#audio(format.sampleRate)
     this.#dropMic()
+    this.#askedDevice = this.#deviceId
     this.#stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         deviceId: this.#deviceId ? { exact: this.#deviceId } : undefined,
@@ -497,10 +504,16 @@ export class Transport {
     return c
   }
 
+  /** Whether a mic is open: a node, its format, and a track that hasn't ended. */
+  #micOpen(): boolean {
+    const track = this.#stream?.getAudioTracks()[0]
+    return !!this.#micNode && !!this.#micFormat && track?.readyState !== 'ended'
+  }
+
   /** Whether there is no mic open in `want`'s rate and channels. */
   #micDiffers(want: SampleFormat): boolean {
     const have = this.#micFormat
-    return !this.#micNode || !have || have.sampleRate !== want.sampleRate || have.channels !== want.channels
+    return !this.#micOpen() || have?.sampleRate !== want.sampleRate || have.channels !== want.channels
   }
 
   async #startRecording() {
@@ -512,11 +525,16 @@ export class Transport {
       const run = ++this.#recRun
       this.#arming = true
       try {
-        await this.openMic()
-        // The open waited for may have been in flight already, for another format, with a picked device's open queued
-        // behind it. Only the channels or a picked device can be put right here: a new rate needs a new audio context,
-        // which iOS resumes only inside a tap.
-        const sameRate = this.#micFormat?.sampleRate === want.sampleRate
+        try {
+          await this.openMic()
+        } catch (e) {
+          // A device picked since that open asked for its mic is still to be tried.
+          if (!this.#opening && this.#askedDevice === this.#deviceId) throw e
+        }
+        // The open waited for may have been in flight already, for another format or device, with a picked device's
+        // open queued behind it. Only the channels or a picked device can be put right here: a new rate needs a new
+        // audio context, which iOS resumes only inside a tap.
+        const sameRate = (this.#micFormat?.sampleRate ?? this.#ctx?.sampleRate) === want.sampleRate
         if (run === this.#recRun && sameRate && (this.#opening || this.#micDiffers(want))) await this.openMic()
       } finally {
         if (run === this.#recRun) this.#arming = false

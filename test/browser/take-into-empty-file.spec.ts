@@ -1,18 +1,6 @@
 // A take recorded with a new, empty file open: its own file in the Multitrack View, the empty file's in the Edit View.
 import type { Page } from '@playwright/test'
-import { expect, firstVisit, menu, parseWav, ready, saveAs, seconds, test as base } from './fixtures.ts'
-
-const test = base.extend<{ consoleErrors: void }>({
-  consoleErrors: [
-    async ({ page }, use) => {
-      const errors: string[] = []
-      page.on('console', (m) => void (m.type() === 'error' && errors.push(m.text())))
-      await use()
-      expect(errors).toEqual([])
-    },
-    { auto: true },
-  ],
-})
+import { expect, firstVisit, menu, parseWav, ready, saveAs, seconds, consoleTest as test } from './fixtures.ts'
 
 const emptyFormat = { sampleRate: 22050, bits: 32, channels: 1 }
 const takeFormat = { sampleRate: 48000, bits: 32, channels: 1 }

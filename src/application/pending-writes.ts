@@ -1,4 +1,4 @@
-// Counts the files being created in storage or written to disk, so closing the tab can warn.
+// Counts the files being created in storage or written to disk, so closing the tab can warn and Use Here is refused.
 
 export interface PendingWrites {
   /** True while any tracked write runs. */

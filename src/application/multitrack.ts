@@ -296,10 +296,10 @@ export class Multitrack {
     return { track: this.currentTrack, cursor: this.cursor }
   }
 
-  /** Whether `insert` has a track for `audio` at the cursor, told before it's converted to the session's rate. */
-  hasRoomFor(audio: Audio): boolean {
+  /** Whether `insert` has a track for `audio` at `at`, told before it's converted to the session's rate. */
+  hasRoomFor(audio: Audio, at = this.position): boolean {
     const frames = audio.data[0]?.length ?? 0
-    return this.#trackFor(conformedLength(frames, audio.format.sampleRate, this.session.sampleRate)) >= 0
+    return this.#trackFor(conformedLength(frames, audio.format.sampleRate, this.session.sampleRate), at) >= 0
   }
 
   /**

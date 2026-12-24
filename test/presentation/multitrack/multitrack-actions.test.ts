@@ -96,8 +96,8 @@ function setup(f: Fakes = {}) {
       },
       emptyTrack: () => f.emptyTrack ?? 0,
       hasRoomFor: () => true,
-      insert() {
-        inserted.push({ track: this.currentTrack, cursor: this.cursor })
+      insert(_id: string, _name: string, _audio: unknown, _converted: unknown, at?: unknown) {
+        inserted.push((at ?? { track: this.currentTrack, cursor: this.cursor }) as (typeof inserted)[number])
         return f.insertOk ?? true
       },
       record: () => Array.from({ length: f.armed ?? 1 }, () => ({})),
@@ -326,7 +326,7 @@ test('insertOpenFile reports a full session, and otherwise shows the Multitrack 
   assert.deepEqual(full.status, ['No track has room for this file.'])
   const ok = setup()
   await ok.actions.insertOpenFile()
-  assert.deepEqual(ok.log, ['stop', 'save', 'view:true'])
+  assert.deepEqual(ok.log, ['save', 'view:true'])
 })
 
 test('each converted channel gets its peaks in a task of its own, before the block shows', async () => {
@@ -366,11 +366,11 @@ test('an insert refused during a take leaves playback and the take alone', async
   assert.deepEqual(t.log, [])
 })
 
-test('an insert at the session rate stops playback before it places the block, also during a take', async () => {
+test('an insert at the session rate leaves stopping playback to showing the view, also during a take', async () => {
   for (const recording of [false, true]) {
     const t = setup({ recording })
     assert.equal(await actInsert(t), true)
-    assert.deepEqual(t.log, ['stop', 'save', 'view:true'])
+    assert.deepEqual(t.log, ['save', 'view:true'])
   }
 })
 
@@ -427,10 +427,28 @@ test('Cancel during a conversion says the insert was cancelled', async () => {
   assert.equal(t.status.at(-1), 'Insert cancelled.')
 })
 
-test('a dropped file at the session rate leaves playback alone', async () => {
-  const t = setup()
-  await t.actions.insertFileAt('a', 1, 10)
+test('an insert at the session rate with no room leaves playback alone', async () => {
+  const t = setup({ insertOk: false })
+  assert.equal(await actInsert(t), false)
   assert.ok(!t.log.includes('stop'))
+})
+
+test('a cancelled drop keeps the cursor, track and selection set during the conversion', async () => {
+  const multitrack = new Multitrack()
+  const t: ReturnType<typeof setup> = setup({
+    multitrack,
+    editAudio: () => ({ format: { sampleRate: 44100 }, data: [new Float32Array(10), new Float32Array(10)] }),
+    runConform: async (...args) => {
+      multitrack.currentTrack = 7
+      multitrack.cursor = 12345
+      multitrack.setRange(100, 200)
+      t.processing.cancel()
+      return halfSecond(...args)
+    },
+  })
+  await t.actions.insertFileAt('a', 4, 900)
+  assert.deepEqual(multitrack.position, { track: 7, cursor: 12345 })
+  assert.deepEqual(multitrack.range, { start: 100, end: 200 })
 })
 
 test('insertFileAt opens the dropped file, then inserts it on that track at that time', async () => {

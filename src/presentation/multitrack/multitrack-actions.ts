@@ -343,30 +343,40 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
     return result
   }
 
-  /** Adds the block, from `converted` when the audio was resampled for it, and shows the Multitrack View. */
+  /**
+   * Adds the block, from `converted` when the audio was resampled for it, and shows the Multitrack View, which stops
+   * playback. The block goes at `at`, or at the current track and cursor. A `drop` also moves the cursor to it.
+   */
   function placeInserted(
     id: string,
     name: string,
     audio: Audio,
     converted?: Channels,
     at?: Multitrack['position'],
+    drop?: Multitrack['position'],
   ): boolean {
     if (!multitrack.insert(id, name, audio, converted, at)) {
       setStatus(NO_ROOM)
       return false
     }
+    if (drop) multitrack.cursor = drop.cursor
     deps.scheduleSave()
     deps.showMultitrack(true)
     return true
   }
 
   /** Converts `audio` to the session's rate with the processing dialog up, then inserts it unless cancelled. */
-  async function convertAndInsert(id: string, name: string, audio: Audio): Promise<boolean> {
+  async function convertAndInsert(
+    id: string,
+    name: string,
+    audio: Audio,
+    drop?: Multitrack['position'],
+  ): Promise<boolean> {
     const release = holdSession()
     if (!release) return false
     deps.stopPlayback()
     // The keyboard reaches the Sel boxes during the conversion, so the block's place is fixed here.
-    const at = multitrack.position
+    const at = drop ?? multitrack.position
     // Closing or opening a session keeps the session object and gives it new tracks.
     const { tracks, sampleRate } = multitrack.session
     const abort = new AbortController()
@@ -395,23 +405,21 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
       deps.updateButtons()
     }
     if (abort.signal.aborted || multitrack.session.tracks !== tracks) return false
-    return placeInserted(id, name, audio, converted, at)
+    return placeInserted(id, name, audio, converted, at, drop)
   }
 
-  /** Inserts the open file. `stopSameRate` stops playback when no conversion is needed, as a converting one always does. */
-  async function insertEditFile(stopSameRate: boolean): Promise<boolean> {
+  /** Inserts the open file, at the current track and cursor, or where it was dropped. */
+  async function insertEditFile(drop?: Multitrack['position']): Promise<boolean> {
     const f = session.openFile
     if (!f) return false
     const audio = deps.editAudio()
-    if (audio.format.sampleRate === multitrack.session.sampleRate) {
-      if (stopSameRate) deps.stopPlayback()
-      return placeInserted(f.id, f.name, audio)
-    }
-    if (!multitrack.hasRoomFor(audio)) {
+    if (audio.format.sampleRate === multitrack.session.sampleRate)
+      return placeInserted(f.id, f.name, audio, undefined, drop, drop)
+    if (!multitrack.hasRoomFor(audio, drop)) {
       setStatus(NO_ROOM)
       return false
     }
-    return convertAndInsert(f.id, f.name, audio)
+    return convertAndInsert(f.id, f.name, audio, drop)
   }
 
   async function insertFileAt(id: string, track: number, frame: number) {
@@ -420,15 +428,7 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
     if (session.openFile?.id !== id) await deps.openFileById(id)
     // A mix may have started while the file opened.
     if (session.busy || session.openFile?.id !== id) return
-    const was = { track: multitrack.currentTrack, cursor: multitrack.cursor }
-    const { tracks } = multitrack.session
-    multitrack.currentTrack = track
-    multitrack.cursor = frame
-    // A session closed or opened meanwhile keeps its own cursor and track.
-    if ((await insertEditFile(false)) || multitrack.session.tracks !== tracks) return
-    multitrack.currentTrack = was.track
-    multitrack.cursor = was.cursor
-    deps.render()
+    await insertEditFile({ track, cursor: frame })
   }
 
   return {
@@ -444,7 +444,7 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
     bounceToEmptyTrack,
     saveMixdown,
     recordedIntoTracks,
-    insertOpenFile: () => insertEditFile(true),
+    insertOpenFile: () => insertEditFile(),
     insertFileAt,
   }
 }

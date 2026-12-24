@@ -3,6 +3,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { FA_ID } from '../../src/presentation/analysis/frequency-analysis-layout.ts'
 import {
+  allowDrawing,
   buildWav,
   expect,
   firstDifference,
@@ -12,6 +13,7 @@ import {
   openWav,
   painted,
   parseWav,
+  pointIn,
   saveAs,
   test,
 } from './fixtures.ts'
@@ -24,34 +26,6 @@ async function openStereo(page: Page): Promise<void> {
   await firstVisit(page)
   await openWav(page, 'stereo.wav', buildWav(44100, 2, source))
   await expect(page.locator('#len')).toHaveText('0:01.000')
-}
-
-/** The point the given fractions of the way across and down `target`, in page pixels. */
-async function pointIn(target: Locator, across: number, down: number) {
-  const box = (await target.boundingBox())!
-  return { x: box.x + box.width * across, y: box.y + box.height * down }
-}
-
-/** Opens a stereo file and Phase Analysis, then turns Allow Drawing on through the plot's right-click menu. */
-async function allowDrawing(page: Page) {
-  await openStereo(page)
-  await menu(page, 'Analyze', /^Show Phase Analysis/)
-  const dialog = page.getByRole('dialog', { name: 'Phase Analysis', exact: true })
-  // The plot is hidden from assistive technology, so it has no role to find it by.
-  const plot = dialog.locator('.dlg-ctl canvas')
-  await expect.poll(() => painted(plot)).toBe(true)
-
-  // A click at the plot's place, whichever element takes it, so this works whether or not the plot does.
-  const centre = await pointIn(plot, 0.5, 0.5)
-  await page.mouse.click(centre.x, centre.y, { button: 'right' })
-  // A checked item's name starts with its check mark.
-  await page.getByRole('menuitemcheckbox', { name: /Allow Drawing$/ }).click()
-  const confirm = page.getByRole('dialog', { name: 'Power User feature', exact: true })
-  await confirm.getByRole('button', { name: 'Yes', exact: true }).click()
-  await expect(confirm).toBeHidden()
-  const draw = dialog.getByRole('button', { name: 'Draw', exact: true })
-  await expect(draw).toBeEnabled()
-  return { plot, draw }
 }
 
 /** Presses Draw and waits for it to stay down. */
@@ -86,6 +60,7 @@ async function savedDifference(page: Page): Promise<number> {
 }
 
 test('a drag across the phase plot with Draw pressed changes the file in one undo step', async ({ page }) => {
+  await openStereo(page)
   const { plot, draw } = await allowDrawing(page)
   await pressDraw(draw)
   await expectUndo(page, false)
@@ -99,6 +74,7 @@ test('a drag across the phase plot with Draw pressed changes the file in one und
 })
 
 test('undo after drawing on the phase plot restores the samples', async ({ page }) => {
+  await openStereo(page)
   const { plot, draw } = await allowDrawing(page)
   await pressDraw(draw)
 
@@ -110,7 +86,9 @@ test('undo after drawing on the phase plot restores the samples', async ({ page 
 })
 
 test('a drag across the phase plot without Draw pressed leaves the file alone', async ({ page }) => {
+  await openStereo(page)
   const { plot, draw } = await allowDrawing(page)
+  await expect(draw).toBeEnabled()
   await expect(draw).not.toHaveAttribute('aria-pressed', 'true')
 
   await dragAcross(page, plot)

@@ -148,7 +148,7 @@ test('starts at a time still being typed in Sel begin', async ({ page }) => {
   expect(firstDifference(drawn.slice(8080), source.slice(8080))).toBe(-1)
 })
 
-test('the undo key works right after a stroke', async ({ page }) => {
+test('the undo key works after a stroke that took the focus from a Sel field', async ({ page }) => {
   const source = noise(64, 2 * RATE)
   await open(page, 2, source)
   const plot = await startDrawing(page)

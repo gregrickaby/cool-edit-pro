@@ -148,6 +148,8 @@ export class Store {
  * Debounced save: waits `delayMs` after the last schedule, then saves the latest value. A failed save leaves the value
  * waiting, unless a newer one was scheduled, and the next flush tries again and rejects with the error if it fails.
  * `pending` is true while a value waits or a save runs, so it is false only once nothing is left unsaved.
+ * While a save runs, at most one more waits behind it. It saves the latest value when it starts, and every flush made
+ * while it waits settles with it. `cancel` drops it, which resolves those flushes with nothing saved.
  * `on.saved` runs after each save that succeeds, unless `save` resolved false because it wrote nothing. `on.failed`
  * runs after each failed save that leaves its value waiting to be tried again, so not for one that a newer save or
  * `cancel` has overtaken.
@@ -161,30 +163,30 @@ export function autosaver<T>(
   let timer: unknown
   let latest: T
   let waiting = false
-  let saving = 0
-  let runs = 0
-  let running: Promise<void> = Promise.resolve()
+  let cancels = 0
+  let running: Promise<void> | undefined
+  let next: Promise<void> | undefined
 
-  const run = () => {
+  const stopTimer = () => {
     timers.clear(timer)
     timer = undefined
-    if (!waiting) return running
+  }
+  const start = () => {
+    stopTimer()
     waiting = false
-    saving++
     const value = latest
-    const mine = ++runs
-    running = running
-      .catch(() => undefined)
+    const cancelsAtStart = cancels
+    running = Promise.resolve()
       .then(() => save(value))
       .then(
         (wrote) => {
-          saving--
+          running = undefined
           if (wrote !== false) on.saved?.()
           return undefined
         },
         (e: unknown) => {
-          saving--
-          if (mine === runs) {
+          running = undefined
+          if (!next && cancels === cancelsAtStart) {
             waiting = true
             on.failed?.(e)
           }
@@ -193,27 +195,45 @@ export function autosaver<T>(
       )
     return running
   }
+  const startAfter = (current: Promise<void>) => {
+    const queued: Promise<void> = current
+      .catch(() => undefined)
+      .then(() => {
+        // `cancel` dropped this one.
+        if (next !== queued) return undefined
+        next = undefined
+        return start()
+      })
+    return queued
+  }
+  const run = () => {
+    stopTimer()
+    if (next) return next
+    if (!waiting) return running ?? Promise.resolve()
+    if (!running) return start()
+    return (next = startAfter(running))
+  }
   const onTimer = () => void run().catch(() => undefined)
 
   return {
     get pending() {
-      return waiting || saving > 0
+      return waiting || running !== undefined || next !== undefined
     },
     schedule(value: T) {
       latest = value
       waiting = true
-      timers.clear(timer)
+      stopTimer()
       timer = timers.set(onTimer, delayMs)
     },
     flush: run,
-    /** Drops the waiting value and waits for a save already running, without trying it again. */
+    /** Drops the waiting value and save, and waits for a save already running, without trying it again. */
     async cancel(): Promise<void> {
-      timers.clear(timer)
-      timer = undefined
+      stopTimer()
       waiting = false
-      runs++
-      // The dropped save's failure goes with it, or every later flush with nothing waiting would reject with it.
-      running = running.catch(() => undefined)
+      next = undefined
+      cancels++
+      // The dropped save's failure goes with it, so a flush made meanwhile with nothing waiting doesn't reject.
+      running = running?.catch(() => undefined)
       await running
     },
   }

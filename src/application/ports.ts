@@ -155,6 +155,18 @@ export interface Timers {
   clear(handle: unknown): void
 }
 
+/** A lock that one tab holds until its page is gone. */
+export interface TabLock {
+  /** Waits in line for the lock. Resolves true once held, or false if `signal` aborts first. Rejects if the browser refuses locks. */
+  take(signal: AbortSignalLike): Promise<boolean>
+}
+
+/** Messages between the app's tabs. A tab doesn't get its own. */
+export interface TabChannel {
+  post(message: unknown): void
+  onMessage(fn: (message: unknown) => void): void
+}
+
 /** Saved presets and favorites, keyed by id. */
 export interface PresetBackend {
   presets: KV<StoredPreset>

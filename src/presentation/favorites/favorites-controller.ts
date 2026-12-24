@@ -17,8 +17,8 @@ export interface FavoritesDeps {
   closeMenus: () => void
   /** Replaces the list in the pop-up of the top menu named `name`, as `fillMenuList` does for the menu bar. */
   fillMenuList: (name: string, items: readonly MenuListItem[], empty: string, keep?: number) => void
-  /** Opens the dialog; main.ts binds the library into it. */
-  openFavorites: (options: Omit<FavoritesOptions, 'library'>) => ReturnType<typeof openFavorites>
+  /** Opens the dialog; main.ts binds the library and the import into it. */
+  openFavorites: (options: Omit<FavoritesOptions, 'library' | 'importText'>) => ReturnType<typeof openFavorites>
 }
 
 export interface Favorites {

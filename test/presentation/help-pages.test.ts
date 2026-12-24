@@ -83,6 +83,7 @@ test('the Settings, Edit Favorites, Effects Rack and Loop Duplicate Help buttons
       () =>
         openFavorites({
           library,
+          importText: async () => ({ added: 0, skipped: 0 }),
           changed: async () => {},
           canRun: () => false,
           run: () => {},

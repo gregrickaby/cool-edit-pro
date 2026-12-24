@@ -42,7 +42,7 @@ test('the bundle has an entry point for every script the pages load by URL', () 
     match(read('public/index.html'), /<script type="module" src="([^"]+)"/, 'the page script'),
     match(read('src/main.ts'), /workletUrl: '([^']+)'/, 'the worklet URL'),
     'dist/' + match(read('tools/build-help.ts'), /src="\.\.\/dist\/([^"]+)"/, 'the help search script'),
-    // The worker URL resolves from the bundled main.js at the root of dist/.
+    // The worker URL resolves from the bundled start.js at the root of dist/.
     'dist/' +
       match(
         read('src/infrastructure/worker-chain.ts'),

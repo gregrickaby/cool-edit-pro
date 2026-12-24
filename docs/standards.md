@@ -13,7 +13,7 @@ The code is split into four layers. Each layer imports only from the layers belo
 | Domain | `src/domain/` | The audio model and its rules: buffers, edits, selection, undo, effects, presets | nothing outside domain |
 | Infrastructure | `src/infrastructure/` | Port implementations: IndexedDB, Web Audio, the recorder worklet, the WAV codec, file download and upload | application (port types), domain |
 
-- `src/main.ts` is the composition root. It creates the infrastructure objects, passes them to the application layer, and starts the presentation layer. It's the only file that imports from every layer.
+- `src/main.ts` is the composition root. It creates the infrastructure objects, passes them to the application layer, and starts the presentation layer. `src/start.ts`, the entry point, does the same for the one-tab lock and loads `main.ts` only in the tab that holds it. Only these two files import from every layer.
 - Domain and application code never touch the DOM or a browser API. They're pure TypeScript that runs in Node, so every rule in them can be tested.
 - Infrastructure sits behind ports. The application layer defines an interface, such as `FileStore` or `Convolver`. Infrastructure implements it for the browser, and tests pass a fake, such as `memoryBackend()` or `directConvolve`.
 - Presentation calls use cases. It doesn't change domain objects directly, and it never imports from infrastructure.

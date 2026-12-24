@@ -51,6 +51,26 @@ A message says when your latest work couldn't be saved in this browser, often be
 - To free space, close files you don't need. Closing removes a file and its raw recording from this browser. In the **Files** tab, Cmd-click (Ctrl-click on Windows and Linux) to add a file to the selection or take it out, without opening it. Select only the files you don't need, not the open file. Then click **Close File**, and answer **Yes** to save the files to your disk first, or **No** to remove them.
 - The app tries again after your next edit. The status bar says when autosave is working again.
 
+## One tab at a time
+
+Cool Edit Pro works in one tab at a time. A second tab says the app is open in another tab, and shows a **Use Here** button.
+
+**Use Here** saves your work in the other tab, then moves the app to the tab you're on. The other tab shows the message instead. The undo history and the clipboard are lost.
+
+The app can stay in the other tab. The message says why:
+
+- **It's recording.** Stop the recording there, then click **Use Here** again.
+- **It's still working on something,** such as an effect, a mixdown, a script or a save to disk. So does the **File > Close** question, or a file picker from **File > Open**, **File > Open Session** or a save command. A script you're recording, or haven't yet added to a collection, counts too. Finish it there, then click **Use Here** again.
+- **It's still starting.** Wait a moment, then click **Use Here** again.
+- **The app is already moving to another tab.** Use it in that tab, or click **Use Here** again after it has moved.
+- **It couldn't save its work.** The message gives the reason. See **If autosave fails** above, then click **Use Here** again.
+- **It didn't answer.** A message left open there, such as the one **File > Delete** shows, stops it from answering. Answer it, then click **Use Here** again. If that doesn't help, close the other tab and click **Use Here** again.
+- **It's taking a long time to save.** A long file can take a while, and the app moves when the save finishes. You can click **Use Here** to ask again. If it never finishes, close the other tab, which loses what it hadn't saved.
+
+If the app can't load, the message says why. Reload the page to try again, or click **Use Here** in another tab.
+
+Some browsers can't tell whether another tab is open. In those, don't work in two tabs at once, since one can overwrite the other's work.
+
 ## Where files are kept
 
 - Files stay in this browser, on this site only. A file saved on `localhost` doesn't show on the hosted site.

@@ -19,6 +19,8 @@ import {
 
 export interface FavoritesOptions {
   library: PresetLibrary
+  /** Imports a preset file's text into the library. */
+  importText: PresetLibrary['importText']
   /** Redraws the Favorites tab after a change. */
   changed: () => Promise<void>
   /** True when a favorite can run now: there's audio and nothing else is processing. */
@@ -120,7 +122,7 @@ export function openFavorites(o: FavoritesOptions): DialogHandle {
       .then((file) => {
         if (!file) return
         return change(async () => {
-          const { added, skipped } = await o.library.importText(new TextDecoder().decode(file.bytes))
+          const { added, skipped } = await o.importText(new TextDecoder().decode(file.bytes))
           o.status(`Imported ${added} from “${file.name}”${skipped ? `, skipped ${skipped} already saved` : ''}.`)
         }, keepId)
       })

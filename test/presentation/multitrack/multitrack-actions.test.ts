@@ -278,6 +278,25 @@ test('a take is placed on the armed tracks', async () => {
   assert.ok(t.log.includes('buttons'), 'Undo turns on')
 })
 
+test('a stored take goes on the armed tracks and says why it did not open', async () => {
+  const stored = { kind: 'stored', id: 'b', name: 'Take 2', audio: {}, reason: '“A” isn’t saved.' }
+  const t = setup({ created: stored })
+  const result = await t.actions.recordedIntoTracks([])
+  assert.deepEqual(result, stored)
+  assert.deepEqual(t.status, ['Recorded “Take 2” into the armed tracks. It didn’t open, because “A” isn’t saved.'])
+  assert.ok(!t.log.includes('opened'))
+  assert.ok(t.log.includes('save'))
+})
+
+test('a stored take with no armed track is saved and says why it did not open', async () => {
+  const stored = { kind: 'stored', id: 'b', name: 'Take 2', audio: {}, reason: '“A” isn’t saved.' }
+  const t = setup({ armed: 0, created: stored })
+  await t.actions.recordedIntoTracks([])
+  assert.deepEqual(t.status, ['Saved “Take 2”. No track is armed. It didn’t open, because “A” isn’t saved.'])
+  assert.ok(!t.log.includes('opened'))
+  assert.ok(!t.log.includes('save'))
+})
+
 test('a take that is not the open file still goes on the armed tracks', async () => {
   const t = setup({ openInstead: 'b' })
   await t.actions.recordedIntoTracks([])

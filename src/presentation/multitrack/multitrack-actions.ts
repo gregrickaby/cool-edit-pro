@@ -4,7 +4,8 @@
 import type { MixRunner } from '../../application/ports.ts'
 import type { SessionDisk } from '../../application/session-files.ts'
 import type { Multitrack } from '../../application/multitrack.ts'
-import type { Session } from '../../application/session.ts'
+import type { RecordResult, Session } from '../../application/session.ts'
+import { notOpenedMessage } from '../../application/take-recovery.ts'
 import type { Audio, Channels } from '../../domain/audio.ts'
 import { tracksInMix } from '../../domain/multitrack.ts'
 import type { CrossfadeKind } from '../../domain/multitrack-crossfade.ts'
@@ -87,7 +88,7 @@ export interface MultitrackActions {
   /** Save Mixdown As: downloads the whole session mixed to a stereo 32-bit float WAV. */
   saveMixdown: () => Promise<void>
   /** Saves a take recorded in the Multitrack View as a new file and places it at the cursor on every armed track. */
-  recordedIntoTracks: (chunks: readonly Channels[]) => Promise<void>
+  recordedIntoTracks: (chunks: readonly Channels[]) => Promise<RecordResult>
   insertOpenFile: () => void
   /** A file dropped from the Files tab: opens it, then inserts it on `track` at `frame`. */
   insertFileAt: (id: string, track: number, frame: number) => Promise<void>
@@ -306,17 +307,22 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
     )
   }
 
-  async function recordedIntoTracks(chunks: readonly Channels[]) {
+  async function recordedIntoTracks(chunks: readonly Channels[]): Promise<RecordResult> {
     const result = await session.finishRecording(chunks, 'new')
-    if (result.kind !== 'created') return
+    if (result.kind !== 'created' && result.kind !== 'stored') return result
     const { id, name, audio } = result
     if (session.openId === id) deps.fileOpened()
-    if (multitrack.record(id, name, audio).length === 0) return setStatus(`Saved “${name}”. No track is armed.`)
+    const why = result.kind === 'stored' ? ` ${notOpenedMessage(result.reason)}` : ''
+    if (multitrack.record(id, name, audio).length === 0) {
+      setStatus(`Saved “${name}”. No track is armed.${why}`)
+      return result
+    }
     deps.scheduleSave()
     deps.render()
     deps.updateTrackControls()
     deps.updateButtons()
-    setStatus(`Recorded “${name}” into the armed tracks.`)
+    setStatus(`Recorded “${name}” into the armed tracks.${why}`)
+    return result
   }
 
   function insertOpenFile(): boolean {

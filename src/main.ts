@@ -9,7 +9,7 @@ import { actionEntry, effectEntry, toRecorderState, type WaveFrames } from './ap
 import { ScriptRecorder, type RecordedEntry } from './application/script-recorder.ts'
 import { ScriptStore } from './application/script-store.ts'
 import { Session } from './application/session.ts'
-import { recoveryStatus, takeErrorMessage, TakeSaver } from './application/take-recovery.ts'
+import { notOpenedMessage, recoveryStatus, takeErrorMessage, TakeSaver } from './application/take-recovery.ts'
 import { autosaver, Store } from './application/store.ts'
 import { runningApp, scriptsBusy, Work } from './application/running-app.ts'
 import type { Timers } from './application/ports.ts'
@@ -367,7 +367,8 @@ const transport = new Transport({
   level: (peaks, source) => bars.pushLevel(peaks, source),
   recorded: async (chunks, mode) => {
     if (takeToMultitrack) {
-      return takeSaver.settle(() => session.storeTake(() => multitrackActions.recordedIntoTracks(chunks)))
+      await takeSaver.settle(() => session.storeTake(() => multitrackActions.recordedIntoTracks(chunks)))
+      return
     }
     const result = await takeSaver.settle(() => session.storeTake(() => session.finishRecording(chunks, mode)))
     if (result.kind === 'inserted')
@@ -379,6 +380,8 @@ const transport = new Transport({
     if (result.kind === 'created') {
       fileOpened()
       setStatus(`Saved “${result.name}”.`)
+    } else if (result.kind === 'stored') {
+      setStatus(`Saved “${result.name}”. ${notOpenedMessage(result.reason)}`)
     }
     render()
   },

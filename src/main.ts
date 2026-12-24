@@ -1117,7 +1117,7 @@ document.addEventListener('visibilitychange', () => {
 /** What the tab handover asks of the running app. */
 export const app = runningApp({
   recording: () => transport.recording || transport.arming,
-  busy: () => session.busy || scriptsBusy(scriptRecorder, scriptsSession) || commands.running,
+  busy: () => session.busy || scriptsBusy(scriptRecorder, scriptsSession) || commands.running || writes.pending,
   savers: [
     { pending: () => session.savePending, flush: () => session.flush() },
     { pending: () => multitrackSaver.pending, flush: () => multitrackSaver.flush() },

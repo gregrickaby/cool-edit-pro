@@ -1,7 +1,5 @@
 // Counts the files being created in storage or written to disk, so closing the tab can warn.
 
-import { Work } from './running-app.ts'
-
 export interface PendingWrites {
   /** True while any tracked write runs. */
   readonly pending: boolean
@@ -10,12 +8,18 @@ export interface PendingWrites {
 }
 
 export function createPendingWrites(): PendingWrites {
-  const writes = new Work()
+  let count = 0
   return {
     get pending() {
-      return writes.running
+      return count > 0
     },
-    // `work` starts in a later microtask, so it is counted before any of it runs, and a throw becomes a rejection.
-    track: <T>(work: () => Promise<T>) => writes.track(Promise.resolve().then(work)),
+    async track<T>(work: () => Promise<T>) {
+      count++
+      try {
+        return await work()
+      } finally {
+        count--
+      }
+    },
   }
 }

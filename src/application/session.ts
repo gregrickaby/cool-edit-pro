@@ -46,6 +46,8 @@ export type RecordResult =
   | { kind: 'inserted'; lengthSamples: number }
   | { kind: 'filled'; name: string; lengthSamples: number }
   | { kind: 'created'; name: string; id: string; audio: Audio }
+  /** The take is saved and listed, but the open file couldn't be saved, so the take didn't open. `reason` is the `UnsavedFileError` message. */
+  | { kind: 'stored'; name: string; id: string; audio: Audio; reason: string }
 
 /** The format to record at: into an open file it matches the file, as in Cool Edit. A new take uses the default. */
 export function recordFormatFor(
@@ -96,7 +98,7 @@ type TakeTarget =
 
 /**
  * The open file's pending edit couldn't be saved, so no other file was opened. A new file already stored by then, such
- * as a finished take, stays listed. `cause` says why.
+ * as a finished take, stays listed and `finishRecording` returns it as `stored`. `cause` says why.
  */
 export class UnsavedFileError extends Error {
   constructor(name: string, cause: unknown) {
@@ -206,12 +208,17 @@ export class Session {
 
   /**
    * Opens a saved file, after any effect still running. Returns false if it no longer exists, or while an insert take
-   * records.
+   * records. An edit made to the open file while `id` is read is saved, and `id` read again, before it loads. Throws
+   * `UnsavedFileError` when a save fails.
    */
   async open(id: string): Promise<boolean> {
     if (this.recordingTake) return false
-    await this.#saveOpen()
-    const rec = await this.#d.store.get(id)
+    let rec
+    // The saver holds one edit, so a late one is saved before `id` loads, where the next edit would replace it.
+    do {
+      await this.#saveOpen()
+      rec = await this.#d.store.get(id)
+    } while (this.#saver.pending)
     // A take can start during the awaits above.
     if (!rec || this.recordingTake) return false
     this.openId = id
@@ -237,17 +244,22 @@ export class Session {
     if (this.recordingTake) throw new Error('Stop recording first.')
   }
 
-  /** Stores audio as a new file, then opens it, or only lists it when it can't open. */
+  /** Stores audio as a new file and opens it. */
   async #store(name: string, audio: Audio): Promise<FileMeta> {
     const rec = await this.#d.store.create(name, audio)
+    await this.#openStored(rec.id)
+    return rec
+  }
+
+  /** Opens a file just stored, or only lists it when it can't open. */
+  async #openStored(id: string): Promise<void> {
     try {
-      if (!(await this.open(rec.id))) await this.refresh()
+      if (!(await this.open(id))) await this.refresh()
     } catch (e) {
       // A failed list read must not take the place of the error from `open`.
       await this.refresh().catch(() => undefined)
       throw e
     }
-    return rec
   }
 
   /** Saves audio as a new file and lists it, leaving the open file open. Returns the new file's id. */
@@ -420,7 +432,8 @@ export class Session {
   /**
    * Inserts recorded blocks (one array per channel each) into the open file, or saves them as a new take, where
    * `startTake` fixed it, or where `mode` puts it now when no take was started. A new take's result has the stored
-   * file's id and the take's audio, whichever file is open by then.
+   * file's id and the take's audio, whichever file is open by then. When the open file's edit can't be saved, the take
+   * is stored and listed and the result is `stored` with the reason it didn't open.
    */
   async finishRecording(chunks: readonly Channels[], mode: RecordMode): Promise<RecordResult> {
     const take = this.#take ?? this.#target(mode)
@@ -437,22 +450,32 @@ export class Session {
     const name = nextTakeName(this.files)
     // Stored before the open file is saved: a take is kept even when that save fails.
     const audio = { format: take.format, data }
-    const { id } = await this.#store(name, audio)
-    return { kind: 'created', name, id, audio }
+    const rec = await this.#d.store.create(name, audio)
+    try {
+      await this.#openStored(rec.id)
+    } catch (e) {
+      if (e instanceof UnsavedFileError) return { kind: 'stored', name, id: rec.id, audio, reason: e.message }
+      throw e
+    }
+    return { kind: 'created', name, id: rec.id, audio }
   }
 
   /**
-   * Runs `finish`, which puts a recorded take into a file, and resolves once that file is stored. Rejects when the
-   * write fails, or when the file was deleted elsewhere, which `save` passes over in silence.
+   * Runs `finish`, which puts a recorded take into a file, and resolves once that file is stored. A new take, `created`
+   * or `stored`, is stored already. Other results flush the open file, and reject when that save fails. Rejects when the
+   * file holding the take was deleted elsewhere.
    */
-  async storeTake<T>(finish: () => Promise<T>): Promise<T> {
+  async storeTake(finish: () => Promise<RecordResult>): Promise<RecordResult> {
     const result = await finish()
-    const id = this.openId
+    const newTake = result.kind === 'created' || result.kind === 'stored'
+    const id = newTake ? result.id : this.openId
     // A take put into an open file is only autosaved later.
-    await this.flush()
+    if (!newTake) await this.flush()
     if (id && !(await this.#d.store.has(id))) {
       throw new Error(
-        'The file this take went into was deleted. To keep the take, before you reload: Edit > Select Entire Wave, Edit > Copy, File > New at the same sample rate, Edit > Paste.',
+        newTake && this.openId !== result.id
+          ? `The take “${result.name}” was deleted before it finished saving.`
+          : 'The file this take went into was deleted. To keep the take, before you reload: Edit > Select Entire Wave, Edit > Copy, File > New at the same sample rate, Edit > Paste.',
       )
     }
     return result

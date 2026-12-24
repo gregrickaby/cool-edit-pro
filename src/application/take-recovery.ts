@@ -185,6 +185,11 @@ export function takeErrorMessage(e: unknown, stage: 'write' | 'remove'): string 
     : `The take is saved, but its recovery copy could not be removed, so it may come back as a duplicate on the next load: ${errorText(e)}`
 }
 
+/** Why a stored take did not open, after the status that says it was saved. */
+export function notOpenedMessage(reason: string): string {
+  return `It didn’t open, because ${reason.replace(/\.$/, '')}.`
+}
+
 /** What to tell the user after `recoverTakes`, or '' when it found nothing. `reason` is why the first one failed. */
 export function recoveryMessage({ names, failed }: RecoverResult, reason?: string): string {
   const quoted = names.map((name) => `“${name}”`).join(', ')

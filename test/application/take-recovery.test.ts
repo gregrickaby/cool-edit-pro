@@ -5,6 +5,7 @@ import type { TakeBackend, TakeLocks } from '../../src/application/ports.ts'
 import { Session } from '../../src/application/session.ts'
 import { Store } from '../../src/application/store.ts'
 import {
+  notOpenedMessage,
   recoverTakes,
   recoveryMessage,
   recoveryStatus,
@@ -326,6 +327,11 @@ test('a failed remove after a save is told apart from a failed write', async () 
     takeErrorMessage(new Error('broken'), 'remove'),
     'The take is saved, but its recovery copy could not be removed, so it may come back as a duplicate on the next load: broken',
   )
+})
+
+test('a stored take that did not open gives the reason with one period', () => {
+  assert.equal(notOpenedMessage('“A” isn’t saved.'), 'It didn’t open, because “A” isn’t saved.')
+  assert.equal(notOpenedMessage('“A” isn’t saved'), 'It didn’t open, because “A” isn’t saved.')
 })
 
 test('the recovery status gives the reason for the first failure', async () => {

@@ -35,6 +35,7 @@ export interface MultitrackActionsDeps {
     | 'record'
     | 'currentTrack'
     | 'cursor'
+    | 'position'
   >
   session: Pick<Session, 'create' | 'finishRecording' | 'openFile' | 'openId' | 'files' | 'busy' | 'hold'>
   sessionDisk: Pick<SessionDisk, 'open' | 'save'>
@@ -343,8 +344,14 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
   }
 
   /** Adds the block, from `converted` when the audio was resampled for it, and shows the Multitrack View. */
-  function placeInserted(id: string, name: string, audio: Audio, converted?: Channels): boolean {
-    if (!multitrack.insert(id, name, audio, converted)) {
+  function placeInserted(
+    id: string,
+    name: string,
+    audio: Audio,
+    converted?: Channels,
+    at?: Multitrack['position'],
+  ): boolean {
+    if (!multitrack.insert(id, name, audio, converted, at)) {
       setStatus(NO_ROOM)
       return false
     }
@@ -357,12 +364,16 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
   async function convertAndInsert(id: string, name: string, audio: Audio): Promise<boolean> {
     const release = holdSession()
     if (!release) return false
+    deps.stopPlayback()
+    // The keyboard reaches the Sel boxes during the conversion, so the block's place is fixed here.
+    const at = multitrack.position
     // Closing or opening a session keeps the session object and gives it new tracks.
     const { tracks, sampleRate } = multitrack.session
     const abort = new AbortController()
     const dialog = deps.openProcessing('Insert in Multitrack', () => {
       abort.abort()
       dialog.close()
+      setStatus('Insert cancelled.')
     })
     let converted: Channels
     try {
@@ -384,14 +395,18 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
       deps.updateButtons()
     }
     if (abort.signal.aborted || multitrack.session.tracks !== tracks) return false
-    return placeInserted(id, name, audio, converted)
+    return placeInserted(id, name, audio, converted, at)
   }
 
-  async function insertOpenFile(): Promise<boolean> {
+  /** Inserts the open file. `stopSameRate` stops playback when no conversion is needed, as a converting one always does. */
+  async function insertEditFile(stopSameRate: boolean): Promise<boolean> {
     const f = session.openFile
     if (!f) return false
     const audio = deps.editAudio()
-    if (audio.format.sampleRate === multitrack.session.sampleRate) return placeInserted(f.id, f.name, audio)
+    if (audio.format.sampleRate === multitrack.session.sampleRate) {
+      if (stopSameRate) deps.stopPlayback()
+      return placeInserted(f.id, f.name, audio)
+    }
     if (!multitrack.hasRoomFor(audio)) {
       setStatus(NO_ROOM)
       return false
@@ -410,7 +425,7 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
     multitrack.currentTrack = track
     multitrack.cursor = frame
     // A session closed or opened meanwhile keeps its own cursor and track.
-    if ((await insertOpenFile()) || multitrack.session.tracks !== tracks) return
+    if ((await insertEditFile(false)) || multitrack.session.tracks !== tracks) return
     multitrack.currentTrack = was.track
     multitrack.cursor = was.cursor
     deps.render()
@@ -429,7 +444,7 @@ export function createMultitrackActions(deps: MultitrackActionsDeps): Multitrack
     bounceToEmptyTrack,
     saveMixdown,
     recordedIntoTracks,
-    insertOpenFile,
+    insertOpenFile: () => insertEditFile(true),
     insertFileAt,
   }
 }

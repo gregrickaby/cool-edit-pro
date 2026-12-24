@@ -286,9 +286,14 @@ export class Multitrack {
     return this.#sources.get(id)?.name ?? ''
   }
 
-  /** The track a block of `length` frames at the cursor goes on, or -1 for an empty one or when none has room. */
-  #trackFor(length: number): number {
-    return length === 0 ? -1 : freeTrack(this.session, this.currentTrack, this.cursor, length)
+  /** The track a block of `length` frames at `at` goes on, or -1 for an empty one or when none has room. */
+  #trackFor(length: number, at: { track: number; cursor: number } = this.position): number {
+    return length === 0 ? -1 : freeTrack(this.session, at.track, at.cursor, length)
+  }
+
+  /** The current track and cursor, to `insert` at later. */
+  get position(): { track: number; cursor: number } {
+    return { track: this.currentTrack, cursor: this.cursor }
   }
 
   /** Whether `insert` has a track for `audio` at the cursor, told before it's converted to the session's rate. */
@@ -301,18 +306,19 @@ export class Multitrack {
    * Places a copy of the whole of `audio` at the cursor, on the current track or the next one down with room, makes that track
    * current and selects the new block. Each insert keeps its own copy, so a file inserted again after an edit leaves
    * the earlier blocks as they were. Returns null for empty audio or when no track has room. `converted` is `audio`
-   * already at the session's rate, which the store takes over without copying.
+   * already at the session's rate, which the store takes over without copying. `at` places the block at that track and
+   * frame in place of the current ones.
    */
-  insert(id: string, name: string, audio: Audio, converted?: Channels): BlockRef | null {
+  insert(id: string, name: string, audio: Audio, converted?: Channels, at = this.position): BlockRef | null {
     const conformed = converted ?? conformSource(audio, this.session.sampleRate)
     const data = conformed === audio.data ? conformed.map((c) => c.slice()) : conformed
     const length = data[0]?.length ?? 0
-    const track = this.#trackFor(length)
+    const track = this.#trackFor(length, at)
     if (track < 0) return null
     let key = id
     for (let n = 2; this.#sources.has(key); n++) key = `${id}#${n}`
     this.#sources.set(key, { name, data })
-    const b = createBlock(key, this.cursor, length)
+    const b = createBlock(key, at.cursor, length)
     const blocks = this.session.tracks[track].blocks
     blocks.push(b)
     this.currentTrack = track

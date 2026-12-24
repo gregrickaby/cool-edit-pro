@@ -8,7 +8,7 @@ import { hasPyramid } from '../../../src/presentation/edit-view/peak-pyramid.ts'
 import { Multitrack } from '../../../src/application/multitrack.ts'
 import type { ConformRunner, MixRunner } from '../../../src/application/ports.ts'
 import type { ActionName, ActionState } from '../../../src/application/actions.ts'
-import { actionEnabled } from '../../../src/presentation/shell/menu-model.ts'
+import { actionEnabled, stopsPlayback } from '../../../src/presentation/shell/menu-model.ts'
 import { conformSource, runMix } from '../../../src/domain/multitrack.ts'
 import { createTrackFxRenderer } from '../../../src/presentation/multitrack/track-fx.ts'
 
@@ -103,6 +103,9 @@ function setup(f: Fakes = {}) {
       record: () => Array.from({ length: f.armed ?? 1 }, () => ({})),
       currentTrack: 0,
       cursor: 0,
+      get position() {
+        return { track: this.currentTrack, cursor: this.cursor }
+      },
     },
     session: {
       get busy() {
@@ -323,7 +326,7 @@ test('insertOpenFile reports a full session, and otherwise shows the Multitrack 
   assert.deepEqual(full.status, ['No track has room for this file.'])
   const ok = setup()
   await ok.actions.insertOpenFile()
-  assert.deepEqual(ok.log, ['save', 'view:true'])
+  assert.deepEqual(ok.log, ['stop', 'save', 'view:true'])
 })
 
 test('each converted channel gets its peaks in a task of its own, before the block shows', async () => {
@@ -345,6 +348,89 @@ test('each converted channel gets its peaks in a task of its own, before the blo
   sampling = false
   assert.ok(seen.some(([left, right]) => left && !right))
   assert.deepEqual(converted.map(hasPyramid), [true, true])
+})
+
+/** Runs Insert in Multitrack as main.ts's act() does. */
+async function actInsert(t: ReturnType<typeof setup>) {
+  if (stopsPlayback('insert-multitrack')) t.log.push('stop')
+  return t.actions.insertOpenFile()
+}
+
+const otherRate = () => ({ format: { sampleRate: 44100 } })
+const halfSecond: ConformRunner = async () => [new Float32Array(10), new Float32Array(10)]
+
+test('an insert refused during a take leaves playback and the take alone', async () => {
+  const t = setup({ recording: true, editAudio: otherRate, runConform: halfSecond })
+  assert.equal(await actInsert(t), false)
+  assert.deepEqual(t.status, ['Stop recording first.'])
+  assert.deepEqual(t.log, [])
+})
+
+test('an insert at the session rate stops playback before it places the block, also during a take', async () => {
+  for (const recording of [false, true]) {
+    const t = setup({ recording })
+    assert.equal(await actInsert(t), true)
+    assert.deepEqual(t.log, ['stop', 'save', 'view:true'])
+  }
+})
+
+test('a converting insert stops playback once it holds the session, before the conversion', async () => {
+  for (const run of [
+    (t: ReturnType<typeof setup>) => actInsert(t),
+    (t: ReturnType<typeof setup>) => t.actions.insertFileAt('a', 1, 10),
+  ]) {
+    let before: string[] = []
+    const t: ReturnType<typeof setup> = setup({
+      editAudio: otherRate,
+      runConform: async (...args) => {
+        before = [...t.log]
+        return halfSecond(...args)
+      },
+    })
+    await run(t)
+    assert.deepEqual(before, ['buttons', 'stop'])
+  }
+})
+
+test('a converted block lands at the cursor and track from when the insert started', async () => {
+  for (const [start, expected] of [
+    [(t: ReturnType<typeof setup>) => t.actions.insertOpenFile(), { track: 2, start: 500 }],
+    [(t: ReturnType<typeof setup>) => t.actions.insertFileAt('a', 4, 900), { track: 4, start: 900 }],
+  ] as const) {
+    const multitrack = new Multitrack()
+    multitrack.currentTrack = 2
+    multitrack.cursor = 500
+    const t = setup({
+      multitrack,
+      editAudio: () => ({ format: { sampleRate: 44100 }, data: [new Float32Array(10), new Float32Array(10)] }),
+      runConform: async (...args) => {
+        multitrack.currentTrack = 7
+        multitrack.cursor = 12345
+        return halfSecond(...args)
+      },
+    })
+    await start(t)
+    const placed = multitrack.session.tracks.flatMap((tr, track) => tr.blocks.map((b) => ({ track, start: b.start })))
+    assert.deepEqual(placed, [expected])
+  }
+})
+
+test('Cancel during a conversion says the insert was cancelled', async () => {
+  const t: ReturnType<typeof setup> = setup({
+    editAudio: otherRate,
+    runConform: async (...args) => {
+      t.processing.cancel()
+      return halfSecond(...args)
+    },
+  })
+  assert.equal(await t.actions.insertOpenFile(), false)
+  assert.equal(t.status.at(-1), 'Insert cancelled.')
+})
+
+test('a dropped file at the session rate leaves playback alone', async () => {
+  const t = setup()
+  await t.actions.insertFileAt('a', 1, 10)
+  assert.ok(!t.log.includes('stop'))
 })
 
 test('insertFileAt opens the dropped file, then inserts it on that track at that time', async () => {

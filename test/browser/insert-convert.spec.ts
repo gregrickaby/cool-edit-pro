@@ -14,6 +14,7 @@ const savedBlocks = (page: Page) =>
         open.onerror = () => reject(open.error)
         open.onsuccess = () => {
           const read = open.result.transaction('sessions').objectStore('sessions').getAll()
+          read.onerror = () => reject(read.error)
           read.onsuccess = () => {
             const [saved] = read.result as { session: { tracks: { blocks: { length: number }[] }[] } }[]
             open.result.close()

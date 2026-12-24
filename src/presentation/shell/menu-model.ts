@@ -199,8 +199,9 @@ export const TRANSPORT_ACTIONS: ReadonlySet<ActionName> = new Set([
   'rec',
 ])
 
-// The mix commands stop playback themselves, and only once they know no take is running: stopping it ends a punch.
-const MIX_ACTIONS: ReadonlySet<ActionName> = new Set([
+// Mixes and inserts stop playback themselves, so one refused while a take runs doesn't end its punch.
+const SELF_STOPPING_ACTIONS: ReadonlySet<ActionName> = new Set([
+  'insert-multitrack',
   'save-mixdown',
   'mixdown-all',
   'mixdown-selected',
@@ -214,7 +215,7 @@ const MIX_ACTIONS: ReadonlySet<ActionName> = new Set([
 
 /** Whether playback is stopped before `name` runs. */
 export function stopsPlayback(name: ActionName): boolean {
-  return !TRANSPORT_ACTIONS.has(name) && !MIX_ACTIONS.has(name)
+  return !TRANSPORT_ACTIONS.has(name) && !SELF_STOPPING_ACTIONS.has(name)
 }
 
 /** The block edits that need only a selected block. */

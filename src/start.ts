@@ -20,9 +20,15 @@ const oneTab: OneTab = new OneTab({
   newId: () => crypto.randomUUID(),
   // `main.ts` opens the databases as it loads, so it loads only for the tab that holds the app.
   start: async () => {
-    const main = await import('./main.ts')
-    await main.ready
-    return main.app
+    try {
+      const main = await import('./main.ts')
+      await main.ready
+      return main.app
+    } catch (e) {
+      // The screen shows only the message.
+      console.error(e)
+      throw e
+    }
   },
   reload: () => location.reload(),
   onState: showTabScreen,

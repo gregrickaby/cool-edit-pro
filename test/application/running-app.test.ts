@@ -1,9 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { runningApp, Work, type RunningAppDeps } from '../../src/application/running-app.ts'
+import { runningApp, scriptsBusy, Work, type RunningAppDeps } from '../../src/application/running-app.ts'
 
 const deps = (changes: Partial<RunningAppDeps> = {}): RunningAppDeps => ({
-  booting: () => false,
   recording: () => false,
   busy: () => false,
   savers: [],
@@ -14,11 +13,18 @@ const yes = () => true
 const noop = () => {}
 const saver = (waiting: boolean) => ({ pending: () => waiting, flush: async () => {} })
 
-test('the app says why it can’t move, startup first and then a take', () => {
+test('the app says why it can’t move, a take first', () => {
   assert.equal(runningApp(deps()).refusal(), null)
   assert.equal(runningApp(deps({ busy: yes })).refusal(), 'busy')
   assert.equal(runningApp(deps({ busy: yes, recording: yes })).refusal(), 'recording')
-  assert.equal(runningApp(deps({ busy: yes, recording: yes, booting: yes })).refusal(), 'starting')
+})
+
+test('a script playing, being recorded or not yet added to a collection is busy', () => {
+  const idle = { playing: false, pending: null }
+  assert.equal(scriptsBusy({ active: false }, idle), false)
+  assert.equal(scriptsBusy({ active: false }, { ...idle, playing: true }), true)
+  assert.equal(scriptsBusy({ active: true }, idle), true)
+  assert.equal(scriptsBusy({ active: false }, { ...idle, pending: {} }), true)
 })
 
 test('anything a saver has waiting is pending', () => {

@@ -11,7 +11,7 @@ import { ScriptStore } from './application/script-store.ts'
 import { Session } from './application/session.ts'
 import { recoveryStatus, takeErrorMessage, TakeSaver } from './application/take-recovery.ts'
 import { autosaver, Store } from './application/store.ts'
-import { runningApp, Work } from './application/running-app.ts'
+import { runningApp, scriptsBusy, Work } from './application/running-app.ts'
 import type { Timers } from './application/ports.ts'
 import { autosaveBlocked, createAutosaveNotice } from './presentation/shell/autosave-notice.ts'
 import type { SampleFormat } from './domain/audio.ts'
@@ -1119,9 +1119,8 @@ document.addEventListener('visibilitychange', () => {
 
 /** What the tab handover asks of the running app. */
 export const app = runningApp({
-  booting: () => document.documentElement.classList.contains('booting'),
   recording: () => transport.recording || transport.arming,
-  busy: () => session.busy || scriptsSession.playing || commands.running,
+  busy: () => session.busy || scriptsBusy(scriptRecorder, scriptsSession) || commands.running,
   savers: [
     { pending: () => session.savePending, flush: () => session.flush() },
     { pending: () => multitrackSaver.pending, flush: () => multitrackSaver.flush() },

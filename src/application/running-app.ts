@@ -36,8 +36,6 @@ export interface Saver {
 }
 
 export interface RunningAppDeps {
-  /** True until startup has loaded the saved work. */
-  booting: () => boolean
   /** True while a take records or waits for the mic. */
   recording: () => boolean
   /** True while an effect, a mix, a script or a command that reads or writes files runs. */
@@ -45,10 +43,14 @@ export interface RunningAppDeps {
   savers: readonly Saver[]
 }
 
-export function runningApp({ booting, recording, busy, savers }: RunningAppDeps): RunningApp {
+/** True while a script plays or records, or a recorded one waits to be added to a collection. Both live only in memory. */
+export function scriptsBusy(recorder: { active: boolean }, scripts: { playing: boolean; pending: unknown }): boolean {
+  return scripts.playing || recorder.active || scripts.pending !== null
+}
+
+export function runningApp({ recording, busy, savers }: RunningAppDeps): RunningApp {
   return {
     refusal() {
-      if (booting()) return 'starting'
       if (recording()) return 'recording'
       return busy() ? 'busy' : null
     },

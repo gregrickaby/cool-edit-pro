@@ -9,7 +9,7 @@ test('the screen is closed while the tab opens or holds the app', () => {
 
 test('each state has its text and button', () => {
   assert.deepEqual(tabScreenView({ kind: 'elsewhere' }), {
-    text: 'Only one tab can work at a time. Use Here saves the work in the other tab and moves the app to this one. The undo history is lost.',
+    text: 'Only one tab can work at a time. Use Here saves the work in the other tab and moves the app to this one. The undo history and the clipboard are lost.',
     button: 'ready',
   })
   assert.deepEqual(tabScreenView({ kind: 'asking' }), { text: 'Asking the other tab…', button: 'waiting' })
@@ -45,4 +45,17 @@ test('a refusal says why, with the save error when there is one', () => {
     text({ kind: 'refused', reason: 'save-failed' }),
     "The other tab couldn't save its work, so the app stays there.",
   )
+})
+
+test('a long save keeps Use Here working, and a failed load says to reload', () => {
+  assert.deepEqual(tabScreenView({ kind: 'slow' }), {
+    text: 'The other tab is taking a long time to save. The app moves here when it finishes. Click Use Here to ask again, or close the other tab.',
+    button: 'ready',
+  })
+  assert.deepEqual(tabScreenView({ kind: 'failed', detail: 'No script.' }), {
+    title: 'Cool Edit Pro couldn’t load',
+    text: 'Reload the page to try again. No script.',
+    button: 'hidden',
+  })
+  assert.equal(tabScreenView({ kind: 'failed' })?.text, 'Reload the page to try again.')
 })

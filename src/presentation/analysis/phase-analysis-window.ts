@@ -310,6 +310,7 @@ export function openPhaseAnalysis(o: PhaseAnalysisOptions): AnalysisWindow {
     if (allowDraw) {
       allowDraw = false
       showDrawButton()
+      refresh()
       return
     }
     const d = openDialog(ALLOW_DRAW_TEMPLATE)
@@ -318,6 +319,7 @@ export function openPhaseAnalysis(o: PhaseAnalysisOptions): AnalysisWindow {
       d.close('close')
       showDrawButton()
       updateDrawEnabled()
+      refresh()
     })
     d.onCommand(7, () => d.close('close'))
   }

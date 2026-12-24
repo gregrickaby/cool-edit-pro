@@ -60,7 +60,10 @@ for (const [type, name] of [
   })
 }
 
-/** A drawn view whose pending animation frames wait in `frames`, with canvases that draw nothing. */
+/**
+ * A drawn view whose pending animation frames wait in `frames`, with canvases that draw nothing. `marks` lists what was
+ * called on the playhead canvas, and `state.playhead` is the frame playing.
+ */
 function drawn() {
   const frames: (() => void)[] = []
   g.requestAnimationFrame = (fn: () => void) => frames.push(fn)
@@ -69,10 +72,13 @@ function drawn() {
   g.getComputedStyle = () => ({ getPropertyValue: () => '#000' })
   const size = { width: 100, height: 100 }
   const context = new Proxy({}, { get: () => () => {}, set: () => true })
-  const canvas = () => ({
+  const marks: string[] = []
+  const playheadContext = new Proxy({}, { get: (_, name) => () => void marks.push(String(name)), set: () => true })
+  const state = { playhead: null as number | null }
+  const canvas = (drawing: object = context) => ({
     width: 0,
     height: 0,
-    getContext: () => context,
+    getContext: () => drawing,
     getBoundingClientRect: () => ({ left: 0, top: 0, ...size }),
     addEventListener() {},
   })
@@ -83,14 +89,15 @@ function drawn() {
       ruler: canvas(),
       overview: canvas(),
       numbers: canvas(),
-      playhead: canvas(),
+      playhead: canvas(playheadContext),
     } as unknown as MultitrackViewElements,
     changed() {},
+    playhead: () => state.playhead,
   })
   const flush = () => {
     for (const frame of frames.splice(0)) frame()
   }
-  return { view, frames, flush, size }
+  return { view, frames, flush, size, marks, state }
 }
 
 test('renderFrame asks for a full draw before the first one, then draws without one', () => {
@@ -130,4 +137,19 @@ test('renderFrame asks for a full draw after the pixel ratio changes, with the s
   s.size.height = 50
   s.view.renderFrame()
   assert.equal(s.frames.length, 1)
+})
+
+test('renderFrame clears the line once the playhead leaves the view', () => {
+  const s = drawn()
+  s.view.render()
+  s.flush()
+  const { start, end } = s.view.visible()
+  s.state.playhead = Math.round((start + end) / 2)
+  s.view.renderFrame()
+  assert.ok(s.marks.includes('stroke'), 'no line was drawn with the playhead in view')
+  s.marks.length = 0
+  s.state.playhead = end + (end - start)
+  s.view.renderFrame()
+  assert.ok(s.marks.includes('clearRect'), 'the line was not cleared')
+  assert.ok(!s.marks.includes('stroke'), 'a line was drawn outside the view')
 })

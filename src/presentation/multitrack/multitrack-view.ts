@@ -55,6 +55,7 @@ import {
   sampleToX,
   drawPlayhead,
   sizeDiffers,
+  type DrawnSize,
   timeTickOrigin,
   timeTickStepSamples,
   viewFromRange,
@@ -194,7 +195,7 @@ export class MultitrackView {
   #envelopes: EnvelopeDisplay = { volume: false, pan: false, edit: false }
   #frame = 0
   // The track canvas's size and the pixel ratio of the last full draw, or null before the first one.
-  #lastDraw: { width: number; height: number; dpr: number } | null = null
+  #lastDraw: DrawnSize | null = null
   #live: LiveSource | null = null
   #recording: () => boolean
   #busy: () => boolean

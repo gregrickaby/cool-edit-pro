@@ -31,6 +31,7 @@ test('during playback the playhead moves, the wave keeps its pixels, and a press
   const play = page.locator('#play')
   // A press on the wave stops playback, and the playhead goes with it.
   await page.mouse.click(x(0.5), y)
+  // Within 0.5 s, here and for the drag below: one pixel is about 0.06 s of this view, so this allows a few of rounding.
   await expect.poll(async () => seconds(await page.locator('#sel-begin').inputValue())).toBeCloseTo(30, 0)
   await expect(play).toHaveAttribute('aria-pressed', 'false')
   await expect.poll(() => marked(page, '#wave-playhead')).toBe(false)

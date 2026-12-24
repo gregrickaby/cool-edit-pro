@@ -1,125 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FakeButton, FakeElement, installFakeDom } from '../fake-dom.ts'
-import {
-  Transport,
-  type PlaySource,
-  type TransportElements,
-  type TransportOptions,
-} from '../../../src/presentation/edit-view/transport.ts'
-import type { Editor } from '../../../src/domain/editor.ts'
-
-installFakeDom()
-const g = globalThis as Record<string, unknown>
-g.requestAnimationFrame = () => 0
-Object.assign(g.window as object, { setTimeout, clearTimeout })
-
-class FakeNode {
-  connect(): void {}
-  disconnect(): void {}
-}
-
-class FakeGain extends FakeNode {
-  connected = true
-  disconnect(): void {
-    this.connected = false
-  }
-}
-
-class FakeSource extends FakeNode {
-  buffer: unknown = null
-  loop = false
-  onended: (() => void) | null = null
-  started = false
-  stopped = false
-  start(): void {
-    this.started = true
-  }
-  stop(): void {
-    this.stopped = true
-  }
-}
-
-/**
- * The audio contexts made, a hold on the first worklet load, which `release` lets finish, and a hold on the mic prompt,
- * which `grant` answers.
- */
-const audio = { contexts: [] as FakeContext[], release: () => {}, grant: () => {}, prompts: 0 }
-
-class FakeContext {
-  state = 'running'
-  sampleRate: number
-  currentTime = 0
-  destination = new FakeNode()
-  sources: FakeSource[] = []
-  gains: FakeGain[] = []
-  audioWorklet = {
-    addModule: () =>
-      new Promise<void>((resolve) => {
-        audio.release = resolve
-      }),
-  }
-  constructor(options?: { sampleRate?: number }) {
-    this.sampleRate = options?.sampleRate ?? 48000
-    audio.contexts.push(this)
-  }
-  createBuffer = () => ({ copyToChannel() {} })
-  createBufferSource = () => {
-    const s = new FakeSource()
-    this.sources.push(s)
-    return s
-  }
-  createGain = () => {
-    const n = new FakeGain()
-    this.gains.push(n)
-    return n
-  }
-  createMediaStreamSource = () => new FakeNode()
-  createChannelSplitter = () => new FakeNode()
-  createAnalyser = () => Object.assign(new FakeNode(), { fftSize: 0, getFloatTimeDomainData() {} })
-  resume = async () => {}
-  close = () => Promise.reject(new Error('The context is already closed.'))
-}
-g.AudioContext = FakeContext
-/** The worklet nodes made, with the messages each was sent; `onStop` runs when a node is told to stop. */
-const worklets = { nodes: [] as FakeWorklet[], onStop: (_node: FakeWorklet, _id: number) => {} }
-
-class FakeWorklet extends FakeNode {
-  sent: unknown[] = []
-  port = {
-    postMessage: (message: unknown) => {
-      this.sent.push(message)
-      if (typeof message === 'object' && message && 'stop' in message) worklets.onStop(this, message.stop as number)
-    },
-    onmessage: null as ((e: { data: unknown }) => void) | null,
-  }
-  constructor() {
-    super()
-    worklets.nodes.push(this)
-  }
-  send(data: unknown): void {
-    this.port.onmessage?.({ data })
-  }
-}
-g.AudioWorkletNode = FakeWorklet
-const stream = { getTracks: () => [], getAudioTracks: () => [{ getSettings: () => ({}) }] }
-Object.defineProperty(globalThis, 'navigator', {
-  configurable: true,
-  value: {
-    mediaDevices: {
-      enumerateDevices: async () => [],
-      getUserMedia: () =>
-        new Promise((resolve) => {
-          audio.prompts++
-          const before = audio.grant
-          audio.grant = () => {
-            before()
-            resolve(stream)
-          }
-        }),
-    },
-  },
-})
+import { audio, format, ready, settle, transport, worklets } from './transport-fakes.ts'
+import type { PlaySource, Transport, TransportOptions } from '../../../src/presentation/edit-view/transport.ts'
 
 /** A session that plays from 0 to 100 under a recording. */
 const session: PlaySource = {
@@ -127,51 +9,6 @@ const session: PlaySource = {
   context: () => ({ cursor: 0, selection: null, length: 100, view: { start: 0, end: 100 } }),
   mix: (_start, frames) => [new Float32Array(frames), new Float32Array(frames)],
 }
-
-/** The record format, which a test can change to make Rec reopen the mic. */
-const format = { channels: 1, sampleRate: 48000 }
-
-const button = () => new FakeButton('button') as unknown as HTMLButtonElement
-
-function transport(extra: Partial<TransportOptions> = {}): Transport {
-  worklets.nodes = []
-  worklets.onStop = () => {}
-  audio.contexts = []
-  audio.prompts = 0
-  audio.grant = () => {}
-  format.channels = 1
-  format.sampleRate = 48000
-  const elements: TransportElements = {
-    rec: button(),
-    play: button(),
-    pause: button(),
-    playEnd: button(),
-    playLoop: button(),
-    time: new FakeElement('span') as unknown as HTMLElement,
-  }
-  const editor = {
-    cursor: 0,
-    selection: null,
-    length: 100,
-    format: { sampleRate: 48000, channels: 1, bitDepth: 16 },
-    data: [new Float32Array(100)],
-  } as unknown as Editor
-  const options: TransportOptions = {
-    elements,
-    editor,
-    recordFormat: () => ({ sampleRate: format.sampleRate, channels: format.channels, bitDepth: 16 }) as never,
-    workletUrl: 'worklet.js',
-    status: () => {},
-    recorded: async () => {},
-    view: () => ({ start: 0, end: 100 }),
-    level: () => {},
-    render: () => {},
-    ...extra,
-  }
-  return new Transport(options)
-}
-
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 test('Play pressed twice while the audio starts up plays nothing, as a second press stops it', async () => {
   const t = transport()
@@ -226,14 +63,6 @@ test('the playback under a recording replaces a play started while the mic promp
   await settle()
   assert.equal(t.playing, false)
 })
-
-/** Opens the audio context, so the next mic prompt is the only wait. */
-async function ready(t: Transport) {
-  t.togglePlay()
-  audio.release()
-  await settle()
-  t.stop()
-}
 
 test('Stop while the mic prompt is open cancels the recording', async () => {
   const t = transport()

@@ -3,6 +3,7 @@
 import type { Audio } from '../domain/audio.ts'
 import { readSes } from '../domain/ses.ts'
 import type { Multitrack } from './multitrack.ts'
+import { createPendingWrites, type PendingWrites } from './pending-writes.ts'
 import type { SessionFiles, SessionFolder } from './ports.ts'
 
 export type SessionOpenResult =
@@ -33,6 +34,8 @@ export interface SessionDiskOptions {
   addFile(name: string, audio: Audio): Promise<string>
   sesMaxBytes: number
   waveMaxBytes: number
+  /** Counts a save to a folder while it writes. */
+  writes?: PendingWrites
 }
 
 const DEFAULT_NAME = 'Untitled.ses'
@@ -46,9 +49,11 @@ export function sesFileName(raw: string | null): string | null {
 
 export class SessionDisk {
   #o: SessionDiskOptions
+  #writes: PendingWrites
 
   constructor(options: SessionDiskOptions) {
     this.#o = options
+    this.#writes = options.writes ?? createPendingWrites()
   }
 
   /** The name Save Session As offers: the session last opened or saved, or `Untitled.ses`. */
@@ -134,8 +139,11 @@ export class SessionDisk {
     const existing = await files.list(dir)
     const replacing = existing.some((n) => n.toLowerCase() === name.toLowerCase())
     if (replacing && !(await this.#o.confirmReplace(name))) return { kind: 'cancelled' }
-    const { ses, waves } = multitrack.saveSession(replacing ? [] : existing)
-    await this.#writeAll(dir, name, ses, waves)
+    const waves = await this.#writes.track(async () => {
+      const saved = multitrack.saveSession(replacing ? [] : existing)
+      await this.#writeAll(dir, name, saved.ses, saved.waves)
+      return saved.waves
+    })
     this.#o.multitrack.setSessionName(name)
     return { kind: 'written', name, folder: dir.name, waves: waves.length }
   }

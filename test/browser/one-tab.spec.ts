@@ -21,6 +21,8 @@ const message = (page: Page) => screen(page).getByRole('status')
 const useHere = (page: Page) => screen(page).getByRole('button', { name: 'Use Here' }).click()
 
 const ELSEWHERE = /^Only one tab can work at a time\./
+const BUSY =
+  'The other tab is still working on something, or has a recorded script to add or clear. Finish it there, then click Use Here again.'
 
 /** Opens the app in another tab while the first holds it. Returns the tab and its end-of-test check. */
 async function secondTab(context: BrowserContext): Promise<{ second: Page; check: () => Promise<void> }> {
@@ -128,9 +130,7 @@ test('Use Here is refused while the other tab asks about closing a file', async 
   await expect(question).toContainText('before closing?')
 
   await useHere(second)
-  await expect(message(second)).toHaveText(
-    'The other tab is still working on something, or has a recorded script to add or clear. Finish it there, then click Use Here again.',
-  )
+  await expect(message(second)).toHaveText(BUSY)
   await question.getByRole('button', { name: 'Cancel', exact: true }).click()
   await useHere(second)
   await moved(second, page)
@@ -192,6 +192,28 @@ function holdSaves() {
     return request
   }
 }
+
+test('Use Here is refused while the other tab creates a new file', async ({ page, context }) => {
+  await page.addInitScript(holdSaves)
+  const prompts = refusePrompts(page)
+  await firstVisit(page)
+  const { second, check } = await secondTab(context)
+  await page.evaluate(() => Object.assign(window, { holdPuts: true }))
+  await menu(page, 'File', /^New/)
+  await page.getByRole('dialog', { name: 'New Waveform' }).getByRole('button', { name: 'OK', exact: true }).click()
+  await page.waitForFunction(() => (window as unknown as { heldPuts: number }).heldPuts > 0)
+
+  await useHere(second)
+  await expect(message(second)).toHaveText(BUSY)
+
+  await page.evaluate(() => Object.assign(window, { holdPuts: false }))
+  await expect(page.locator('#files .file .name')).toHaveText(['Untitled 1'])
+  await useHere(second)
+  await moved(second, page)
+  await expect(second.locator('#files .file .name')).toHaveText(['Untitled 1'])
+  expect(prompts).toEqual([])
+  await check()
+})
 
 test('a waiting tab that closes takes its request back', async ({ page, context }) => {
   await page.addInitScript(holdSaves)

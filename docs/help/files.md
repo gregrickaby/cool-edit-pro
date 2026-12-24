@@ -60,7 +60,7 @@ Cool Edit Pro works in one tab at a time. A second tab says the app is open in a
 The app can stay in the other tab. The message says why:
 
 - **It's recording.** Stop the recording there, then click **Use Here** again.
-- **It's still working on something,** such as an effect, a mixdown, a script or a save to disk. The **File > Close** question counts too, and so does a file picker from **File > Open**, **File > Open Session**, **File > Close** or a save command. So does a script you're recording, or haven't yet added to a collection. Finish it there, then click **Use Here** again.
+- **It's still working on something,** such as an effect, a mixdown, a script, a new file or a save to disk. The **File > Close** question counts too, and so does a file picker from **File > Open**, **File > Open Session**, **File > Close** or a save command. So does a script you're recording, or haven't yet added to a collection. Finish it there, then click **Use Here** again.
 - **It's still starting.** Wait a moment, then click **Use Here** again.
 - **The app is already moving to another tab.** Use it in that tab, or click **Use Here** again after it has moved.
 - **It couldn't save its work.** The message gives the reason. See **If autosave fails** above, then click **Use Here** again.
@@ -75,3 +75,4 @@ Some browsers can't tell whether another tab is open. In those, don't work in tw
 
 - Files stay in this browser, on this site only. A file saved on `localhost` doesn't show on the hosted site.
 - Clearing the site's data deletes your files. Export anything you want to keep.
+- If the browser asks before it closes the tab, the app is recording or has work it hasn't saved yet. Stop the recording, or wait for the save to finish, then close the tab. If a message says the save failed, see **If autosave fails** above.

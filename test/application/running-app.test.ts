@@ -66,3 +66,26 @@ test('tracked commands count as running until they settle', async () => {
   await assert.rejects(saving, { message: 'no' })
   assert.equal(work.running, false)
 })
+
+test('run counts its work before it starts and until it settles', async () => {
+  const work = new Work()
+  const seen: boolean[] = []
+  let finish: (n: number) => void = noop
+  const running = work.run(() => {
+    seen.push(work.running)
+    return new Promise<number>((resolve) => (finish = resolve))
+  })
+  assert.deepEqual(seen, [true])
+  assert.equal(work.running, true)
+  finish(7)
+  assert.equal(await running, 7)
+  assert.equal(work.running, false)
+  const error = new Error('no')
+  await assert.rejects(
+    work.run((): Promise<void> => {
+      throw error
+    }),
+    (e) => e === error,
+  )
+  assert.equal(work.running, false)
+})

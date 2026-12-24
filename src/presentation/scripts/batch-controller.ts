@@ -4,6 +4,7 @@
 import { errorText } from '../../domain/error-text.ts'
 import type { AudioCodec } from '../../application/audio-codec.ts'
 import { runBatch } from '../../application/batch-run.ts'
+import { createPendingWrites, type PendingWrites } from '../../application/pending-writes.ts'
 import type { AbortSignalLike, SessionFiles } from '../../application/ports.ts'
 import { ScriptPlayer } from '../../application/script-player.ts'
 import { createScriptHost, unattended, type ScriptHostDeps } from '../../application/script-host.ts'
@@ -42,6 +43,8 @@ export interface BatchControllerDeps {
   render: () => void
   refreshScripts: () => void
   setStatus: (text: string) => void
+  /** Counts each output while it is encoded and written. */
+  writes?: PendingWrites
 }
 
 export interface BatchController {
@@ -54,7 +57,7 @@ export interface BatchController {
 }
 
 export function createBatchController(deps: BatchControllerDeps): BatchController {
-  const { session, scriptsSession, sessionFiles, setStatus } = deps
+  const { session, scriptsSession, sessionFiles, setStatus, writes = createPendingWrites() } = deps
   let batchAbort: AbortController | null = null
 
   function openDialog(script: Script) {
@@ -128,9 +131,11 @@ export function createBatchController(deps: BatchControllerDeps): BatchControlle
           },
           save: async (name, signal) => {
             if (session.openId !== tempId) throw new Error('Another file was opened during the batch.')
-            const bytes = await encode(session.editor.audio, signal)
-            if (req.folder) await sessionFiles.write(req.folder, name, bytes)
-            else sessionFiles.download(name, bytes)
+            await writes.track(async () => {
+              const bytes = await encode(session.editor.audio, signal)
+              if (req.folder) await sessionFiles.write(req.folder, name, bytes)
+              else sessionFiles.download(name, bytes)
+            })
           },
           close: async () => {
             const id = tempId

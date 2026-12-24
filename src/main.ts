@@ -2,6 +2,7 @@
 
 import { errorText } from './domain/error-text.ts'
 import { ACTION_NAMES, canRunEffects, type ActionName } from './application/actions.ts'
+import { createPendingWrites } from './application/pending-writes.ts'
 import { PresetLibrary } from './application/presets.ts'
 import { DiskSaver } from './application/disk-save.ts'
 import { SessionDisk } from './application/session-files.ts'
@@ -222,6 +223,8 @@ function setStatus(msg: string) {
 
 /** The commands that read or write files, counted while they run. */
 const commands = new Work()
+/** Files being created in storage or written to disk. */
+const writes = createPendingWrites()
 
 const audioEncoders = createAudioEncoders(browserEncoderHost(globalThis), workerRunners().encode)
 const diskFiles = createDiskFiles(
@@ -232,6 +235,7 @@ const diskFiles = createDiskFiles(
     downloadBytes: (name, bytes) => saveBytes(name, bytes, 'application/octet-stream'),
   },
   audioEncoders,
+  writes,
 )
 
 const autosaveTimers: Timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (h) => clearTimeout(h as number) }
@@ -246,7 +250,7 @@ const noticeBlocked = () =>
   })
 
 const session = new Session({
-  store: new Store(idbBackend(), () => crypto.randomUUID(), Date.now),
+  store: new Store(idbBackend(), () => crypto.randomUUID(), Date.now, writes),
   files: browserAudioFiles,
   ...workerRunners(),
   timers: autosaveTimers,
@@ -566,6 +570,7 @@ const sessionDisk = new SessionDisk({
   addFile: (name, audio) => session.addFile(name, audio),
   sesMaxBytes: SES_MAX_BYTES,
   waveMaxBytes: WAVE_MAX_BYTES,
+  writes,
 })
 const multitrackStore = new MultitrackStore(idbMultitrackBackend())
 const multitrackSaver: ReturnType<typeof autosaver> = autosaver(
@@ -1074,6 +1079,7 @@ const batch = createBatchController({
   render,
   refreshScripts: scripts.refresh,
   setStatus,
+  writes,
 })
 
 installKeyRouting({
@@ -1096,8 +1102,8 @@ installKeyRouting({
 
 session.onFilesChanged = () => files.render()
 
-/** True while closing the page would lose a save in progress or a take. */
-const unsaved = () => session.savePending || multitrackSaver.pending || transport.recording
+/** True while closing the page would lose a save or a file write in progress, or a take. */
+const unsaved = () => session.savePending || multitrackSaver.pending || writes.pending || transport.recording
 window.addEventListener('beforeunload', (e) => {
   if (unsaved()) e.preventDefault()
 })
@@ -1111,7 +1117,7 @@ document.addEventListener('visibilitychange', () => {
 /** What the tab handover asks of the running app. */
 export const app = runningApp({
   recording: () => transport.recording || transport.arming,
-  busy: () => session.busy || scriptsBusy(scriptRecorder, scriptsSession) || commands.running,
+  busy: () => session.busy || scriptsBusy(scriptRecorder, scriptsSession) || commands.running || writes.pending,
   savers: [
     { pending: () => session.savePending, flush: () => session.flush() },
     { pending: () => multitrackSaver.pending, flush: () => multitrackSaver.flush() },

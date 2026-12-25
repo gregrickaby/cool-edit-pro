@@ -13,6 +13,7 @@ interface Fakes {
   confirm?: boolean
   choice?: CloseChoice
   save?: SaveOutcome | Error
+  saveSelection?: SaveOutcome | Error
   diskOpen?: OpenResult
   exportRejects?: boolean
   files?: { id: string; name: string }[]
@@ -78,6 +79,11 @@ function setup(f: Fakes = {}) {
         log.push(`save ${id} ${mode}`)
         if (f.save instanceof Error) throw f.save
         return f.save ?? { kind: 'written', name: 'Take 1.wav' }
+      },
+      saveSelection: async () => {
+        log.push('saveSelection')
+        if (f.saveSelection instanceof Error) throw f.saveSelection
+        return f.saveSelection ?? { kind: 'written', name: 'Take 1 selection.wav' }
       },
       saveMany: async (ids: string[]) => {
         log.push(`saveMany ${ids.join(',')}`)
@@ -311,6 +317,24 @@ test('save without an open file, or after a failure, resolves cancelled', async 
   const failed = setup({ save: new Error('denied') })
   assert.equal(await failed.files.save('save'), 'cancelled')
   assert.deepEqual(failed.status, ['Save failed: denied'])
+})
+
+test('save selection reports a write or a download, and resolves what happened', async () => {
+  const written = setup()
+  assert.equal(await written.files.saveSelection(), 'written')
+  assert.deepEqual(written.status, ['Saved “Take 1 selection.wav” to disk.'])
+  const downloaded = setup({ saveSelection: { kind: 'downloaded', name: 'Take 1 selection.wav' } })
+  assert.equal(await downloaded.files.saveSelection(), 'downloaded')
+  assert.deepEqual(downloaded.status, ['Downloaded “Take 1 selection.wav”.'])
+})
+
+test('save selection resolves cancelled, and reports a failure', async () => {
+  const cancelled = setup({ saveSelection: { kind: 'cancelled' } })
+  assert.equal(await cancelled.files.saveSelection(), 'cancelled')
+  assert.deepEqual(cancelled.status, [])
+  const failed = setup({ saveSelection: new Error('disk is full') })
+  assert.equal(await failed.files.saveSelection(), 'cancelled')
+  assert.deepEqual(failed.status, ['Save failed: disk is full'])
 })
 
 test('export runs on the open file and shows a failure', async () => {

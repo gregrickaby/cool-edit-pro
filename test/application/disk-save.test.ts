@@ -44,6 +44,7 @@ function setup(
       return { name: name.replace(/\.[^.]+$/, ''), id: 'id-1', opened: true }
     },
     savedAudio: async (id: string) => (id.startsWith('id-') ? { name: `Take ${id.slice(3)}`, audio } : null),
+    selectionAudio: () => null,
   }
   return { saver: new DiskSaver(disk, session, 1000), log, written }
 }

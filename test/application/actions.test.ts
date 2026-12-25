@@ -120,6 +120,13 @@ test('a selection enables the edit actions', () => {
     assert.ok(s.includes(name), name)
 })
 
+test('save-selection needs an open file with a selection, and is off while busy', () => {
+  assert.equal(enabledActions(idle)['save-selection'], false)
+  assert.equal(enabledActions({ ...idle, fileOpen: true })['save-selection'], false)
+  assert.equal(enabledActions({ ...idle, fileOpen: true, hasSelection: true })['save-selection'], true)
+  assert.equal(enabledActions({ ...idle, fileOpen: true, hasSelection: true, busy: true })['save-selection'], false)
+})
+
 test('paste needs a clipboard and an open file', () => {
   assert.equal(enabledActions({ ...idle, hasClipboard: true }).paste, false)
   assert.equal(enabledActions({ ...idle, hasClipboard: true, fileOpen: true }).paste, true)

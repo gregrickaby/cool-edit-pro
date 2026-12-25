@@ -16,7 +16,8 @@ Files up to an hour long are kept. In a private window, edits to an hour-long fi
 - **File > Save** writes the WAV back to the file you opened, in Chrome and Edge. With no file on disk yet, it asks like Save As.
 - **File > Save As** asks where to save a WAV in the file's own format, then remembers it. Other browsers download it.
 - **File > Save Copy As** saves a WAV and leaves the file's save target alone.
-- In Chrome and Edge, **Save As** and **Save Copy As** can also save **FLAC** (`.flac`), **MP3** (`.mp3`), **Opus** (`.opus`) or **M4A** (AAC, `.m4a`). Pick the type in the save dialog, or end the name with the extension. A type your browser can't encode isn't listed, and typing its extension shows an error without writing the file.
+- **File > Save Selection** saves the selected part of the open file as a new WAV, suggesting the file's name with ` selection` before `.wav`. The open file, its selection, undo history and save target stay as they are. When Edit Left or Edit Right is chosen for a stereo file, only that channel is saved, as mono.
+- In Chrome and Edge, **Save As**, **Save Copy As** and **Save Selection** can also save **FLAC** (`.flac`), **MP3** (`.mp3`), **Opus** (`.opus`) or **M4A** (AAC, `.m4a`). Pick the type in the save dialog, or end the name with the extension. A type your browser can't encode isn't listed, and typing its extension shows an error without writing the file.
 - FLAC is lossless. 8 and 16-bit files are saved as 16-bit FLAC. 32-bit float files are saved as 24-bit FLAC. FLAC can't store float, so levels over 0 dB are clipped.
 - MP3 is saved at 192 kbps. It needs 32, 44.1 or 48 kHz, so other rates are converted. A rate that divides evenly into one of those, or is a whole multiple of it, goes to that one: 22.05 and 88.2 kHz become 44.1 kHz, 96 kHz becomes 48 kHz. Any other rate goes to the nearest.
 - Opus is saved at 48 kHz and 128 kbps, so other rates are converted. AAC is saved at the file's rate and 192 kbps.

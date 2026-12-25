@@ -1,6 +1,6 @@
 // Open and Save on files on disk. Remembers which file each open file came from, for this page load only.
 
-import type { DiskFile, DiskFiles } from './ports.ts'
+import type { DiskFile, DiskFiles, DiskSaveResult } from './ports.ts'
 import { exportFileName } from './session.ts'
 import type { Session } from './session.ts'
 
@@ -26,13 +26,19 @@ export type SaveManyOutcome =
       folder: { name: string; count: number } | null
     }
 
-type SessionPort = Pick<Session, 'importFile' | 'savedAudio'> & {
+type SessionPort = Pick<Session, 'importFile' | 'savedAudio' | 'selectionAudio'> & {
   readonly files: readonly { id: string; name: string }[]
 }
 
 /** Whether a file name is a WAV, the only kind Save writes back to. */
 export function isWavName(name: string): boolean {
   return /\.wav$/i.test(name)
+}
+
+function savedOutcome(result: DiskSaveResult): SaveOutcome {
+  return result.kind === 'download'
+    ? { kind: 'downloaded', name: result.name }
+    : { kind: 'written', name: result.file.name }
 }
 
 export class DiskSaver {
@@ -85,9 +91,21 @@ export class DiskSaver {
     }
     const result = await this.#disk.saveAs(exportFileName(saved.name, false), saved.audio)
     if (!result) return { kind: 'cancelled' }
-    if (result.kind === 'download') return { kind: 'downloaded', name: result.name }
-    if (mode !== 'save-copy' && isWavName(result.file.name)) this.#sources.set(id, result.file)
-    return { kind: 'written', name: result.file.name }
+    if (mode !== 'save-copy' && result.kind === 'disk' && isWavName(result.file.name))
+      this.#sources.set(id, result.file)
+    return savedOutcome(result)
+  }
+
+  /**
+   * Saves a copy of the open file's selected range to a new file, suggesting the file's name with ` selection` before
+   * `.wav`. Leaves the open file, its history and its save target alone.
+   */
+  async saveSelection(): Promise<SaveOutcome> {
+    const selection = this.#session.selectionAudio()
+    if (!selection) return { kind: 'cancelled' }
+    const base = isWavName(selection.name) ? selection.name.slice(0, -4) : selection.name
+    const result = await this.#disk.saveAs(exportFileName(`${base} selection`, false), selection.audio)
+    return result ? savedOutcome(result) : { kind: 'cancelled' }
   }
 
   /**

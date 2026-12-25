@@ -921,6 +921,7 @@ const actions = {
   export: () => void fileCommands.save('save-as'),
   save: () => void fileCommands.save('save'),
   'save-copy': () => void fileCommands.save('save-copy'),
+  'save-selection': () => void fileCommands.saveSelection(),
   'export-raw': () => fileCommands.exportOpen(true),
   'delete-file': () => void fileCommands.deleteOpen().catch((e: unknown) => setStatus(errorText(e))),
   'close-file': () => void fileCommands.closeFiles(files.selectedIds()).catch((e: unknown) => setStatus(errorText(e))),

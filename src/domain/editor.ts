@@ -241,10 +241,17 @@ export class Editor {
     return r.start < r.end ? r : whole
   }
 
-  copy(): boolean {
+  /** Copies the selected frames of the edited channels, or null with no selection. */
+  selectedSamples(): Float32Array[] | null {
     const sel = this.selection
-    if (!sel) return false
-    this.clipboard = copyRange(this.#laneData(), sel.start, sel.end)
+    if (!sel) return null
+    return copyRange(this.#laneData(), sel.start, sel.end)
+  }
+
+  copy(): boolean {
+    const clip = this.selectedSamples()
+    if (!clip) return false
+    this.clipboard = clip
     return true
   }
 

@@ -11,7 +11,7 @@ export interface FileCommandsDeps {
     Session,
     'openFile' | 'openId' | 'open' | 'deleteOpen' | 'exportFile' | 'files' | 'removeFile' | 'recordingTake'
   >
-  diskSaver: Pick<DiskSaver, 'open' | 'save' | 'saveMany' | 'forget'>
+  diskSaver: Pick<DiskSaver, 'open' | 'save' | 'saveMany' | 'forget' | 'saveSelection'>
   stopPlayback: () => void
   /** Resets the wave view and the Files tab after the open file changed. */
   fileOpened: () => void
@@ -35,6 +35,8 @@ export interface FileCommands {
   openFromDisk: () => Promise<void>
   /** Runs a save command on the open file and reports it. Resolves what happened. */
   save: (mode: SaveMode) => Promise<SaveOutcome['kind']>
+  /** Saves the open file's selection to a new file on disk and reports it. Resolves what happened. */
+  saveSelection: () => Promise<SaveOutcome['kind']>
   /** Downloads the open file, as raw samples when `raw` is set. */
   exportOpen: (raw: boolean) => Promise<void>
 }
@@ -74,8 +76,16 @@ export function createFileCommands(deps: FileCommandsDeps): FileCommands {
   }
 
   async function saveFile(id: string, mode: SaveMode): Promise<SaveOutcome['kind']> {
+    return reportSave(() => diskSaver.save(id, mode))
+  }
+
+  async function saveSelection(): Promise<SaveOutcome['kind']> {
+    return reportSave(() => diskSaver.saveSelection())
+  }
+
+  async function reportSave(run: () => Promise<SaveOutcome>): Promise<SaveOutcome['kind']> {
     try {
-      const result = await diskSaver.save(id, mode)
+      const result = await run()
       if (result.kind === 'written') setStatus(`Saved “${result.name}” to disk.`)
       else if (result.kind === 'downloaded') setStatus(`Downloaded “${result.name}”.`)
       return result.kind
@@ -172,5 +182,5 @@ export function createFileCommands(deps: FileCommandsDeps): FileCommands {
     await session.exportFile(session.openId, raw).catch((e: unknown) => setStatus(`Export failed: ${errorText(e)}`))
   }
 
-  return { open, deleteOpen, closeOpen, closeFiles, openFromDisk, save, exportOpen }
+  return { open, deleteOpen, closeOpen, closeFiles, openFromDisk, save, saveSelection, exportOpen }
 }

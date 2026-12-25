@@ -15,6 +15,7 @@ export const COMMAND_ACTIONS: Record<number, ActionName> = {
   1150: 'export',
   1151: 'save',
   631: 'save-copy',
+  114: 'save-selection',
   2056: 'close-file',
   102: 'undo',
   791: 'redo',

@@ -341,6 +341,19 @@ export class Session {
     return rec ? { name: rec.name, audio: rec.audio } : null
   }
 
+  /**
+   * The open file's name and a copy of its selected frames in its own format, mono when one edited channel is selected.
+   * Null when no file is open or nothing is selected.
+   */
+  selectionAudio(): { name: string; audio: Audio } | null {
+    const name = this.openFile?.name
+    if (name === undefined) return null
+    const data = this.editor.selectedSamples()
+    if (!data) return null
+    const { format } = this.editor.audio
+    return { name, audio: { format: data.length === 1 ? { ...format, channels: 1 } : format, data } }
+  }
+
   /** Deletes the open file and drops its unsaved edit, then opens the first file left. Returns whether one opened. The caller confirms first. */
   async deleteOpen(): Promise<boolean> {
     if (this.recordingTake) return false

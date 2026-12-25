@@ -270,6 +270,34 @@ test('stereo copy, paste and delete work on both channels', () => {
   assert.equal(e.length, 5)
 })
 
+test('selectedSamples gives the edited channels’ selected frames without changing the clipboard', () => {
+  const e = stereo(f(1, 2, 3, 4), f(5, 6, 7, 8))
+  assert.equal(e.selectedSamples(), null)
+  e.select(1, 3)
+  assert.deepEqual(
+    e.selectedSamples()?.map((c) => Array.from(c)),
+    [
+      [2, 3],
+      [6, 7],
+    ],
+  )
+  assert.equal(e.clipboard, null)
+  e.setChannel('left')
+  assert.deepEqual(
+    e.selectedSamples()?.map((c) => Array.from(c)),
+    [[2, 3]],
+  )
+  e.setChannel('right')
+  assert.deepEqual(
+    e.selectedSamples()?.map((c) => Array.from(c)),
+    [[6, 7]],
+  )
+  const clip = e.selectedSamples()?.[0]
+  assert.ok(clip)
+  clip[0] = 99
+  assert.equal(e.data[1][1], 6)
+})
+
 test('a mono clip pasted into stereo goes to both channels', () => {
   const m = ed(f(7, 8))
   m.selectAll()

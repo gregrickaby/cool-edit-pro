@@ -166,6 +166,11 @@ test('the channel buttons run the edit-channel actions', () => {
   assert.equal(COMMAND_ACTIONS[340], 'edit-both')
 })
 
+test('Save Selection runs the save-selection action', () => {
+  assert.equal(COMMAND_ACTIONS[114], 'save-selection')
+  assert.equal(child(top('File'), 'Save Selection...').action, 'save-selection')
+})
+
 test('Convert Sample Type runs the convert-type action', () => {
   assert.equal(COMMAND_ACTIONS[120], 'convert-type')
   assert.equal(child(top('Edit'), 'Convert Sample Type...').action, 'convert-type')

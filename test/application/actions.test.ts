@@ -70,7 +70,17 @@ test('an insert take blocks edits, effects, Undo and file changes, but not selec
     'insert-multitrack',
   ] as const)
     assert.equal(rec[name], false, name)
-  for (const name of ['copy', 'select-all', 'zoom-in', 'zoom-sel', 'go-start', 'stop', 'rec', 'edit-left'] as const)
+  for (const name of [
+    'copy',
+    'select-all',
+    'zoom-in',
+    'zoom-sel',
+    'go-start',
+    'stop',
+    'rec',
+    'edit-left',
+    'save-selection',
+  ] as const)
     assert.equal(rec[name], true, name)
   assert.equal(canRunEffects({ ...ready, recording: true }), false)
   assert.equal(canGenerate({ ...ready, recording: true }), false)
@@ -118,6 +128,13 @@ test('a selection enables the edit actions', () => {
   const s = on({ ...idle, hasAudio: true, fileOpen: true, hasSelection: true })
   for (const name of ['cut', 'copy', 'delete', 'silence', 'trim', 'zoom-sel', 'zoom-left', 'zoom-right'])
     assert.ok(s.includes(name), name)
+})
+
+test('save-selection needs an open file with a selection, and is off while busy', () => {
+  assert.equal(enabledActions(idle)['save-selection'], false)
+  assert.equal(enabledActions({ ...idle, fileOpen: true })['save-selection'], false)
+  assert.equal(enabledActions({ ...idle, fileOpen: true, hasSelection: true })['save-selection'], true)
+  assert.equal(enabledActions({ ...idle, fileOpen: true, hasSelection: true, busy: true })['save-selection'], false)
 })
 
 test('paste needs a clipboard and an open file', () => {

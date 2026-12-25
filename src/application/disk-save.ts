@@ -1,6 +1,7 @@
 // Open and Save on files on disk. Remembers which file each open file came from, for this page load only.
 
 import type { DiskFile, DiskFiles, DiskSaveResult } from './ports.ts'
+import { safeFileName } from '../domain/file-name.ts'
 import { exportFileName } from './session.ts'
 import type { Session } from './session.ts'
 
@@ -104,7 +105,7 @@ export class DiskSaver {
     const selection = this.#session.selectionAudio()
     if (!selection) return { kind: 'cancelled' }
     const base = isWavName(selection.name) ? selection.name.slice(0, -4) : selection.name
-    const result = await this.#disk.saveAs(exportFileName(`${base} selection`, false), selection.audio)
+    const result = await this.#disk.saveAs(`${safeFileName(base)} selection.wav`, selection.audio)
     return result ? savedOutcome(result) : { kind: 'cancelled' }
   }
 

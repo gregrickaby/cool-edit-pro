@@ -70,7 +70,17 @@ test('an insert take blocks edits, effects, Undo and file changes, but not selec
     'insert-multitrack',
   ] as const)
     assert.equal(rec[name], false, name)
-  for (const name of ['copy', 'select-all', 'zoom-in', 'zoom-sel', 'go-start', 'stop', 'rec', 'edit-left'] as const)
+  for (const name of [
+    'copy',
+    'select-all',
+    'zoom-in',
+    'zoom-sel',
+    'go-start',
+    'stop',
+    'rec',
+    'edit-left',
+    'save-selection',
+  ] as const)
     assert.equal(rec[name], true, name)
   assert.equal(canRunEffects({ ...ready, recording: true }), false)
   assert.equal(canGenerate({ ...ready, recording: true }), false)

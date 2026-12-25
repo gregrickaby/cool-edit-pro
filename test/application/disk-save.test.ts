@@ -11,7 +11,13 @@ import type { Audio } from '../../src/domain/audio.ts'
 const audio: Audio = { format: { sampleRate: 48000, bits: 16, channels: 1 }, data: [new Float32Array([0.5])] }
 
 function setup(
-  opts: { pick?: DiskPick | null; saveAs?: DiskSaveResult | null; folders?: boolean; folder?: string | null } = {},
+  opts: {
+    pick?: DiskPick | null
+    saveAs?: DiskSaveResult | null
+    folders?: boolean
+    folder?: string | null
+    selectionName?: string
+  } = {},
 ) {
   const log: string[] = []
   const written: { file: DiskFile; audio: Audio }[] = []
@@ -44,7 +50,7 @@ function setup(
       return { name: name.replace(/\.[^.]+$/, ''), id: 'id-1', opened: true }
     },
     savedAudio: async (id: string) => (id.startsWith('id-') ? { name: `Take ${id.slice(3)}`, audio } : null),
-    selectionAudio: () => null,
+    selectionAudio: () => (opts.selectionName ? { name: opts.selectionName, audio } : null),
   }
   return { saver: new DiskSaver(disk, session, 1000), log, written }
 }
@@ -144,6 +150,24 @@ test('a download is reported as one and remembers nothing', async () => {
   const { saver } = setup({ saveAs: { kind: 'download', name: 'Take 1.wav' } })
   assert.deepEqual(await saver.save('id-1', 'save'), { kind: 'downloaded', name: 'Take 1.wav' })
   assert.equal(saver.sourceOf('id-1'), undefined)
+})
+
+test('save selection keeps the whole 200-byte base name before selection.wav', async () => {
+  const base = 'a'.repeat(200)
+  const name = `${base} selection.wav`
+  const { saver, log } = setup({
+    selectionName: `${base}.wav`,
+    saveAs: { kind: 'download', name },
+  })
+  assert.deepEqual(await saver.saveSelection(), { kind: 'downloaded', name })
+  assert.deepEqual(log, [`saveAs ${name}`])
+})
+
+test('save selection suggests Untitled selection.wav for a file named .', async () => {
+  const name = 'Untitled selection.wav'
+  const { saver, log } = setup({ selectionName: '.', saveAs: { kind: 'download', name } })
+  assert.deepEqual(await saver.saveSelection(), { kind: 'downloaded', name })
+  assert.deepEqual(log, [`saveAs ${name}`])
 })
 
 test('a save target that is not a WAV is not remembered', async () => {
